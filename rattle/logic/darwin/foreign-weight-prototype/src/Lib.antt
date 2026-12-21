@@ -1,0 +1,92 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Standalone read-only capability model. No OS/compiler semantics are claimed.
+pub mod DarwinShape
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
+from native.Bool use eqb, leb, ltb
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
+
+pub record State : Type 0 where
+  pub live : Bool
+  pub generation : ℕ
+  pub length : ℕ
+  pub unmappings : ℕ
+
+abbrev pub initial : State
+initial = record { live = false; generation = 0; length = 0; unmappings = 0 }
+
+abbrev pub map_new : State → (length snapshot_size : ℕ) → Bool → Option State
+map_new s n extent immutable =
+  cond s.live none
+    (cond (immutable && ltb 0 n && leb n extent)
+      (some (record s { live = true; generation = s.generation + 1; length = n })) none)
+
+abbrev pub permitted : State → (token offset input output_base output_size : ℕ) → Bool
+permitted s token offset input base output =
+  s.live && eqb token s.generation && ltb 0 input && leb input 64 &&
+    leb offset s.length && leb input (s.length - offset) &&
+    eqb output 4 && leb s.length base && leb base 252
+
+abbrev pub call : State → (token offset input output_base output_size : ℕ) → Bool → Option State
+call s token offset input base output completed =
+  cond (completed && permitted s token offset input base output) (some s) none
+
+abbrev pub revoke : State → (token : ℕ) → Bool → Option State
+revoke s token host_success =
+  cond (s.live && eqb token s.generation && host_success)
+    (some (record s { live = false; length = 0; unmappings = s.unmappings + 1 })) none
+
+abbrev pub commit : State → Option State → State
+commit old none = old
+commit _ (some updated) = updated
+
+pub failed_map_unchanged : (s : State) (n extent : ℕ) → commit s (map_new s n extent false) ≡ s
+failed_map_unchanged s n extent = elim s.live as (λ l. commit s
+  (cond l none (cond (false && ltb 0 n && leb n extent)
+     (some (record s { live = true; generation = s.generation + 1; length = n })) none)) ≡ s)
+  [ | false ↦ refl | true ↦ refl ]
+
+pub failed_call_unchanged : (s : State) (t off n base output : ℕ) →
+  commit s (call s t off n base output false) ≡ s
+failed_call_unchanged s t off n base output = refl
+
+pub call_never_changes_mapping : (s : State) (t off n base output : ℕ) (ok : Bool) →
+  commit s (call s t off n base output ok) ≡ s
+call_never_changes_mapping s t off n base output ok =
+  elim (ok && permitted s t off n base output) as (λ p. commit s (cond p (some s) none) ≡ s)
+  [ | false ↦ refl | true ↦ refl ]
+
+abbrev pub live : State
+live = commit initial (map_new initial 16 32 true)
+abbrev pub dead : State
+dead = commit live (revoke live 1 true)
+abbrev pub remapped : State
+remapped = commit dead (map_new dead 8 32 true)
+
+pub valid_call : call live 1 13 3 16 4 true ≡ some live
+valid_call = refl
+pub rejects_read_tail : call live 1 13 4 16 4 true ≡ none
+rejects_read_tail = refl
+pub rejects_alias : call live 1 0 1 15 4 true ≡ none
+rejects_alias = refl
+pub rejects_wrong_size : call live 1 0 1 16 3 true ≡ none
+rejects_wrong_size = refl
+pub rejects_double_revoke : revoke dead 1 true ≡ none
+rejects_double_revoke = refl
+pub rejects_stale : call remapped 1 0 1 16 4 true ≡ none
+rejects_stale = refl
+pub revived_only_with_new_token : call remapped 2 0 8 16 4 true ≡ some remapped
+revived_only_with_new_token = refl
+pub release_count : dead.unmappings ≡ 1
+release_count = refl
+
+pub failed_unmap_unchanged : (s : State) (t : ℕ) →
+  commit s (revoke s t false) ≡ s
+failed_unmap_unchanged s t =
+  elim s.live as (λ l. commit s (cond (l && eqb t s.generation && false)
+    (some (record s { live = false; length = 0; unmappings = s.unmappings + 1 })) none) ≡ s)
+  [ | false ↦ refl | true ↦ elim (eqb t s.generation) as
+      (λ x. commit s (cond (true && x && false)
+        (some (record s { live = false; length = 0; unmappings = s.unmappings + 1 })) none) ≡ s)
+      [ | false ↦ refl | true ↦ refl ] ]
