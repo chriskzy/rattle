@@ -64,3 +64,13 @@ from the pinned Apple source with Cargos
    changing allocation policy. Treat low precision formats, file mapping,
    foreign calls and GPU I/O as independently specified features, not a
    shared flag that switches off checks.
+
+First boundary control, same 12 motion frames, 16 rotating repetitions,
+each arm required byte equality: Rattle scalar export **15.413 ms**,
+equivalent C packed arithmetic with a non-inlined call **10.168 ms**,
+inlined C packed arithmetic **8.971 ms**, native NEON **1.950 ms**.
+Clang's automatic vectorization was disabled for the scalar controls;
+the NEON arm uses explicit intrinsics. This C proxy does not measure
+a batched Rattle implementation, but shows that removing the per-group
+call alone cannot explain the gap. Prioritise the vector slice rather
+than assuming batching will close it.
