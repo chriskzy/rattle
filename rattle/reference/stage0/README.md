@@ -30,7 +30,7 @@ Each line of `crates` has a crate's name, its root file relative to that list, a
 
 ## Apple targets
 
-Use `--target macos`, `--target ios` or `--target ios-simulator` for arm64. On macOS, put Bash 5, GNU coreutils, GNU sed and GNU findutils on `PATH` before the system tools. Set `ANTT` to the absolute path of the release binary. From `rattle/`, run
+Use `--target macos`, `--target ios` or `--target ios-simulator` for arm64. On macOS, put Bash 5, GNU coreutils and GNU sed on `PATH` before the system tools. Set `ANTT` to the absolute path of the release binary. From `rattle/`, run
 
 ```sh
 mkdir -p build/example

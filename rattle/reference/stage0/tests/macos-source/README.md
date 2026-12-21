@@ -7,7 +7,7 @@ two's-complement interpretation agrees with the language's for all
 32-bit inputs and hence so does its binary32 conversion. The lemma does
 not establish source selection of SCVTF.
 
-Prerequisites: ARM64 macOS, Bash 5, GNU coreutils, GNU sed, GNU findutils,
+Prerequisites: ARM64 macOS, Bash 5, GNU coreutils, GNU sed,
 Xcode command-line tools and AnTT built from this revision. Put GNU tool
 directories (with the unprefixed names) first in PATH. The smoke does
 not install any tools, switch the system shell, or modify user settings.

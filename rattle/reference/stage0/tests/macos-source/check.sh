@@ -3,7 +3,7 @@
 set -euo pipefail
 test "$(uname -s)" = Darwin && test "$(uname -m)" = arm64
 if (( BASH_VERSINFO[0] < 5 )); then
-    echo "Use Bash 5 and put GNU coreutils, sed and findutils on PATH." >&2
+    echo "Use Bash 5 and put GNU coreutils and sed on PATH." >&2
     exit 2
 fi
 here=$(cd "$(dirname "$0")" && pwd)

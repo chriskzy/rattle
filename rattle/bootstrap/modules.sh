@@ -32,13 +32,19 @@ evaluate() {
 # as many jobs with twice the memory, and at last alone.
 each() {
   local jobs=$JOBS gibibytes=${JOB_MEMORY:-4}
+  local call='read -r -a fields <<< "$2"; "$1" "${fields[@]}"'
+  # Pass generated fields as data. BSD xargs reads stdin, not a GNU -a file.
   cat > calls
   for (( ; jobs > 1; jobs /= 2, gibibytes *= 2)); do
-    room=${gibibytes}GiB xargs -a calls -P $jobs -I {} \
-      bash -c "bash -euo pipefail -c '$1 {}' 2>> errors || echo '{}'" > again
+    [ -s calls ] || return 0
+    tr '\n' '\000' < calls | room=${gibibytes}GiB xargs -0 -P "$jobs" -I '{}' \
+      bash -c 'bash -euo pipefail -c "$1" _ "$2" "$3" 2>> errors >&3 || printf "%s\n" "$3"' \
+      _ "$call" "$1" '{}' 3>&1 > again
     mv again calls
   done
-  xargs -a calls -I {} bash -euo pipefail -c "$1 {}"
+  [ -s calls ] || return 0
+  tr '\n' '\000' < calls | xargs -0 -I '{}' bash -euo pipefail \
+    -c "$call" _ "$1" '{}'
 }
 
 list() { for term; do printf '%s ∷ ' "$term"; done; echo '[]'; }
