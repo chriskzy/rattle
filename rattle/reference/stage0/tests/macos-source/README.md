@@ -21,7 +21,9 @@ The official reference driver requires its existing \`--unproved\` marker
 because reference source contracts aren't proved. Do not confuse that
 with disabling the Arm64 backend proof or signed-image checks: the
 script still checks the original proof, verifies the ad-hoc signature,
-and executes the emitted Mach-O. Expected exit: 37.
+and executes the emitted Mach-O. This smoke supplies empty allowlists
+and also checks the raw skip and stub lists so an unsupported function
+cannot silently pass. Expected exit: 37.
 
 On an M4 Max, before splitting the signed/unsigned multiply-high proof,
 the full backend stopped in \`rt_mul_high\` at the existing tactic limit.

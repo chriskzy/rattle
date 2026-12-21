@@ -27,9 +27,15 @@ config["mounts"] = {k: str((base / path).resolve()) for k, path in config["mount
 (dest / "antt-project.json").write_text(json.dumps(config))
 PROJECT
 "$ANTT" check --no-cache "$out/bridge/src/Lib.antt"
-export WORK="$out/work"
+export WORK="$out/work" SKIPPED="$out/allow-skipped" UNCOMPILED="$out/allow-uncompiled"
+touch "$SKIPPED" "$UNCOMPILED"
 cd "$root/rattle"
 bash reference/stage0/stage0.sh --unproved --target macos "$out/crates" "$out/plus"
+if [[ -s "$WORK/macos/skipped" || -s "$WORK/macos/stubs" ]]; then
+    echo "The source smoke must not skip items or emit fallback stubs." >&2
+    cat "$WORK/macos/skipped" "$WORK/macos/stubs" >&2
+    exit 1
+fi
 codesign --verify "$out/plus"
 status=0
 "$out/plus" || status=$?
