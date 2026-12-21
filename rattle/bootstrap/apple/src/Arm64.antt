@@ -27,17 +27,21 @@ word_bytes n = [ n % 256, n / 256 % 256, n / 65536 % 256, n / 16777216 ]
 abbrev sf : Bool → ℕ
 sf wide = cond wide 0x80000000 0
 
-abbrev movz : Bool → (dest value : ℕ) → List ℕ
-movz wide dest value = word_bytes (sf wide + 0x52800000 + value * 32 + dest)
+abbrev movz : Bool → (dest index value : ℕ) → List ℕ
+movz wide dest index value =
+    word_bytes (sf wide + 0x52800000 + index * 2 ^ 21 + value * 32 + dest)
 
--- MOVK replaces a single halfword. MOVZ cleared the unused ones.
+-- Start at the first nonzero halfword; MOVZ clears every other halfword.
 abbrev pub constant : Bool → (dest value : ℕ) → List ℕ
 constant wide dest value =
+    let part = λ (index : ℕ). value / 65536 ^ index % 65536 in
+    let first = cond (ltb 0 (part 0)) 0
+      (cond (ltb 0 (part 1)) 1
+        (cond (wide && ltb 0 (part 2)) 2 (cond (wide && ltb 0 (part 3)) 3 0))) in
     let put = λ (index : ℕ).
-      let part = value / 65536 ^ index % 65536 in
-      cond (eqb part 0) []
-        (word_bytes (sf wide + 0x72800000 + index * 2 ^ 21 + part * 32 + dest)) in
-    movz wide dest (value % 65536) ++ put 1 ++ cond wide (put 2 ++ put 3) []
+      cond (eqb index first || eqb (part index) 0) []
+        (word_bytes (sf wide + 0x72800000 + index * 2 ^ 21 + part index * 32 + dest)) in
+    movz wide dest first (part first) ++ put 1 ++ cond wide (put 2 ++ put 3) []
 
 abbrev pub move : Bool → (dest src : ℕ) → List ℕ
 move wide dest src = word_bytes (sf wide + 0x2a0003e0 + src * 65536 + dest)
@@ -174,7 +178,7 @@ abbrev pub ret : List ℕ
 ret = word_bytes 0xd65f03c0
 
 abbrev pub return_code : ℕ → List ℕ
-return_code status = movz false 0 status ++ ret
+return_code status = movz false 0 0 status ++ ret
 
 pub record State : Type 0 where
   pub pc : ℕ
@@ -347,7 +351,7 @@ decode_data wide body =
     let field = body / 32 % 65536 in
     let scale = 2 ^ (16 * (body / 2 ^ 21 % 4)) in
     let size = 2 ^ bits_of wide in
-    cond (eqb (body / 2 ^ 21) 0x294) (some (write wide dest λ _. field)) (
+    cond (eqb (body / 2 ^ 23) 0xa5 && ltb scale size) (some (write wide dest λ _. field * scale)) (
       cond (eqb (body / 2 ^ 23) 0xe5 && ltb scale size)
         (some (
           write wide dest

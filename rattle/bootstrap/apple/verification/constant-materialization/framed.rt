@@ -1,0 +1,6 @@
+fn current() -> u32 { (unsafe { core::darwin::getpid() }) as u32 }
+fn main() -> u8 {
+    let pid = current();
+    let shifted = pid ^ 0xf00d0000u32;
+    ((shifted >> 16) & 255u32) as u8
+}

@@ -750,7 +750,7 @@ step_k_arith wide word kr limit =
           ]
           | k_unknown ↦ none
         ])
-        (cond (eqb (body / 2 ^ 21) 0x294) (some (dest, k_const (field % size))) (
+        (cond ((eqb (body / 2 ^ 23) 0xa5 && ltb scale size)) (some (dest, k_const (field * scale % size))) (
           cond (eqb (body / 2 ^ 23) 0xe5 && ltb scale size)
             (bind (k_get_const kr dest) λ dv.
               let next = scale * 65536 in
@@ -1547,11 +1547,11 @@ k_arith_sound base word kr w limit dest kv bound ag no_ext no_ret no_jf no_jb no
                                         k_const
                                           ((dv / next * next + field * scale + dv % scale) % size)))
                                     tail_branch in
-                                elim (eqb (body / 2 ^ 21) 0x294)
+                                elim ((eqb (body / 2 ^ 23) 0xa5 && ltb scale size))
                                     as (λ is_mz.
-                                      eqb (body / 2 ^ 21) 0x294 ≡ is_mz
+                                      (eqb (body / 2 ^ 23) 0xa5 && ltb scale size) ≡ is_mz
                                       → cond {A = Option (ℕ × KVal)} is_mz
-                                          (some (word % 32, k_const (field % size))) mk_branch
+                                          (some (word % 32, k_const (field * scale % size))) mk_branch
                                         ≡ some (dest, kv)
                                       → (wd : Bool) × (f : (ℕ → ℕ) → ℕ) × (A64.decode word
                                           ≡ some (A64.Instruction.write wd dest f))
@@ -1560,19 +1560,19 @@ k_arith_sound base word kr w limit dest kv bound ag no_ext no_ret no_jf no_jb no
                                               | true ↦ λ hmz h1.
                                                   let pair = some-injective _ _ h1 in
                                                   let deq : word % 32 ≡ dest = ap (λ x. x.0) pair in
-                                                  let keq : k_const (field % size) ≡ kv =
+                                                  let keq : k_const (field * scale % size) ≡ kv =
                                                     ap (λ x. x.1) pair in
-                                                  let sz_lt : field % size < 2 ^ 64 =
-                                                    mod_size_lt64 wide field in
-                                                  (wide, λ _. field,
+                                                  let sz_lt : field * scale % size < 2 ^ 64 =
+                                                    mod_size_lt64 wide (field * scale) in
+                                                  (wide, λ _. field * scale,
                                                     subst
                                                       (λ d.
                                                         A64.decode word
                                                         ≡ some (
                                                             A64.Instruction.write wide d
-                                                            λ _. field))
+                                                            λ _. field * scale))
                                                       deq (dec_data ∙ rw (hmz, show_d) refl),
-                                                    subst (λ k. KOk base k (λ _. field % size) dest)
+                                                    subst (λ k. KOk base k (λ _. field * scale % size) dest)
                                                       keq (sz_lt, refl))
                                               | false ↦ λ hmz h1.
                                                   elim (eqb (body / 2 ^ 23) 0xe5 && ltb scale size)
