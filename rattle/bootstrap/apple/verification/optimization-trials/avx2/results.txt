@@ -1,0 +1,11 @@
+pinned_cpu=0
+initial_mxcsr=0x1f80
+bit_exact_comparisons=3199644, modes=4, all_tail_lengths=0..33, input_offsets=0..7
+lanes=2048,repeats=16384
+scalar ns/lane median 0.291559 IQR 0.288110 0.322881
+auto ns/lane median 0.037411 IQR 0.036095 0.040590
+avx2 ns/lane median 0.036386 IQR 0.035646 0.037753
+lanes=4194304,repeats=16
+scalar ns/lane median 0.298125 IQR 0.295163 0.316640
+auto ns/lane median 0.170047 IQR 0.166109 0.180810
+avx2 ns/lane median 0.170563 IQR 0.168434 0.174025
