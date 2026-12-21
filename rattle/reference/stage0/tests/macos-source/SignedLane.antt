@@ -1,0 +1,19 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Bridge lemma for the planned packing path. No code-selection claim.
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌
+from RattleArm64.Simd use scvtf, fp_store
+from RattleArm64.Words use to_signed
+from RattleIeee.Convert use of_int
+from RattleIeee.Float use binary32
+from RattleLanguage.Syntax use i32
+from RattleLanguage.Value use from_bits
+from std.Path use ap, ◌≡◌
+
+-- A packed lane is already 32 bits. The machine and language agree on its signed value.
+pub signed_lane : (bits : ℕ) → bits < 2 ^ 32 → to_signed 32 bits ≡ from_bits i32 bits
+signed_lane bits small = grind_qf only small
+
+pub signed_lane_result : (bits : ℕ) → bits < 2 ^ 32
+    → scvtf 32 binary32 bits ≡ fp_store binary32 (of_int binary32 (from_bits i32 bits))
+signed_lane_result bits small = ap (λ value. fp_store binary32 (of_int binary32 value))
+                                  (signed_lane bits small)
