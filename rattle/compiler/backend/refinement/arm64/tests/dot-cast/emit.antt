@@ -1,0 +1,56 @@
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ℕ
+from RattleArm64.Decode use decode, encode
+from RattleArm64.Syntax use
+    Instr, branch_reg, load_store_simd, ret, unsigned_off, vec_dot8, vec_icvtf32
+from std.Bool use Bool, false, true
+from std.List use List, [], map, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
+
+abbrev word : Option ℕ → ℕ
+word (some n) = n
+word none = 0
+
+abbrev words : List Instr → List ℕ
+words code = map word (map encode code)
+
+abbrev dot_code : (signed_left signed_right : Bool) → List Instr
+dot_code l r = [
+    load_store_simd 16 true (unsigned_off 0) 0 0,
+    load_store_simd 16 true (unsigned_off 0) 1 1,
+    load_store_simd 16 true (unsigned_off 0) 2 2,
+    vec_dot8 l r 1 0 2,
+    load_store_simd 16 false (unsigned_off 0) 2 2,
+    branch_reg ret 30
+]
+
+abbrev cast_code : Bool → List Instr
+cast_code signed = [
+    load_store_simd 16 true (unsigned_off 0) 0 0,
+    vec_icvtf32 signed 0 0,
+    load_store_simd 16 false (unsigned_off 0) 1 0,
+    branch_reg ret 30
+]
+
+pub usd_round_trip : map decode (words (dot_code false true)) ≡ map some (dot_code false true)
+usd_round_trip = refl
+pub sd_round_trip : map decode (words (dot_code true true)) ≡ map some (dot_code true true)
+sd_round_trip = refl
+pub ud_round_trip : map decode (words (dot_code false false)) ≡ map some (dot_code false false)
+ud_round_trip = refl
+pub s_cast_round_trip : map decode (words (cast_code true)) ≡ map some (cast_code true)
+s_cast_round_trip = refl
+pub u_cast_round_trip : map decode (words (cast_code false)) ≡ map some (cast_code false)
+u_cast_round_trip = refl
+
+pub usdot_words : List ℕ
+usdot_words = words (dot_code false true)
+pub sdot_words : List ℕ
+sdot_words = words (dot_code true true)
+pub udot_words : List ℕ
+udot_words = words (dot_code false false)
+pub scvtf_words : List ℕ
+scvtf_words = words (cast_code true)
+pub ucvtf_words : List ℕ
+ucvtf_words = words (cast_code false)

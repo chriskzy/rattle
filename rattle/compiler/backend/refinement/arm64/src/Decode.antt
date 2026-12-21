@@ -20,7 +20,7 @@ from RattleArm64.Syntax use
     pair_post, pair_pre, post_index, pre_index, rbit, reg_off, ret, rev16, rev32, rev64, sbfm,
     shift_var, store_exclusive, store_m, store_release, swp, test_branch, trap, ubfm, udf,
     unscaled_off, unsigned_off, vadd, vand, vbic, vbsl, vcmeq, vcmge, vcmgt, vcmhi, vcmhs, vec_bit,
-    vec_dup_gpr, vec_ext, vec_fml_long, vec_fp_bin, vec_fp_sqrt, vec_ins_gpr, vec_int_bin, vec_int_neg,
+    vec_dot8, vec_dup_gpr, vec_ext, vec_fml_long, vec_fp_bin, vec_fp_sqrt, vec_icvtf32, vec_ins_gpr, vec_int_bin, vec_int_neg,
     vec_mov_gpr, vec_mvn, vec_rev, vec_rshrn, vec_shift, vec_tbl, vec_uaddlp, veor, vfadd, vfcmeq, vfcmge, vfcmgt, vfdiv,
     vfmul, vfsub, vmul, vorn, vorr, vshl, vsshr, vsub, vushr, vuzp1, vuzp2, vzip1, vzip2, yield
 from RattleArm64.Words use
@@ -588,6 +588,13 @@ encode (vec_rshrn upper amount rn rd) =
     only_if (ltb 0 amount && ltb amount 9 && ltb rn 32 && ltb rd 32)
       (cond upper 0x4f008c00 0x0f008c00 + (16 - amount) * 65536 + rn * 32 + rd)
 
+encode (vec_dot8 signed_left signed_right rm rn rd) =
+    only_if ((not signed_left || signed_right) && ltb rm 32 && ltb rn 32 && ltb rd 32)
+      (cond signed_left 0x4e809400 (cond signed_right 0x4e809c00 0x6e809400)
+          + rm * 65536 + rn * 32 + rd)
+encode (vec_icvtf32 signed rn rd) =
+    only_if (ltb rn 32 && ltb rd 32) (cond signed 0x4e21d800 0x6e21d800 + rn * 32 + rd)
+
 encode (vec_fml_long subtract upper rm rn rd) =
     only_if (ltb rm 32 && ltb rn 32 && ltb rd 32)
       (cond upper 0x6e20cc00 0x4e20ec00 + cond subtract 0x800000 0 + rm * 65536 + rn * 32 + rd)
@@ -1041,6 +1048,19 @@ decode_fp_neon w =
                                             ])
                                           none))))))))))))))))))
 
+abbrev decode_neon_int_ml : ℕ → Option Instr
+decode_neon_int_ml w =
+    let rn = field w 5 5 in
+    let rd = field w 0 5 in
+    let rm = field w 16 5 in
+    let unary = bit_and w 0xfffffc00 in
+    let ternary = bit_and w 0xffe0fc00 in
+    cond (eqb unary 0x4e21d800) (some (vec_icvtf32 true rn rd))
+      (cond (eqb unary 0x6e21d800) (some (vec_icvtf32 false rn rd))
+        (cond (eqb ternary 0x4e809c00) (some (vec_dot8 false true rm rn rd))
+          (cond (eqb ternary 0x4e809400) (some (vec_dot8 true true rm rn rd))
+            (cond (eqb ternary 0x6e809400) (some (vec_dot8 false false rm rn rd)) none))))
+
 abbrev pub decode : ℕ → Option Instr
 decode w = cond (not (ltb w (2 ^ 32)) || is_svc_word w) none (elim (decode_branch_sys w) [
   | some it ↦ some it
@@ -1063,7 +1083,7 @@ decode w = cond (not (ltb w (2 ^ 32)) || is_svc_word w) none (elim (decode_branc
                     let high = eqb opcode 0x6e20cc00 in
                     cond (high || eqb opcode 0x4e20ec00)
                       (some (vec_fml_long (bit_set w 23) high (field w 16 5) rn rd))
-                      (decode_fp_neon w)))
+                      (elim (decode_neon_int_ml w) [ some it ↦ some it | none ↦ decode_fp_neon w ])))
         ]
     ]
   ]

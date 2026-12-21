@@ -148,6 +148,8 @@ pub data Instr : Type 0 where
   vec_fp_sqrt : (fmt : Format) (rn rd : ℕ) → Instr
   vec_uaddlp : (accumulate : Bool) (rn rd : ℕ) → Instr
   vec_rshrn : (upper : Bool) (amount rn rd : ℕ) → Instr
+  vec_dot8 : (signed_left signed_right : Bool) (rm rn rd : ℕ) → Instr
+  vec_icvtf32 : (signed : Bool) (rn rd : ℕ) → Instr
   vec_fml_long : (subtract upper : Bool) (rm rn rd : ℕ) → Instr
 
 abbrev pub atomic_size_bytes : AtomicSize → ℕ

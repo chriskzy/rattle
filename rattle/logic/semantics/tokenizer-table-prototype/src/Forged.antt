@@ -1,0 +1,9 @@
+from std.List use [], ◌∷◌
+from std.Path use refl
+from BpeChunks.Model use Certificate
+pub incorrect_mask : Certificate 4
+incorrect_mask = record {
+  rows = [ record { key = 2; rank = 2 }, record { key = 4; rank = 0 } ];
+  summary = record { count = 2; first = 2; last = 4; mask = 9 };
+  checked = refl
+}

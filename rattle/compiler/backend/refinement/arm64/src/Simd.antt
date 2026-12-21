@@ -4,7 +4,7 @@
 -- 128-bit NEON vector lanes and scalar/vector IEEE-754 operations backed by RattleIeee.
 
 from Prim.Native.Nat use bit_and, bit_or, bit_xor, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
-from RattleArm64.Words use Flags, bit_not, ones, sign_bit, to_signed, trunc
+from RattleArm64.Words use Flags, bit_not, ones, sign_bit, sign_extend, to_signed, trunc
 from RattleIeee.Arithmetic use
     Rounding, add, closest, div, mul, mul_add, ratio_ceil, ratio_floor, ratio_round_half_up,
     round_with, sqrt, sub
@@ -333,3 +333,20 @@ vec_rshrn16 upper amount src acc =
     narrow_lanes : List ℕ → List ℕ
     narrow_lanes [] = []
     narrow_lanes (x ∷ xs) = ((x + 2 ^ (amount - 1)) / 2 ^ amount) ∷ narrow_lanes xs
+
+
+-- Four byte products per 32-bit lane, accumulated modulo 2^32 (not saturation).
+abbrev pub vec_dot8_acc : (signed_left signed_right : Bool) → (a b acc : ℕ) → ℕ
+vec_dot8_acc signed_left signed_right a b acc =
+    let product : ℕ → ℕ = λ j.
+        (cond signed_left (sign_extend 8 32 (get_lane 8 a j)) (get_lane 8 a j))
+        * (cond signed_right (sign_extend 8 32 (get_lane 8 b j)) (get_lane 8 b j)) in
+    let lane : ℕ → ℕ = λ i.
+        get_lane 32 acc i + product (4 * i) + product (4 * i + 1)
+                        + product (4 * i + 2) + product (4 * i + 3) in
+    pack_lanes 32 [ lane 0, lane 1, lane 2, lane 3 ]
+
+-- Int32 to binary32 under the machine model's default RNE semantics.
+abbrev pub vec_icvtf32 : Bool → ℕ → ℕ
+vec_icvtf32 signed =
+    map_lanes 32 4 (cond signed (scvtf 32 binary32) (ucvtf 32 binary32))

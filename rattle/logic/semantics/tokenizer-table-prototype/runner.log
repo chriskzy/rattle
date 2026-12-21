@@ -1,0 +1,5 @@
+Direct step-limit 1 50000000 50000000
+Chunked accepted 513 46537412 929846
+Pairwise step-limit 1 50000000 50000000
+Negatives accepted 12 390 35
+all 36866 lookup queries agree; 1002 synthetic greedy merge cases agree

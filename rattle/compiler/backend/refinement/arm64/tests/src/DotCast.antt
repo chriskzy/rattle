@@ -1,0 +1,34 @@
+-- SPDX-License-Identifier: Apache-2.0
+from RattleArm64.Decode use decode, encode
+from RattleArm64.Syntax use vec_dot8, vec_icvtf32
+use RattleArm64.Simd as Sm
+from std.Bool use false, true
+from std.List use [], ◌∷◌
+from std.Option use none, some
+from std.Path use refl, ◌≡◌
+
+pub usdot_enc : encode (vec_dot8 false true 2 1 0) ≡ some 0x4e829c20
+usdot_enc = refl
+pub sdot_dec : decode 0x4e829420 ≡ some (vec_dot8 true true 2 1 0)
+sdot_dec = refl
+pub udot_dec : decode 0x6e829420 ≡ some (vec_dot8 false false 2 1 0)
+udot_dec = refl
+pub unsupported_signed_unsigned : encode (vec_dot8 true false 2 1 0) ≡ none
+unsupported_signed_unsigned = refl
+pub signed_cast : decode 0x4e21d820 ≡ some (vec_icvtf32 true 1 0)
+signed_cast = refl
+pub unsigned_cast : encode (vec_icvtf32 false 1 0) ≡ some 0x6e21d820
+unsigned_cast = refl
+pub mixed_sign_wrap :
+    Sm.vec_dot8_acc false true
+      (Sm.vec_dup 8 16 255) (Sm.vec_dup 8 16 128) (Sm.vec_dup 32 4 1)
+    ≡ Sm.vec_dup 32 4 4294836737
+mixed_sign_wrap = refl
+pub signed_ties_and_edges :
+    Sm.vec_icvtf32 true (Sm.pack_lanes 32 [ 16777217, 16777219, 0x7fffffff, 0x80000000 ])
+    ≡ Sm.pack_lanes 32 [ 0x4b800000, 0x4b800002, 0x4f000000, 0xcf000000 ]
+signed_ties_and_edges = refl
+pub unsigned_edges :
+    Sm.vec_icvtf32 false (Sm.pack_lanes 32 [ 0, 1, 0x80000000, 0xffffffff ])
+    ≡ Sm.pack_lanes 32 [ 0, 0x3f800000, 0x4f000000, 0x4f800000 ]
+unsigned_edges = refl
