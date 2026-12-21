@@ -418,6 +418,10 @@ mod _ (mem : Arm64Memory) (tid : ThreadId) (perms : ℕ → PageProt) (rights : 
           by_option (decode_bit_masks (bits_of sf) n immr imms)
             (λ missing. rw missing λ never. absurd (grind_qf only never))
             λ _ found. rw found registers_only
+      consistent (A64.vec_icvtf32 _ _ _) =
+          by_test (eqb r.fpcr 0)
+            (λ default. rw default registers_only)
+            λ nondefault. rw nondefault λ never. absurd (grind_qf only never)
       consistent (A64.fp_mov_gpr _ false _ _) = registers_only
       consistent (A64.fp_mov_gpr _ true _ _) = registers_only
       consistent (A64.mov_wide _ A64.movk _ _ _) = registers_only
