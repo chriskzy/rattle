@@ -19,8 +19,8 @@ from RattleArm64.Syntax use
     pair_post, pair_pre, post_index, pre_index, rbit, reg_off, rev16, rev32, rev64, sbfm, shift_var,
     store_exclusive, store_m, store_release, swp, test_branch, trap, ubfm, unscaled_off,
     unsigned_off, vadd, vand, vbic, vbsl, vcmeq, vcmge, vcmgt, vcmhi, vcmhs, vec_bit, vec_dup_gpr,
-    vec_ext, vec_fp_bin, vec_fp_sqrt, vec_ins_gpr, vec_int_bin, vec_int_neg, vec_mov_gpr, vec_mvn,
-    vec_rev, vec_shift, vec_tbl, veor, vfadd, vfcmeq, vfcmge, vfcmgt, vfdiv, vfmul, vfsub, vmul,
+    vec_ext, vec_fml_long, vec_fp_bin, vec_fp_sqrt, vec_ins_gpr, vec_int_bin, vec_int_neg, vec_mov_gpr, vec_mvn,
+    vec_rev, vec_rshrn, vec_shift, vec_tbl, vec_uaddlp, veor, vfadd, vfcmeq, vfcmge, vfcmgt, vfdiv, vfmul, vfsub, vmul,
     vorn, vorr, vshl, vsshr, vsub, vushr, vuzp1, vuzp2, vzip1, vzip2
 from RattleArm64.Words use
     Flags, add_with_carry, bfm_op, bit_not, clz_op, cond_holds, decode_bit_masks, extend_reg,
@@ -690,6 +690,18 @@ exec_instr _ (vec_fp_sqrt fmt rn rd) cpu = some (record cpu {
       write_vec rd (Sm.vec_fp_map fmt (128 / Sm.fp_bits fmt) (Sm.fp_sqrt fmt) (cpu.registers.v rn))
         cpu.registers);
 })
+
+exec_instr _ (vec_uaddlp accumulate rn rd) cpu =
+    let regs = cpu.registers in
+    some (record cpu { registers = advance (write_vec rd (Sm.vec_uaddlp8 accumulate (regs.v rn) (regs.v rd)) regs) })
+exec_instr _ (vec_rshrn upper amount rn rd) cpu =
+    let regs = cpu.registers in
+    some (record cpu { registers = advance (write_vec rd (Sm.vec_rshrn16 upper amount (regs.v rn) (regs.v rd)) regs) })
+
+exec_instr _ (vec_fml_long subtract upper rm rn rd) cpu =
+    let regs = cpu.registers in
+    let res = Sm.vec_mixed_madd subtract upper (regs.v rn) (regs.v rm) (regs.v rd) in
+    some (record cpu { registers = advance (write_vec rd res regs) })
 
 -- Spurious failure of `stxr`/`stlxr`: clears monitor and sets Ws = 1 without writing memory.
 abbrev pub is_stxr_fail : Instr → Cpu Registers → Cpu Registers → Type 0

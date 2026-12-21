@@ -4,7 +4,7 @@
 -- 32-bit little-endian A64 instruction decoding and encoding.
 -- Supervisor calls (`svc #imm16`) are explicitly rejected.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+from Prim.Native.Nat use bit_and, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
 from RattleArm64.Syntax use
     AddrMode, AtomicRmwOp, AtomicSize, BarrierKind, BitOp1Kind, BitfieldKind, BranchRegKind,
     CondSelectKind, FpBinOp, Instr, LogicalOp, MemKind, PairMode, VecIntBinOp, a4, a8,
@@ -20,8 +20,8 @@ from RattleArm64.Syntax use
     pair_post, pair_pre, post_index, pre_index, rbit, reg_off, ret, rev16, rev32, rev64, sbfm,
     shift_var, store_exclusive, store_m, store_release, swp, test_branch, trap, ubfm, udf,
     unscaled_off, unsigned_off, vadd, vand, vbic, vbsl, vcmeq, vcmge, vcmgt, vcmhi, vcmhs, vec_bit,
-    vec_dup_gpr, vec_ext, vec_fp_bin, vec_fp_sqrt, vec_ins_gpr, vec_int_bin, vec_int_neg,
-    vec_mov_gpr, vec_mvn, vec_rev, vec_shift, vec_tbl, veor, vfadd, vfcmeq, vfcmge, vfcmgt, vfdiv,
+    vec_dup_gpr, vec_ext, vec_fml_long, vec_fp_bin, vec_fp_sqrt, vec_ins_gpr, vec_int_bin, vec_int_neg,
+    vec_mov_gpr, vec_mvn, vec_rev, vec_rshrn, vec_shift, vec_tbl, vec_uaddlp, veor, vfadd, vfcmeq, vfcmge, vfcmgt, vfdiv,
     vfmul, vfsub, vmul, vorn, vorr, vshl, vsshr, vsub, vushr, vuzp1, vuzp2, vzip1, vzip2, yield
 from RattleArm64.Words use
     ShiftKind, asr, cond_decode, cond_encode, extend_decode, extend_encode, lsl, lsr, ror,
@@ -581,6 +581,17 @@ encode (vec_fp_bin fmt op rm rn rd) =
 encode (vec_fp_sqrt fmt rn rd) =
     only_if (ltb rn 32 && ltb rd 32) (0x6ea1f800 + fmt_code fmt * 2 ^ 22 + rn * 32 + rd)
 
+encode (vec_uaddlp accumulate rn rd) =
+    only_if (ltb rn 32 && ltb rd 32)
+      (cond accumulate 0x6e206800 0x6e202800 + rn * 32 + rd)
+encode (vec_rshrn upper amount rn rd) =
+    only_if (ltb 0 amount && ltb amount 9 && ltb rn 32 && ltb rd 32)
+      (cond upper 0x4f008c00 0x0f008c00 + (16 - amount) * 65536 + rn * 32 + rd)
+
+encode (vec_fml_long subtract upper rm rn rd) =
+    only_if (ltb rm 32 && ltb rn 32 && ltb rd 32)
+      (cond upper 0x6e20cc00 0x4e20ec00 + cond subtract 0x800000 0 + rm * 65536 + rn * 32 + rd)
+
 -- ## Decode
 
 abbrev is_svc_word : ℕ → Bool
@@ -1037,7 +1048,23 @@ decode w = cond (not (ltb w (2 ^ 32)) || is_svc_word w) none (elim (decode_branc
     | some it ↦ some it
     | none ↦ elim (decode_data_proc_reg w) [
       | some it ↦ some it
-      | none ↦ elim (decode_load_store w) [ some it ↦ some it | none ↦ decode_fp_neon w ]
+      | none ↦ elim (decode_load_store w) [
+          | some it ↦ some it
+          | none ↦
+              let unary = bit_and w 0xfffffc00 in
+              let rn = field w 5 5 in
+              let rd = field w 0 5 in
+              let accumulate = eqb unary 0x6e206800 in
+              cond (accumulate || eqb unary 0x6e202800)
+                (some (vec_uaddlp accumulate rn rd))
+                (cond (eqb (bit_and w 0xbff8fc00) 0x0f088c00)
+                  (some (vec_rshrn (bit_set w 30) (16 - field w 16 4) rn rd))
+                  (let opcode = bit_and w 0xff60fc00 in
+                    let high = eqb opcode 0x6e20cc00 in
+                    cond (high || eqb opcode 0x4e20ec00)
+                      (some (vec_fml_long (bit_set w 23) high (field w 16 5) rn rd))
+                      (decode_fp_neon w)))
+        ]
     ]
   ]
 ])

@@ -1,0 +1,72 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌^◌
+from RattleArm64.Decode use decode, encode
+from RattleArm64.Syntax use vec_fml_long, vec_rshrn, vec_uaddlp
+use RattleArm64.Simd as Sm
+from RattleIeee.Mixed16 use mixed_madd, widen_half
+from std.Bool use false, true
+from std.List use [], ◌∷◌
+from std.Option use none, some
+from std.Path use refl, ◌≡◌
+
+-- Assembled independently with Apple clang.
+pub enc_low_add : encode (vec_fml_long false false 2 1 0) ≡ some 0x4e22ec20
+enc_low_add = refl
+pub dec_high_add : decode 0x6e25cc83 ≡ some (vec_fml_long false true 5 4 3)
+dec_high_add = refl
+pub enc_low_sub : encode (vec_fml_long true false 2 1 0) ≡ some 0x4ea2ec20
+enc_low_sub = refl
+pub dec_high_sub : decode 0x6ea5cc83 ≡ some (vec_fml_long true true 5 4 3)
+dec_high_sub = refl
+pub no_bad_register : encode (vec_fml_long false false 32 0 0) ≡ none
+no_bad_register = refl
+pub outside_model_word : decode (0x4e22ec20 + 2 ^ 32) ≡ none
+outside_model_word = refl
+pub narrow_not_accepted_as_128 : decode 0x0e22ec20 ≡ none
+narrow_not_accepted_as_128 = refl
+
+-- Different upper/lower patterns detect lane-selection mistakes.
+abbrev a : ℕ
+a = Sm.pack_lanes 16 [ 0x3c00, 0x4000, 0x4200, 0x4400, 0xbc00, 0xc000, 0xc200, 0xc400 ]
+abbrev b : ℕ
+b = Sm.pack_lanes 16 [ 0x4000, 0x4000, 0x4000, 0x4000, 0x4400, 0x4400, 0x4400, 0x4400 ]
+abbrev c : ℕ
+c = Sm.pack_lanes 32 [ 0x3f800000, 0x3f800000, 0x3f800000, 0x3f800000 ]
+pub lower : Sm.vec_mixed_madd false false a b c ≡
+    Sm.pack_lanes 32 [ 0x40400000, 0x40a00000, 0x40e00000, 0x41100000 ]
+lower = refl
+pub upper : Sm.vec_mixed_madd false true a b c ≡
+    Sm.pack_lanes 32 [ 0xc0400000, 0xc0e00000, 0xc1300000, 0xc1700000 ]
+upper = refl
+pub upper_subtract : Sm.vec_mixed_madd true true a b c ≡
+    Sm.pack_lanes 32 [ 0x40a00000, 0x41100000, 0x41500000, 0x41880000 ]
+upper_subtract = refl
+
+pub half_subnormal : widen_half 0x0001 ≡ 0x33800000
+half_subnormal = refl
+pub half_signed_zero : widen_half 0x8000 ≡ 0x80000000
+half_signed_zero = refl
+pub half_max : widen_half 0x7bff ≡ 0x477fe000
+half_max = refl
+pub half_quieted_payload : widen_half 0xfc01 ≡ 0xffc02000
+half_quieted_payload = refl
+pub half_subnormal_product : mixed_madd false 1 1 0 ≡ 0x27800000
+half_subnormal_product = refl
+pub zero_times_inf : mixed_madd false 0 0x7c00 0 ≡ 0x7fc00000
+zero_times_inf = refl
+
+pub uaddlp_bytes : encode (vec_uaddlp false 1 0) ≡ some 0x6e202820
+uaddlp_bytes = refl
+pub uadalp_bytes : decode 0x6e206be3 ≡ some (vec_uaddlp true 31 3)
+uadalp_bytes = refl
+pub rshrn_at_1 : encode (vec_rshrn false 1 6 5) ≡ some 0x0f0f8cc5
+rshrn_at_1 = refl
+pub rshrn_at_8 : decode 0x0f088cc5 ≡ some (vec_rshrn false 8 6 5)
+rshrn_at_8 = refl
+pub rshrn_upper : decode 0x4f0e8cc5 ≡ some (vec_rshrn true 2 6 5)
+rshrn_upper = refl
+pub rshrn_zero_reject : encode (vec_rshrn true 0 6 5) ≡ none
+rshrn_zero_reject = refl
+pub rshrn_nine_reject : encode (vec_rshrn false 9 6 5) ≡ none
+rshrn_nine_reject = refl

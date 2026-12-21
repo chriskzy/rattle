@@ -13,10 +13,11 @@ from RattleIeee.Compare use eq, lt
 from RattleIeee.Float use
     Float, Format, binary32, binary64, canonical_nan, fin, inf, is_nan, nan, neg
 from RattleIeee.Round use round
+from RattleIeee.Mixed16 use mixed_madd
 from RattleIntegers.Integer use pos
 from native.Bool use eqb, leb, ltb
 from native.List use drop, get_or, take
-from std.Bool use cond, false, true, ◌&&◌, ◌||◌
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌++◌, ◌∷◌
 
 -- ## 128-bit lane packing and unpacking
@@ -308,3 +309,27 @@ vec_fp_zip fmt count f = zip_lanes (fp_bits fmt) count f
 
 abbrev pub vec_fp_map : Format → (count : ℕ) → (ℕ → ℕ) → ℕ → ℕ
 vec_fp_map fmt count f = map_lanes (fp_bits fmt) count f
+
+-- A 128-bit FP32 accumulator and low/high FP16 inputs; does not model FPSR.
+abbrev pub vec_mixed_madd : (subtract upper : Bool) → (a b acc : ℕ) → ℕ
+vec_mixed_madd subtract upper a b acc =
+    let offset = cond upper 4 0 in
+    let lane : ℕ → ℕ = λ i. mixed_madd subtract (get_lane 16 a (i + offset))
+                          (get_lane 16 b (i + offset)) (get_lane 32 acc i) in
+    pack_lanes 32 [ lane 0, lane 1, lane 2, lane 3 ]
+
+-- Pairwise widening/optional accumulation of unsigned byte lanes into halfwords.
+abbrev pub vec_uaddlp8 : Bool → (src acc : ℕ) → ℕ
+vec_uaddlp8 accumulate src acc =
+    let lane : ℕ → ℕ = λ i. (get_lane 8 src (2 * i) + get_lane 8 src (2 * i + 1)) + (cond accumulate (get_lane 16 acc i) 0) in
+    pack_lanes 16 [ lane 0, lane 1, lane 2, lane 3, lane 4, lane 5, lane 6, lane 7 ]
+
+-- 16-to-8-bit rounded narrowing. The high form preserves the existing low half.
+abbrev pub vec_rshrn16 : Bool → (amount src acc : ℕ) → ℕ
+vec_rshrn16 upper amount src acc =
+    let out = pack_lanes 8 (narrow_lanes (unpack_lanes 16 8 src)) in
+    cond upper (trunc 64 acc + 2 ^ 64 * out) out
+  where
+    narrow_lanes : List ℕ → List ℕ
+    narrow_lanes [] = []
+    narrow_lanes (x ∷ xs) = ((x + 2 ^ (amount - 1)) / 2 ^ amount) ∷ narrow_lanes xs

@@ -4,6 +4,7 @@
 -- Tests and non-vacuity proofs for `RattleArm64`.
 
 pub mod Litmus
+pub mod Mixed16
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌
 from RattleArm64.Decode use decode, encode, svc_not_decoded
 from RattleArm64.Processor use Abi, arm64

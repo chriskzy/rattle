@@ -1,0 +1,63 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Fixed 4x8 rank-one FP32 accumulation; a[4] and b[8] are binary16 bits.
+-- x0, x1, x2 are the A, B and accumulation pointers, with caller-validated extents.
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌
+from RattleArm64.Decode use decode, encode
+from RattleArm64.Syntax use
+    Instr, a2, branch_reg, load_store, load_store_simd, load_u, ret, unsigned_off,
+    vec_dup_gpr, vec_fml_long, vec_rshrn, vec_uaddlp
+from std.Bool use false, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
+
+abbrev row : ℕ → List Instr
+row i = [
+  load_store a2 load_u (unsigned_off i) 0 3,
+  vec_dup_gpr 16 3 1,
+  load_store_simd 16 true (unsigned_off (2 * i)) 2 2,
+  load_store_simd 16 true (unsigned_off (2 * i + 1)) 2 3,
+  vec_fml_long false false 0 1 2,
+  vec_fml_long false true 0 1 3,
+  load_store_simd 16 false (unsigned_off (2 * i)) 2 2,
+  load_store_simd 16 false (unsigned_off (2 * i + 1)) 2 3
+]
+
+abbrev tile : List Instr
+tile = [ load_store_simd 16 true (unsigned_off 0) 1 0 ] ++
+    row 0 ++ row 1 ++ row 2 ++ row 3 ++ [ branch_reg ret 30 ]
+
+abbrev both : (Option ℕ) → ℕ
+both (some n) = n
+both none = 0
+
+abbrev decoded : (Option ℕ) → Option Instr
+decoded (some n) = decode n
+decoded none = none
+
+pub exact_decode : map decoded (map encode tile) ≡ map some tile
+exact_decode = refl
+
+pub words : List ℕ
+words = map both (map encode tile)
+
+
+-- Fixed 32-pixel input rows / 16-pixel output, using the same box weights as the C resize control.
+abbrev box : List Instr
+box = [
+  load_store_simd 16 true (unsigned_off 0) 0 0,
+  load_store_simd 16 true (unsigned_off 0) 1 1,
+  vec_uaddlp false 0 0, vec_uaddlp true 1 0, vec_rshrn false 2 0 2,
+  load_store_simd 16 true (unsigned_off 1) 0 0,
+  load_store_simd 16 true (unsigned_off 1) 1 1,
+  vec_uaddlp false 0 0, vec_uaddlp true 1 0, vec_rshrn true 2 0 2,
+  load_store_simd 16 false (unsigned_off 0) 2 2,
+  branch_reg ret 30
+]
+
+pub exact_box_decode : map decoded (map encode box) ≡ map some box
+exact_box_decode = refl
+
+pub box_words : List ℕ
+box_words = map both (map encode box)
