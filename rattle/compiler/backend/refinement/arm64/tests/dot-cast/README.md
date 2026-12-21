@@ -14,7 +14,20 @@ vectorization disabled. The Arm model tests check exact opcodes,
 round-trips, signed extrema, ties around ±2²⁴ and mixed-sign wrapping.
 The test requires default FPCR and a CPU with the dot-product features
 (Applicable to this M4 Max). This does not add automatic selection
-from ordinary Rattle source or prove FPSR updates.
+from ordinary Rattle source. The instruction model accepts only default
+FPCR for these casts and records the sticky FPSR inexact flag (IXC) when
+any lane loses nonzero low bits. The native test confirms that upward
+rounding changes the bits for 16777217 (0x4b800000 → 0x4b800001), and that
+an exact operation preserves a seeded FPSR bit while an inexact operation
+adds IXC. Both registers are restored after the check.
+
+The full program's Darwin entry model sets FPCR to zero, but the local
+Arm64 statement proof starts with an abstract CPU and its register
+invariants do not currently establish this value. Before ordinary source
+can lower to SCVTF, carry a default-FPCR invariant through entry and
+internal calls (and prove any host boundary preserves it), or implement a
+separate explicitly round-to-nearest lowering. The existing float-to-float
+backend route is not a substitute for signed int-to-float lowering.
 
 \`\`\`sh
 w=rattle/compiler/backend/refinement/arm64/tests

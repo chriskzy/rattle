@@ -704,7 +704,15 @@ exec_instr _ (vec_dot8 signed_left signed_right rm rn rd) cpu =
     some (record cpu { registers = advance (write_vec rd result regs) })
 exec_instr _ (vec_icvtf32 signed rn rd) cpu =
     let regs = cpu.registers in
-    some (record cpu { registers = advance (write_vec rd (Sm.vec_icvtf32 signed (regs.v rn)) regs) })
+    -- SCVTF/UCVTF obey FPCR. The lane model below implements default
+    -- FPCR only. Reject other states rather than proving ties-even for them.
+    cond (eqb regs.fpcr 0) (
+      let lanes = regs.v rn in
+      let status = cond (Sm.inexact_i32_f32 signed lanes) (bit_or regs.fpsr 16) regs.fpsr in
+      some (record cpu {
+        registers = advance (
+          write_vec rd (Sm.vec_icvtf32 signed lanes) (record regs { fpsr = status }))
+      })) none
 
 exec_instr _ (vec_fml_long subtract upper rm rn rd) cpu =
     let regs = cpu.registers in

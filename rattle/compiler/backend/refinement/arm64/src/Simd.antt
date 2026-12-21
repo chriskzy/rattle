@@ -12,9 +12,9 @@ from RattleIeee.Bits use of_bits, to_bits
 from RattleIeee.Compare use eq, lt
 from RattleIeee.Float use
     Float, Format, binary32, binary64, canonical_nan, fin, inf, is_nan, nan, neg
-from RattleIeee.Round use round
+from RattleIeee.Round use round, size
 from RattleIeee.Mixed16 use mixed_madd
-from RattleIntegers.Integer use pos
+from RattleIntegers.Integer use negsuc, pos
 from native.Bool use eqb, leb, ltb
 from native.List use drop, get_or, take
 from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
@@ -350,3 +350,21 @@ vec_dot8_acc signed_left signed_right a b acc =
 abbrev pub vec_icvtf32 : Bool → ℕ → ℕ
 vec_icvtf32 signed =
     map_lanes 32 4 (cond signed (scvtf 32 binary32) (ucvtf 32 binary32))
+
+-- Binary32 has 24 significand bits. Conversion of these integers never
+-- underflows or overflows; discarded nonzero bits set cumulative IXC.
+abbrev pub i32_magnitude : Bool → ℕ → ℕ
+i32_magnitude signed bits = elim signed [
+  | false ↦ trunc 32 bits
+  | true ↦ elim (to_signed 32 bits) [ pos n ↦ n | negsuc n ↦ suc n ]
+]
+
+abbrev pub inexact_i32_f32 : Bool → ℕ → Bool
+inexact_i32_f32 signed vec =
+    go (unpack_lanes 32 4 vec)
+  where
+    go : List ℕ → Bool
+    go [] = false
+    go (bits ∷ rest) =
+        let n = i32_magnitude signed bits in
+        ltb 0 (n % 2 ^ (size n - 24)) || go rest

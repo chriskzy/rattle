@@ -1183,3 +1183,26 @@ asm_bit_rejected = refl
 
 pub asm_bif_rejected : decode 0x6ee31c41 ≡ none
 asm_bif_rejected = refl
+
+-- SCVTF obeys FPCR, and sets cumulative inexact on ties.
+pub packed_cast_nondefault_rejected :
+    exec_instr all_rw (RattleArm64.Syntax.vec_icvtf32 true 1 0)
+      (test_cpu (record base_regs { fpcr = 0x400000 }) λ _. 0)
+    ≡ none
+packed_cast_nondefault_rejected = refl
+
+pub packed_cast_inexact_is_sticky :
+    elim (exec_instr all_rw (RattleArm64.Syntax.vec_icvtf32 true 1 0)
+        (test_cpu (record base_regs { v = λ _. 16777217; fpsr = 1 }) λ _. 0)) [
+      | some after ↦ after.registers.fpsr
+      | none ↦ 0
+    ] ≡ 17
+packed_cast_inexact_is_sticky = refl
+
+pub packed_cast_exact_preserves_status :
+    elim (exec_instr all_rw (RattleArm64.Syntax.vec_icvtf32 false 1 0)
+        (test_cpu (record base_regs { v = λ _. 16777216; fpsr = 1 }) λ _. 0)) [
+      | some after ↦ after.registers.fpsr
+      | none ↦ 0
+    ] ≡ 1
+packed_cast_exact_preserves_status = refl
