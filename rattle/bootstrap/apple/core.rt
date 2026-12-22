@@ -70,6 +70,28 @@ pub mod operations {
     /// and implement their own checked fallback when this returns null.
     #[intrinsic = "remap_pages"]
     pub unsafe fn remap_pages(start: *mut u8, size: usize, new_size: usize) -> *mut u8;
+
+    /// Portable allocate-copy-release fallback when a true remap refuses.
+    /// Caller owns the complete original positive-sized mapping and has no
+    /// outstanding borrows. Failure leaves the original mapping untouched.
+    /// Success transfers ownership and invalidates the old address unless
+    /// the sizes are equal, in which case no VM operation is needed.
+    pub unsafe fn resize_pages_copy(
+        start: *mut u8, size: usize, new_size: usize
+    ) -> crate::Result<*mut u8, isize> {
+        if size == 0 || new_size == 0 { return crate::Result::Err(-22); }
+        if size == new_size { return crate::Result::Ok(start); }
+        let next = unsafe { map_pages(new_size) };
+        if crate::intrinsics::addr(next as *const u8) == 0 {
+            return crate::Result::Err(-12);
+        }
+        let kept = crate::intrinsics::min(size, new_size);
+        unsafe {
+            crate::intrinsics::copy_nonoverlapping(next, start as *const u8, kept);
+            unmap_pages(start, size);
+        }
+        crate::Result::Ok(next)
+    }
 }
 
 pub mod intrinsics {
@@ -84,6 +106,9 @@ pub mod intrinsics {
     /// Changes the address while retaining the originating mapping's provenance.
     #[intrinsic = "with_addr"]
     pub fn with_addr<T>(pointer: *const T, address: usize) -> *mut T;
+
+    #[intrinsic = "copy_nonoverlapping"]
+    pub unsafe fn copy_nonoverlapping<T>(target: *mut T, source: *const T, bytes: usize);
 
     #[intrinsic = "wrapping_add"]
     pub const fn wrapping_add<T>(a: T, b: T) -> T;

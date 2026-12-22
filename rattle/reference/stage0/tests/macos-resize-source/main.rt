@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+
+use core::operations::{map_pages, resize_pages_copy, unmap_pages};
+
+fn main() -> u8 {
+    let initial = unsafe { map_pages(32768) };
+    if core::intrinsics::addr(initial as *const u8) == 0 { return 1; }
+    let a = initial as *mut [u8; 32768];
+    unsafe { (*a)[0] = 83; (*a)[16383] = 18; (*a)[32767] = 71; }
+    match unsafe { resize_pages_copy(initial, 32768, 0) } {
+        Err(-22) => {},
+        _ => return 2,
+    }
+    if unsafe { (*a)[0] } != 83 || unsafe { (*a)[32767] } != 71 { return 3; }
+    let same = match unsafe { resize_pages_copy(initial, 32768, 32768) } {
+        Ok(p) => p, _ => return 4,
+    };
+    if core::intrinsics::addr(same as *const u8) != core::intrinsics::addr(initial as *const u8) {
+        return 5;
+    }
+    let grown = match unsafe { resize_pages_copy(same, 32768, 65536) } {
+        Ok(p) => p, _ => return 6,
+    };
+    let b = grown as *mut [u8; 65536];
+    if unsafe { (*b)[0] } != 83 || unsafe { (*b)[16383] } != 18 ||
+       unsafe { (*b)[32767] } != 71 || unsafe { (*b)[32768] } != 0 ||
+       unsafe { (*b)[65535] } != 0 { return 7; }
+    unsafe { (*b)[16383] = 99; (*b)[32768] = 33; }
+    let shrunk = match unsafe { resize_pages_copy(grown, 65536, 16384) } {
+        Ok(p) => p, _ => return 8,
+    };
+    let c = shrunk as *mut [u8; 16384];
+    if unsafe { (*c)[0] } != 83 || unsafe { (*c)[16383] } != 99 { return 9; }
+    unsafe { unmap_pages(shrunk, 16384); }
+    37
+}
