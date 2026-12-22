@@ -390,3 +390,51 @@ Storage4/0/0 cold (12,409), Ready3/0/0 cold (9,637), Control85/0/0 cold
 (14,625). The active-read negative remains rejected. Previous 82-count
 receipt refers to the earlier Control module; current three new original
 alias declarations account for the count change, not proof weakening.
+
+### Actual verified native dead-storage binding omission
+
+The experimental compiler now selects private dead storage bindings
+automatically. The source proof is equality of the entire guarded,
+returned computation under the selected mask; storage allocation,
+typed binding validation (including faults), exact pointer ownership,
+and free actions are retained. It does not merely assert that final
+outputs appear equal. The native masked semantics retains ordinary full
+Ready/frame invariants; the selected storage skips only the pointer-home
+address/store command. Both selected and unselected storage use the same
+actual allocation/free proof, and unselected storage still supports
+normal frame alias forwarding.
+
+The compiler Plan carries the exact in-language selected list. Unsupported
+source control or operands conservatively select no bindings. The actual
+compact source selects 68 of 171 storage bindings; 36 are in the tested
+131,072-iteration hot loop. The selector rejects the live-read local388.
+The verified source mask theorem composes all 68 for the same function,
+including arbitrary guarded loop unfoldings and source continuation
+semantics. The actual ARM64 Control proof now transports this exact
+source equality through entry, loops, calls and native continuation
+metadata.
+
+Exact enabled proof-source prototype bb71e42985f175996878ad2b747cd9e1d98a2c98
+(on c99c3e99 native backend plus independent source study) passed cold
+Control82/0/0 (14,627 kernel items), cold actual source transfer3/0/0
+(10,178), cold linked Image9/0/0 (57,271), zero stubs, codesign
+verification, and actual signed native source exit37, including the
+524,288 strict fused-result checks and alias controls. Exact enabled
+image SHA256 db428b9abb2390efd2b44c467fdf7707438799c99aa174dab9e87fbb89d0a217.
+Compared to the qualified c99 full automatic promoted source,
+main's native code size 5992→5448 bytes, nonpadding instructions
+1801→1665, STR495→427, SUB300→232, LDR505 unchanged and eight strict
+FMADD unchanged. These are actual native code-generation results, not
+a measured elapsed speedup. Paired timing and broader native controls
+are outstanding; no Rust parity claim.
+
+The ordinary compiler is explicitly configured OFF in DeadScanGate.antt.
+The separate replay_dead_enabled.sh makes a fresh detached worktree
+from a clean exact commit, changes only the documented compile-time gate
+there, generates mounts, and uses the existing proof-required Stage0
+replay to compile the supplied test fixture. It preserves proof receipts
+and verifies an explicitly expected native exit; it never edits the
+ordinary checkout. This option applies to the Stage0 Apple mini backend,
+not the distinct Apple object pipeline or full self-hosted compiler.
+The default-off exact image comparison and configured-on reproduction
+must pass before the opt-in is considered qualified.
