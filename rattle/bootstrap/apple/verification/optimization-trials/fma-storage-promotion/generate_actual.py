@@ -124,4 +124,4 @@ actual_promotion ctx = record {{has_layouts = refl; scratch = 493; storage = (pl
 pub actual_pass : (ctx : Context) → Pass ctx old (with_body old [ ty, ty, ty ] (new_body ctx))
 actual_pass ctx = by_promoting [ ty, ty, ty ] (new_body ctx) (actual_promotion ctx)
 """
-(ROOT/"src/ActualWholePromotion.antt").write_text(output)
+(ROOT/"src/ActualWholePromotion.antt").write_text("\n".join(line.rstrip() for line in output.splitlines()) + "\n")
