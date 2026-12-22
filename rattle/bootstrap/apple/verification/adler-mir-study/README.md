@@ -23,7 +23,7 @@ The source fixture has no escaping local addresses or observable source-memory o
 
 The normal renderer refuses this function. With the exact opt-in, relocatable macOS exports and the latency policy, the driver attempts the compositional certificate only after the ordinary renderer returns none. The captured function digest and whole typed MIR still have to match. The source denotation and concrete fetched ARM64 recurrence establish the existing DirectExportCheck and the actual assembled bytes go through the existing ImplementsExports theorem. The output is installed atomically only after successful proof. Default and unsupported artifacts retain the ordinary refusal.
 
-The generated object has 17 instructions total, seven in the scalar positive-count loop, including compare and branch. It supports all u32 initial inputs, wrapping arithmetic, zero count, and the exact source continuation. No arbitrary assembly is accepted. Cold Match 2, Mir 48, Small 67, Direct 3, Abi 29, Object 2 admitted; no rejects/holes. Abi proves a separate full machine wrapper and is not used to claim a faster emitted loop. Exact object SHA-256 83bb46d1961c824a0daf3197d7fd4c5b8c78c3f90d396d93cf4b448fa12d667a (440 bytes). The fresh source-selected build produced these identical bytes. The default build refused the function. 
+The generated object has 17 instructions total, seven in the scalar positive-count loop, including compare and branch. It supports all u32 initial inputs, wrapping arithmetic, zero count, and the exact source continuation. No arbitrary assembly is accepted. Cold Match 2, Mir 48, Small 67, Direct 3, Abi 29, Object 2 admitted; no rejects/holes. Abi proves a separate full machine wrapper and is not used to claim a faster emitted loop. Exact object SHA-256 83bb46d1961c824a0daf3197d7fd4c5b8c78c3f90d396d93cf4b448fa12d667a (440 bytes). The fresh source-selected build produced these identical bytes. The default build refused the function. Mutating one text byte at file offset 352 (the MADD destination) was rejected by the cold exact Object proof, exit 1, after all five independent imported proof checks passed.
 
 Reproduce (from repository root with a compatible AnTT checker):
 ```sh
@@ -32,7 +32,7 @@ ANTT=/path/to/antt RATTLE_COMPOSITIONAL_ADLER_STUDY=1 \
   rattle/bootstrap/apple/verification/adler-mir-study/block.rt /tmp/adler.o
 ANTT=/path/to/antt python3 rattle/bootstrap/apple/verification/adler-mir-study/capture.py --verify /tmp/adler.o
 ```
-No Stage0 build. The direct capture accepts an optional source path solely for negative shape testing. Generated definitions and proof receipts are retained in a private temporary directory. 
+No Stage0 build. The direct capture accepts an optional source path solely for negative shape testing. Generated definitions and proof receipts are retained in a private temporary directory.
 
 ## Matched native timing
 
