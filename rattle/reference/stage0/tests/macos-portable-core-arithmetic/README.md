@@ -19,11 +19,21 @@ build tooling. The runner permits no skipped or uncompiled paths, verifies
 codesign and requires native exit status 37. Results are specific to the
 source hash in the receipt; unselected core modules have no claim of parity.
 
-Status (parent 1c3d9557082c1560ca62a3ce8996843a35825440): initial broader
-candidate completed the 64/0/0 backend proof and named both crates; 10 MIR
-batches completed, but the two fixture paths were refused (`drop is named`
-in app main, `an unknown derive` in the test bridge). No executable was
-published. Full strict refusal receipt is preserved. The narrower direct
-arithmetic fixture is prepared; a second Apple build has not yet been run
-because sustained system load is high. Do not interpret this as a successful
-native core implementation.
+Status (parent 1c3d9557082c1560ca62a3ce8996843a35825440):
+* Broader candidate: backend proof 64/0/0, 10 MIR batches, strict refusal of
+  the test fixture (see attempts/01-within). No publication.
+* Narrower candidate, first run: backend 64/0/0 and image 9/0/0; 7 MIR
+  batches and zero skip/stub paths, but a source receipt was copied into the
+  hashed reference subtree before publication. The fingerprint gate correctly
+  rejected publication (attempts/02-fingerprint). No bypass was attempted.
+* Narrower candidate, fresh immutable input run: compiler exited 0; all four
+  raw skip/stub receipts empty; backend proof 64 admitted, 0 rejected, 0 holes;
+  image proof 9 admitted, 0 rejected, 0 holes. The signed native executable
+  passed strict codesign and returned 37. 7 MIR batches and 13 emitted original
+  arithmetic functions (callee name/ID receipt). SHA-256 of published binary:
+  `9c155347e122bb7524d04ecc267643d35835e6acf7bde506f6cccb0b496819a0`.
+
+No production compiler or library source changes were needed for this subset.
+The production functions retain their original contracts; Stage 0 is not
+a caller-side proof of those contracts. 128-bit and other widths are present
+as source, but only u32, usize and i32 actually called in this fixture.
