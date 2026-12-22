@@ -1,0 +1,27 @@
+[
+  {
+    "source": "library/core/src/num/limits.rt",
+    "source_sha256": "0bbb4aa1fba398ee138a3f7f0049b092e088c38253dbbd4a2901243dc85d760b",
+    "start": 0,
+    "end_exclusive": 1931,
+    "output": "core/portable_limits.rt",
+    "output_sha256": "8852f7f373cb17475f14da5d11e1952ea68cb863c1455eef24fc6b835c36c2d7"
+  },
+  {
+    "source": "library/core/src/option/combine.rt",
+    "source_sha256": "ec246807fd720b0d58d2b03029e1ffcf3db850d8873c75ad5ce7516ed1387582",
+    "start": 970,
+    "end_exclusive": 1766,
+    "output": "core/portable_options.rt",
+    "output_sha256": "e4fafb46c15c4cf728c8aba8715186cf1a4f353dfdf34f0f7038c19759c5f228"
+  },
+  {
+    "source": "bootstrap/apple/core.rt",
+    "source_sha256": "a462ae0ebaa63c8c720f72b9baa2ef44e1b8fedca32228c2c2e47057b95e3e67",
+    "start": 0,
+    "end_exclusive": 10455,
+    "output": "core/lib.rt",
+    "output_sha256": "813341d79a844a493f26c636b8c1a2fe783d358acef8e514fd2c8634fe7fad45",
+    "appended_glue": "\nmod portable_limits;\nmod portable_options;\n"
+  }
+]

@@ -1,0 +1,36 @@
+#![targets("aarch64-macos", "aarch64-ios")]
+
+fn check_limits(x: u8) -> bool {
+    u8::min_value() == 0 && u8::max_value() == 255 && x <= u8::MAX &&
+    u16::max_value() == 65535 && u32::max_value() == 4294967295 &&
+    i32::min_value() == -2147483648 && i64::max_value() == 9223372036854775807 &&
+    usize::max_value() == 18446744073709551615
+}
+
+fn check_unzip(x: Option<(u8, u16)>) -> u8 {
+    let (left, right) = x.unzip();
+    match (left, right) {
+        (Some(a), Some(b)) => if b == 321 { a } else { 99 },
+        (None, None) => 0,
+        _ => 99,
+    }
+}
+
+fn check_transpose(x: Option<Result<u8, u8>>) -> u8 {
+    match x.transpose() {
+        Ok(Some(n)) => n,
+        Ok(None) => 0,
+        Err(n) => n,
+    }
+}
+
+fn main() -> u8 {
+    let a = core::hint::black_box::<u8>(42);
+    if !check_limits(a) { return 1; }
+    if check_unzip(Some((core::hint::black_box::<u8>(17), 321))) != 17 { return 2; }
+    if check_unzip(None) != 0 { return 3; }
+    if check_transpose(Some(Ok(core::hint::black_box::<u8>(9)))) != 9 { return 4; }
+    if check_transpose(Some(Err(12))) != 12 { return 5; }
+    if check_transpose(None) != 0 { return 6; }
+    37
+}

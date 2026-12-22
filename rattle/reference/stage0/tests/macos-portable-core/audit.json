@@ -1,0 +1,169 @@
+{
+  "libraries": {
+    "core": {
+      "files": 394,
+      "source_bytes": 2026103
+    },
+    "os": {
+      "files": 8,
+      "source_bytes": 22640
+    },
+    "access": {
+      "files": 1,
+      "source_bytes": 4357
+    },
+    "heap": {
+      "files": 28,
+      "source_bytes": 159493
+    },
+    "global": {
+      "files": 1,
+      "source_bytes": 1997
+    },
+    "alloc": {
+      "files": 40,
+      "source_bytes": 190201
+    },
+    "std": {
+      "files": 336,
+      "source_bytes": 2243912
+    }
+  },
+  "core_intrinsic_names": {
+    "original": 78,
+    "mini": 24,
+    "common": 24,
+    "not_declared_in_mini": [
+      "abort",
+      "align_from",
+      "atomic_load",
+      "atomic_load_seq_cst",
+      "atomic_store",
+      "atomic_store_seq_cst",
+      "bit_cast",
+      "ceil",
+      "choose_bits",
+      "compare_bytes",
+      "compare_exchange",
+      "compare_exchange_seq_cst",
+      "copy_bytes",
+      "copy_sign",
+      "count_ones",
+      "drop_from",
+      "drop_in_place",
+      "fetch_add",
+      "fetch_add_seq_cst",
+      "fill_bytes",
+      "floor",
+      "forget",
+      "heap_overflow",
+      "is_same",
+      "leading_zeros",
+      "load",
+      "load_unaligned",
+      "mul_add",
+      "overflowing_add",
+      "overflowing_mul",
+      "overflowing_sub",
+      "reverse_bits",
+      "round",
+      "round_ties_even",
+      "rounding_cast",
+      "saturating_add",
+      "saturating_cast",
+      "saturating_mul",
+      "saturating_sub",
+      "simd_shuffle",
+      "size_from",
+      "spin_loop",
+      "sqrt",
+      "store",
+      "store_unaligned",
+      "swap",
+      "swap_bytes",
+      "swap_seq_cst",
+      "table_of",
+      "trailing_zeros",
+      "transmute",
+      "trunc",
+      "uninit",
+      "widening_mul"
+    ]
+  },
+  "syscall_names": {
+    "std": 301,
+    "mini": 26,
+    "common": 23
+  },
+  "upstream_allowlists": {
+    "skipped": {
+      "total": 55,
+      "core_rows": [
+        [
+          "core::any::outline::_: a bound stays undecided",
+          1
+        ],
+        [
+          "core::array::tuples::_: its header is refused",
+          24
+        ],
+        [
+          "core::array::tuples::_::from: its header is refused",
+          24
+        ],
+        [
+          "core::num::nonzero::casts::_: its header is refused",
+          1
+        ],
+        [
+          "core::num::nonzero::casts::_::Error: its header is refused",
+          1
+        ],
+        [
+          "core::num::nonzero::casts::_::try_from: its header is refused",
+          1
+        ]
+      ],
+      "core_count": 52
+    },
+    "uncompiled": {
+      "total": 10,
+      "core_rows": [
+        [
+          "core::num::_::mul_add",
+          1
+        ],
+        [
+          "core::num::_::sqrt",
+          1
+        ],
+        [
+          "core::num::casts::to_u128",
+          1
+        ],
+        [
+          "core::num::floats::_::ceil",
+          1
+        ],
+        [
+          "core::num::floats::_::floor",
+          1
+        ],
+        [
+          "core::num::floats::_::round",
+          1
+        ],
+        [
+          "core::num::floats::_::round_ties_even",
+          1
+        ],
+        [
+          "core::num::floats::_::trunc",
+          1
+        ]
+      ],
+      "core_count": 8
+    }
+  },
+  "note": "Name inventory only: an absent declaration may already have native lowering; identical call names do not establish Darwin/Linux ABI or proof compatibility."
+}
