@@ -1,0 +1,13 @@
+syntax: 2 batches
+names: core
+names: app
+MIR: 9 batches
+skipped 115 core::test_digit_value: an unknown derive
+skipped 143 app::check: `drop` is named
+survey: 2 items
+survey: 1 items
+survey: 3 items
+survey: 1 items
+survey: 2 items
+survey: 1 items
+error: the program needs, and has no MIR or layout for, function_item (callee 143 C.no_args)

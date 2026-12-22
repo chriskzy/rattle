@@ -1,0 +1,19 @@
+[
+  {
+    "source": "library/core/src/char/ascii.rt",
+    "source_sha256": "4c4cea9eacadd8695d95392947bb44329c844145482bba2391067e2c84d76c63",
+    "start": 0,
+    "end_exclusive": 5095,
+    "output": "core/ascii.rt",
+    "output_sha256": "8cf8f2dfe05299252344fa6cf89d8aea4d84629e206fa976a4e3d80802b6b339"
+  },
+  {
+    "source": "bootstrap/apple/core.rt",
+    "source_sha256": "799aa72763c3d3708a31f14911facc09da4406e62528b95238896388e65b4148",
+    "start": 0,
+    "end_exclusive": 22679,
+    "output": "core/lib.rt",
+    "output_sha256": "1ccf004961cb98c984c56f4208471de690f55714bc98cb45a819ed33d4612d4f",
+    "appended_glue": "\nmod ascii;\npub fn test_digit_value(byte: u8) -> u8 { ascii::digit_value(byte) }\n"
+  }
+]
