@@ -4,6 +4,7 @@ from pathlib import Path
 import re,sys,json
 from collections import Counter
 ROOT=Path(sys.argv[1]).resolve()
+CONST="--constant-ops" in sys.argv[2:]
 body=(ROOT/"src/Propagated.antt").read_text().split("propagated ctx = with_body (joined ctx) [] (",1)[1].split("\npub body_proof",1)[0].strip()[:-1]
 
 def balanced(s, start, opening="(", closing=")"):
@@ -73,7 +74,7 @@ def transform(body, depth=0, prove=False):
         st=["M.unreachable"]
     else:st=parts(stmt)
     tag=st[0]
-    if tag=="M.assign" and st[2].startswith("(M.operand (M.copy "):
+    if tag=="M.assign" and (st[2].startswith("(M.operand (M.copy ") or (CONST and st[2].startswith("(M.operand (M.constant "))):
         x=int(st[1])
         if reads[x]==0 and assigns[x]==1:
             if not prove:dead.add(x)

@@ -3,6 +3,9 @@ from pathlib import Path
 import re,sys,json
 ROOT=Path(sys.argv[1]).resolve()
 ALL_SCALAR_OPS="--all-scalar-ops" in sys.argv[2:]
+CONST="--constant-ops" in sys.argv[2:]
+assert not CONST or ALL_SCALAR_OPS
+constant_rewrites=0
 body=(ROOT/"src/Joined.antt").read_text().split("joined ctx = record (promoted ctx) {body = ",1)[1].split("\nabbrev pub dead",1)[0].strip()[:-1]
 def balanced(s, start, opening="(", closing=")"):
     level = 0
@@ -81,13 +84,17 @@ def scalar_terminal(value):
     # The remaining scalar cast forms are intentionally not selected in
     # this first broader experiment; preserve their original source shape.
     return None
+def copied_local(q):
+    t=parts(q)
+    return int(t[1]) if t[0]=="M.copy" else None
 def group(body):
     prefix=[];tmp=body
     while tmp!="M.skip":
         _,stmt,rest=parts(tmp)
         if not stmt.startswith("(M.assign "):break
         t=parts(stmt)
-        if t[2].startswith("(M.operand (M.copy "):
+        if t[2].startswith("(M.operand (M.copy ") or (CONST and t[2].startswith("(M.operand (M.constant ")):
+
             prefix.append((int(t[1]),parts(t[2])[1]));tmp=rest
         else:
             terminal=scalar_terminal(t[2])
@@ -98,15 +105,19 @@ def group(body):
                 facts=[]
                 for x,a in prefix:
                     b,_=op_proof(a,facts)
-                    if x in [i for i,_ in facts] or any(x==int(parts(q)[1]) for _,q in facts) or x==int(parts(b)[1]):return None
+                    if x in [i for i,_ in facts] or any(x==copied_local(q) for _,q in facts) or x==copied_local(b):return None
                     facts.insert(0,(x,b))
                 f,offset=terminal
-                if any(a!=op_proof(a,facts)[0] for a in f[offset:]):
+                new=[op_proof(a,facts)[0] for a in f[offset:]]
+                if any(a!=b and b.startswith("(M.constant ") for a,b in zip(f[offset:],new)):
+                    if f[0] not in ("M.binary","M.unary") or not f[2].startswith("(M.int "):
+                        return None
+                if any(a!=b for a,b in zip(f[offset:],new)):
                     return prefix,t,tmp,rest,terminal
             break
     return None
 def transform(body):
-    global group_count,copy_rewrites,fma_rewrites,operation_counts
+    global group_count,copy_rewrites,fma_rewrites,operation_counts,constant_rewrites
     if body=="M.skip":return body,"nothing_left"
     g=group(body)
     if g:
@@ -116,8 +127,8 @@ def transform(body):
             b,repl=op_proof(a,facts)
             if a!=b:copy_rewrites+=1
             assert x not in [i for i,_ in facts]
-            assert all(x!=int(parts(q)[1]) for _,q in facts)
-            assert x!=int(parts(b)[1])
+            assert all(x!=copied_local(q) for _,q in facts)
+            assert x!=copied_local(b)
             before=fmtfacts(facts)
             stable="tt"
             for _ in facts[::-1]:stable=f"(((λ eq. absurd (omega only eq)),refl), {stable})"
@@ -126,6 +137,7 @@ def transform(body):
             facts.insert(0,(x,b))
         f,offset=terminal; rs=[op_proof(a,facts) for a in f[offset:]]
         rewritten=sum(a!=b for a,(b,_) in zip(f[offset:],rs))
+        constant_rewrites+=sum(a!=b and b.startswith("(M.constant ") for a,(b,_) in zip(f[offset:],rs))
         if f[0]=="M.mul_add":fma_rewrites+=rewritten
         operation_counts[f[0]]=operation_counts.get(f[0],0)+rewritten
         newval="("+" ".join([*f[:offset],*[b for b,_ in rs]])+")"
@@ -188,4 +200,4 @@ pass ctx = by_propagating [] (propagated ctx).body (record {{has_layouts = refl;
 """
 (ROOT/"src/Propagated.antt").write_text("\n".join(line.rstrip() for line in output.splitlines())+"\n")
 
-(ROOT/"propagation-receipt.json").write_text(json.dumps({"groups":group_count,"copy_rewrites":copy_rewrites,"fma_rewrites":fma_rewrites,"operation_rewrites":operation_counts},indent=2)+"\n")
+(ROOT/"propagation-receipt.json").write_text(json.dumps({"groups":group_count,"copy_rewrites":copy_rewrites,"fma_rewrites":fma_rewrites,"operation_rewrites":operation_counts,"constant_rewrites":constant_rewrites},indent=2)+"\n")

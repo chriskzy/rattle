@@ -18,7 +18,9 @@ def main():
     ap.add_argument("output",type=Path)
     ap.add_argument("--scalar",action="store_true",help="also propagate guarded strict scalar floating operations")
     ap.add_argument("--all-scalar-ops",action="store_true",help="extend proved propagation to integer arithmetic and typed casts")
+    ap.add_argument("--constant-ops",action="store_true",help="also fold stable integral immediate operands and sweep proved pure literal homes")
     args=ap.parse_args()
+    if args.constant_ops and not args.all_scalar_ops:ap.error("--constant-ops requires --all-scalar-ops")
     primary=args.candidate.resolve();out=args.output.resolve()
     if out.exists():raise SystemExit("output must be fresh")
     if json.loads((primary/"receipt.json").read_text()).get("status")!="candidate":
@@ -36,13 +38,14 @@ def main():
         with (src/"Lib.antt").open("a") as f:f.write("pub mod PropagationHelpers\n")
         for script,module in modules.items():
             extra=["--all-scalar-ops"] if args.all_scalar_ops and script=="discover_scalar_propagation_generic.py" else []
+            if args.constant_ops and script in ("discover_scalar_propagation_generic.py","discover_sweep_generic.py"):extra.append("--constant-ops")
             run=subprocess.run([sys.executable,str(HERE/script),str(out),*extra],capture_output=True,text=True)
             (out/(script+".log")).write_text(run.stdout+run.stderr)
             if run.returncode:raise ValueError(f"{script} failed; see stage log")
             with (src/"Lib.antt").open("a") as f:f.write(f"pub mod {module}\n")
         stages={name:json.loads((out/(name+"-receipt.json")).read_text())
                 for name in ("join","propagation","sweep","compact")}
-        report={"status":"candidate","scalar":args.scalar or args.all_scalar_ops,"all_scalar_ops":args.all_scalar_ops,"stages":stages}
+        report={"status":"candidate","scalar":args.scalar or args.all_scalar_ops,"all_scalar_ops":args.all_scalar_ops,"constant_ops":args.constant_ops,"stages":stages}
     except (ValueError, OSError, KeyError) as error:
         report={"status":"refused","reason":str(error)}
         # Prevent accidental use of an incomplete pipeline.
