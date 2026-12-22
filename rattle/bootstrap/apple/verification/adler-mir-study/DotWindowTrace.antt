@@ -5,6 +5,7 @@ use AdlerMirStudy.Dot32Finish as K
 use AdlerMirStudy.VectorTrace as V
 use AdlerMirStudy.DotWindowInit as R
 use AdlerMirStudy.Dot32Trace as Q
+use AdlerMirStudy.StraightSegment as Seg
 use RattleArm64.Step as S
 use RattleArm64.Decode as D
 use RattleArm64.Syntax as I
@@ -19,6 +20,7 @@ use AdlerResidencyStudy as M
 from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, ◌<◌, ◌≤◌
 from RattleFunction.Processor use Cpu, Image
 from native.List use length
+from std.List use List, [], ◌∷◌
 from native.Bool use eqb
 from native.Nat use mod-eq_of_lt, mod-mod
 from std.Bool use false, true, cond, not
@@ -34,58 +36,233 @@ pub retire : (image : Image) (c : Cpu S.Registers) (w : ℕ) →
  E.Trace image c (H.act w c)
 retire image c w fetched decoded exec =
  E.step (S.retires w (instruction w) fetched decoded exec) (E.stop _)
-pub const4_pc1 : (c : Cpu S.Registers) → (R.const41 c).registers.pc ≡ (c.registers.pc + 4) % 2 ^ 64
-const4_pc1 c = refl
-pub const4_pc2 : (c : Cpu S.Registers) → (R.const42 c).registers.pc ≡ (c.registers.pc + 8) % 2 ^ 64
-const4_pc2 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
-pub const4_pc3 : (c : Cpu S.Registers) → (R.const43 c).registers.pc ≡ (c.registers.pc + 12) % 2 ^ 64
-const4_pc3 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
-pub const4_pc4 : (c : Cpu S.Registers) → (R.const44 c).registers.pc ≡ (c.registers.pc + 16) % 2 ^ 64
-const4_pc4 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
-pub const4_pc5 : (c : Cpu S.Registers) → (R.const45 c).registers.pc ≡ (c.registers.pc + 20) % 2 ^ 64
-const4_pc5 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
-pub const4_pc6 : (c : Cpu S.Registers) → (R.const46 c).registers.pc ≡ (c.registers.pc + 24) % 2 ^ 64
-const4_pc6 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
-pub const16_pc1 : (c : Cpu S.Registers) → (R.const161 c).registers.pc ≡ (c.registers.pc + 4) % 2 ^ 64
-const16_pc1 c = refl
-pub const16_pc2 : (c : Cpu S.Registers) → (R.const162 c).registers.pc ≡ (c.registers.pc + 8) % 2 ^ 64
-const16_pc2 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
-pub const16_pc3 : (c : Cpu S.Registers) → (R.const163 c).registers.pc ≡ (c.registers.pc + 12) % 2 ^ 64
-const16_pc3 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
-pub const16_pc4 : (c : Cpu S.Registers) → (R.const164 c).registers.pc ≡ (c.registers.pc + 16) % 2 ^ 64
-const16_pc4 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
-pub const16_pc5 : (c : Cpu S.Registers) → (R.const165 c).registers.pc ≡ (c.registers.pc + 20) % 2 ^ 64
-const16_pc5 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
-pub const16_pc6 : (c : Cpu S.Registers) → (R.const166 c).registers.pc ≡ (c.registers.pc + 24) % 2 ^ 64
-const16_pc6 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
-pub make3_pc1 : (c : Cpu S.Registers) → (R.make31 c).registers.pc ≡ (c.registers.pc + 4) % 2 ^ 64
-make3_pc1 c = refl
-pub make3_pc2 : (c : Cpu S.Registers) → (R.make32 c).registers.pc ≡ (c.registers.pc + 8) % 2 ^ 64
-make3_pc2 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
-pub make6_pc1 : (c : Cpu S.Registers) → (R.make61 c).registers.pc ≡ (c.registers.pc + 4) % 2 ^ 64
-make6_pc1 c = refl
-pub make6_pc2 : (c : Cpu S.Registers) → (R.make62 c).registers.pc ≡ (c.registers.pc + 8) % 2 ^ 64
-make6_pc2 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
-pub make2_pc1 : (c : Cpu S.Registers) → (R.make21 c).registers.pc ≡ (c.registers.pc + 4) % 2 ^ 64
-make2_pc1 c = refl
-pub make2_pc2 : (c : Cpu S.Registers) → (R.make22 c).registers.pc ≡ (c.registers.pc + 8) % 2 ^ 64
-make2_pc2 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
-pub make5_pc1 : (c : Cpu S.Registers) → (R.make51 c).registers.pc ≡ (c.registers.pc + 4) % 2 ^ 64
-make5_pc1 c = refl
-pub make5_pc2 : (c : Cpu S.Registers) → (R.make52 c).registers.pc ≡ (c.registers.pc + 8) % 2 ^ 64
-make5_pc2 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
-pub make1_pc1 : (c : Cpu S.Registers) → (R.make11 c).registers.pc ≡ (c.registers.pc + 4) % 2 ^ 64
-make1_pc1 c = refl
-pub make1_pc2 : (c : Cpu S.Registers) → (R.make12 c).registers.pc ≡ (c.registers.pc + 8) % 2 ^ 64
-make1_pc2 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
-pub make4_pc1 : (c : Cpu S.Registers) → (R.make41 c).registers.pc ≡ (c.registers.pc + 4) % 2 ^ 64
-make4_pc1 c = refl
-pub make4_pc2 : (c : Cpu S.Registers) → (R.make42 c).registers.pc ≡ (c.registers.pc + 8) % 2 ^ 64
-make4_pc2 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
-pub make0_pc1 : (c : Cpu S.Registers) → (R.make01 c).registers.pc ≡ (c.registers.pc + 4) % 2 ^ 64
-make0_pc1 c = refl
-pub make0_pc2 : (c : Cpu S.Registers) → (R.make02 c).registers.pc ≡ (c.registers.pc + 8) % 2 ^ 64
-make0_pc2 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+abbrev pub prep_words : List ℕ
+prep_words = [ 0x528cc1a4, 0x72a00324, 0x529e6be5, 0x72a78dc5, 0x53057c69, 0x4b091463 ]
+pub prep_segment : Seg.Segment B.file 312 (length B.code) 0 prep_words
+prep_segment =
+ Seg.cons 0 164 193 140 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 4 36 3 160 114 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 8 229 107 158 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 12 197 141 167 114 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 16 105 124 5 83 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 20 99 20 9 75 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.empty 24))))))
+abbrev pub setup_words : List ℕ
+setup_words = [ 0x2a0903e8, 0x528b18a6, 0x72bfdc06, 0x5281fca7, 0x72a4bac7, 0x2a0003eb, 0x1b061d6a, 0x1b061d4c, 0x1b061d8d, 0x8b0b814a, 0x8b0c81ad, 0x9e6701a7, 0x9e670150, 0x4ed038e7, 0x52972e26, 0x72ad1926, 0x52964187, 0x72bcdfa7, 0x4e040cd4, 0x4e040cf5, 0x52817826, 0x72a2bf86, 0x5293f607, 0x72a1d647, 0x4e040cd6, 0x4e040cf7, 0x4eb71ee3, 0x4eb694e3, 0x4eb51ea6, 0x4eb494e6, 0x4eb51ea2, 0x4eb49462, 0x4eb51ea5, 0x4eb494c5, 0x4eb51ea1, 0x4eb49441, 0x4eb51ea4, 0x4eb494a4, 0x4eb51ea0, 0x4eb49420, 0x52831026, 0x72a4f6c6, 0x4e040cd4, 0x52979407, 0x72a0b567, 0x4e040cf5, 0x4e040ffa, 0x4e040ffb, 0x4e040ff8, 0x4e040ff9, 0x4e040ffc, 0x4e040ffd, 0x5280002a, 0x4e010d57, 0xd283e40a, 0xf2a3a3ca, 0xf2c3638a, 0xf2e3234a, 0xd282e30c, 0xf2a2a2cc, 0xf2c2628c, 0xf2e2224c, 0x9e67015e, 0x9e670190, 0x4ed03bde, 0xd281e20a, 0xf2a1a1ca, 0xf2c1618a, 0xf2e1214a, 0xd280e10c, 0xf2a0a0cc, 0xf2c0608c, 0xf2e0204c, 0x9e67015f, 0x9e670190, 0x4ed03bff ]
+pub setup_segment : Seg.Segment B.file 312 (length B.code) 28 setup_words
+setup_segment =
+ Seg.cons 28 232 3 9 42 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 32 166 24 139 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 36 6 220 191 114 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 40 167 252 129 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 44 199 186 164 114 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 48 235 3 0 42 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 52 106 29 6 27 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 56 76 29 6 27 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 60 141 29 6 27 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 64 74 129 11 139 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 68 173 129 12 139 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 72 167 1 103 158 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 76 80 1 103 158 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 80 231 56 208 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 84 38 46 151 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 88 38 25 173 114 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 92 135 65 150 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 96 167 223 188 114 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 100 212 12 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 104 245 12 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 108 38 120 129 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 112 134 191 162 114 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 116 7 246 147 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 120 71 214 161 114 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 124 214 12 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 128 247 12 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 132 227 30 183 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 136 227 148 182 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 140 166 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 144 230 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 148 162 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 152 98 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 156 165 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 160 197 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 164 161 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 168 65 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 172 164 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 176 164 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 180 160 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 184 32 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 188 38 16 131 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 192 198 246 164 114 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 196 212 12 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 200 7 148 151 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 204 103 181 160 114 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 208 245 12 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 212 250 15 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 216 251 15 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 220 248 15 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 224 249 15 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 228 252 15 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 232 253 15 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 236 42 0 128 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 240 87 13 1 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 244 10 228 131 210 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 248 202 163 163 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 252 138 99 195 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 256 74 35 227 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 260 12 227 130 210 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 264 204 162 162 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 268 140 98 194 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 272 76 34 226 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 276 94 1 103 158 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 280 144 1 103 158 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 284 222 59 208 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 288 10 226 129 210 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 292 202 161 161 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 296 138 97 193 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 300 74 33 225 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 304 12 225 128 210 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 308 204 160 160 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 312 140 96 192 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 316 76 32 224 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 320 95 1 103 158 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 324 144 1 103 158 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 328 255 59 208 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.empty 332))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+abbrev pub fwd_words : List ℕ
+fwd_words = [ 0x4eb8875a, 0x4eb9877b, 0x4eb51eb0, 0x4eb51eb1, 0x4eb51eb2, 0x4eb51eb3, 0x4eb49410, 0x4eb49431, 0x4eb49452, 0x4eb49473, 0x4e115a00, 0x4e135a41, 0x4e015800, 0x6e979418, 0x6e9e941c, 0x4eb51ea0, 0x4eb51ea1, 0x4eb51ea2, 0x4eb51ea3, 0x4eb49480, 0x4eb494a1, 0x4eb494c2, 0x4eb494e3, 0x4e015804, 0x4e035845, 0x4e055884, 0x6e979499, 0x6e9f949d ]
+pub fwd_segment : Seg.Segment B.file 312 (length B.code) 340 fwd_words
+fwd_segment =
+ Seg.cons 340 90 135 184 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 344 123 135 185 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 348 176 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 352 177 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 356 178 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 360 179 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 364 16 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 368 49 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 372 82 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 376 115 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 380 0 90 17 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 384 65 90 19 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 388 0 88 1 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 392 24 148 151 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 396 28 148 158 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 400 160 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 404 161 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 408 162 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 412 163 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 416 128 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 420 161 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 424 194 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 428 227 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 432 4 88 1 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 436 69 88 3 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 440 132 88 5 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 444 153 148 151 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 448 157 148 159 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.empty 452))))))))))))))))))))))))))))
+abbrev pub rev_words : List ℕ
+rev_words = [ 0x4eb8875a, 0x4eb9877b, 0x4eb51ea4, 0x4eb51ea5, 0x4eb51ea6, 0x4eb51ea7, 0x4eb49404, 0x4eb49425, 0x4eb49446, 0x4eb49467, 0x4e055880, 0x4e0758c1, 0x4e015800, 0x6e979419, 0x6e9f941d, 0x4eb51ea0, 0x4eb51ea1, 0x4eb51ea2, 0x4eb51ea3, 0x4eb49600, 0x4eb49621, 0x4eb49642, 0x4eb49663, 0x4e015810, 0x4e035851, 0x4e115a10, 0x6e979618, 0x6e9e961c ]
+pub rev_segment : Seg.Segment B.file 312 (length B.code) 452 rev_words
+rev_segment =
+ Seg.cons 452 90 135 184 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 456 123 135 185 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 460 164 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 464 165 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 468 166 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 472 167 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 476 4 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 480 37 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 484 70 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 488 103 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 492 128 88 5 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 496 193 88 7 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 500 0 88 1 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 504 25 148 151 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 508 29 148 159 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 512 160 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 516 161 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 520 162 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 524 163 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 528 0 150 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 532 33 150 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 536 66 150 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 540 99 150 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 544 16 88 1 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 548 81 88 3 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 552 16 90 17 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 556 24 150 151 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 560 28 150 158 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.empty 564))))))))))))))))))))))))))))
+abbrev pub one_words : List ℕ
+one_words = [ 0x4eb8875a, 0x4eb9877b, 0x4eb49c00, 0x4eb58400, 0x4eb49c21, 0x4eb58421, 0x4eb49c42, 0x4eb58442, 0x4eb49c63, 0x4eb58463, 0x4e015810, 0x4e035851, 0x4e115a10, 0x6e979618, 0x6e9e961c, 0x4eb49c84, 0x4eb58484, 0x4eb49ca5, 0x4eb584a5, 0x4eb49cc6, 0x4eb584c6, 0x4eb49ce7, 0x4eb584e7, 0x4e055890, 0x4e0758d1, 0x4e115a10, 0x6e979619, 0x6e9f961d ]
+pub one_segment : Seg.Segment B.file 312 (length B.code) 580 one_words
+one_segment =
+ Seg.cons 580 90 135 184 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 584 123 135 185 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 588 0 156 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 592 0 132 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 596 33 156 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 600 33 132 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 604 66 156 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 608 66 132 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 612 99 156 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 616 99 132 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 620 16 88 1 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 624 81 88 3 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 628 16 90 17 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 632 24 150 151 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 636 28 150 158 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 640 132 156 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 644 132 132 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 648 165 156 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 652 165 132 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 656 198 156 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 660 198 132 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 664 231 156 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 668 231 132 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 672 144 88 5 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 676 209 88 7 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 680 16 90 17 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 684 25 150 151 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 688 29 150 159 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.empty 692))))))))))))))))))))))))))))
+abbrev pub finish_words : List ℕ
+finish_words = [ 0x4ebb875a, 0x4eb98718, 0x4ebd879c, 0x0e1c3ce0, 0x4eb1bb50, 0x0e043e0c, 0x5280040d, 0x1b0d0982, 0x1b017d08, 0x1b0d0902, 0x4eb1bb90, 0x0e043e0c, 0x0b0c0042, 0x4eb1bb10, 0x0e043e0c, 0x0b0c0021 ]
+pub finish_segment : Seg.Segment B.file 312 (length B.code) 692 finish_words
+finish_segment =
+ Seg.cons 692 90 135 187 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 696 24 135 185 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 700 156 135 189 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 704 224 60 28 14 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 708 80 187 177 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 712 12 62 4 14 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 716 13 4 128 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 720 130 9 13 27 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 724 8 125 1 27 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 728 2 9 13 27 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 732 144 187 177 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 736 12 62 4 14 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 740 66 0 12 11 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 744 16 187 177 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 748 12 62 4 14 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 752 33 0 12 11 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.empty 756))))))))))))))))
+abbrev pub tail_prefix_words : List ℕ
+tail_prefix_words = [ 0x1b041400, 0x0b406021, 0x0b010042, 0x71000463 ]
+pub tail_prefix_segment : Seg.Segment B.file 312 (length B.code) 760 tail_prefix_words
+tail_prefix_segment =
+ Seg.cons 760 0 20 4 27 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 764 33 96 64 11 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 768 66 0 1 11 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 772 99 4 0 113 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.empty 776))))
+abbrev pub ret_prefix_words : List ℕ
+ret_prefix_words = [ 0x2a0203e0 ]
+pub ret_prefix_segment : Seg.Segment B.file 312 (length B.code) 780 ret_prefix_words
+ret_prefix_segment =
+ Seg.cons 780 224 3 2 42 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.empty 784)
 
 mod _ (image : Image) (origin : ℕ) (mapped : E.CodeMapped image B.file 312 origin (length B.code)) where
  abbrev fetched : (i b0 b1 b2 b3 : ℕ) → i + 4 ≤ length B.code → i % 4 ≡ 0 →
@@ -105,456 +282,35 @@ mod _ (image : Image) (origin : ℕ) (mapped : E.CodeMapped image B.file 312 ori
 
  pub prep_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 0 → E.Trace image c (J.prep c)
  prep_mapped c pc =
-   let t0 = at_word (c) 0 0x528cc1a4 pc (fetched 0 164 193 140 82 omega refl refl refl refl refl) refl refl in
-   let p1 : (J.prep1 c).registers.pc ≡ origin + 4 = Q.prep_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (J.prep1 c) 4 0x72a00324 p1 (fetched 4 36 3 160 114 omega refl refl refl refl refl) refl refl in
-   let p2 : (J.prep2 c).registers.pc ≡ origin + 8 = Q.prep_pc2 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t2 = at_word (J.prep2 c) 8 0x529e6be5 p2 (fetched 8 229 107 158 82 omega refl refl refl refl refl) refl refl in
-   let p3 : (J.prep3 c).registers.pc ≡ origin + 12 = Q.prep_pc3 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t3 = at_word (J.prep3 c) 12 0x72a78dc5 p3 (fetched 12 197 141 167 114 omega refl refl refl refl refl) refl refl in
-   let p4 : (J.prep4 c).registers.pc ≡ origin + 16 = Q.prep_pc4 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t4 = at_word (J.prep4 c) 16 0x53057c69 p4 (fetched 16 105 124 5 83 omega refl refl refl refl refl) refl refl in
-   let p5 : (J.prep5 c).registers.pc ≡ origin + 20 = Q.prep_pc5 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t5 = at_word (J.prep5 c) 20 0x4b091463 p5 (fetched 20 99 20 9 75 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (E.append_trace image t1 (E.append_trace image t2 (E.append_trace image t3 (E.append_trace image t4 (t5)))))
+   Seg.trace image B.file 312 origin (length B.code) mapped 0 prep_words prep_segment c (pc ∙ sym (mod-eq_of_lt (omega only mapped.bound)))
 
- pub header_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 28 → E.Trace image c (J.header c)
- header_mapped c pc =
-   let t0 = at_word (c) 28 0x2a0903e8 pc (fetched 28 232 3 9 42 omega refl refl refl refl refl) refl refl in
-   let p1 : (J.header1 c).registers.pc ≡ origin + 32 = Q.header_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (J.header1 c) 32 0x528b18a6 p1 (fetched 32 166 24 139 82 omega refl refl refl refl refl) refl refl in
-   let p2 : (J.header2 c).registers.pc ≡ origin + 36 = Q.header_pc2 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t2 = at_word (J.header2 c) 36 0x72bfdc06 p2 (fetched 36 6 220 191 114 omega refl refl refl refl refl) refl refl in
-   let p3 : (J.header3 c).registers.pc ≡ origin + 40 = Q.header_pc3 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t3 = at_word (J.header3 c) 40 0x5281fca7 p3 (fetched 40 167 252 129 82 omega refl refl refl refl refl) refl refl in
-   let p4 : (J.header4 c).registers.pc ≡ origin + 44 = Q.header_pc4 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t4 = at_word (J.header4 c) 44 0x72a4bac7 p4 (fetched 44 199 186 164 114 omega refl refl refl refl refl) refl refl in
-   let p5 : (J.header5 c).registers.pc ≡ origin + 48 = Q.header_pc5 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t5 = at_word (J.header5 c) 48 0x2a0003eb p5 (fetched 48 235 3 0 42 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (E.append_trace image t1 (E.append_trace image t2 (E.append_trace image t3 (E.append_trace image t4 (t5)))))
+ pub setup_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 28 → E.Trace image c (R.setup c)
+ setup_mapped c pc =
+   Seg.trace image B.file 312 origin (length B.code) mapped 28 setup_words setup_segment c (pc ∙ sym (mod-eq_of_lt (omega only mapped.bound)))
 
- pub init7_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 52 → E.Trace image c (J.init78 c)
- init7_mapped c pc =
-   let t0 = at_word (c) 52 0x1b061d6a pc (fetched 52 106 29 6 27 omega refl refl refl refl refl) refl refl in
-   let p1 : (J.init71 c).registers.pc ≡ origin + 56 = Q.init7_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (J.init71 c) 56 0x1b061d4c p1 (fetched 56 76 29 6 27 omega refl refl refl refl refl) refl refl in
-   let p2 : (J.init72 c).registers.pc ≡ origin + 60 = Q.init7_pc2 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t2 = at_word (J.init72 c) 60 0x1b061d8d p2 (fetched 60 141 29 6 27 omega refl refl refl refl refl) refl refl in
-   let p3 : (J.init73 c).registers.pc ≡ origin + 64 = Q.init7_pc3 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t3 = at_word (J.init73 c) 64 0x8b0b814a p3 (fetched 64 74 129 11 139 omega refl refl refl refl refl) refl refl in
-   let p4 : (J.init74 c).registers.pc ≡ origin + 68 = Q.init7_pc4 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t4 = at_word (J.init74 c) 68 0x8b0c81ad p4 (fetched 68 173 129 12 139 omega refl refl refl refl refl) refl refl in
-   let p5 : (J.init75 c).registers.pc ≡ origin + 72 = Q.init7_pc5 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t5 = at_word (J.init75 c) 72 0x9e6701a7 p5 (fetched 72 167 1 103 158 omega refl refl refl refl refl) refl refl in
-   let p6 : (J.init76 c).registers.pc ≡ origin + 76 = Q.init7_pc6 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t6 = at_word (J.init76 c) 76 0x9e670150 p6 (fetched 76 80 1 103 158 omega refl refl refl refl refl) refl refl in
-   let p7 : (J.init77 c).registers.pc ≡ origin + 80 = Q.init7_pc7 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t7 = at_word (J.init77 c) 80 0x4ed038e7 p7 (fetched 80 231 56 208 78 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (E.append_trace image t1 (E.append_trace image t2 (E.append_trace image t3 (E.append_trace image t4 (E.append_trace image t5 (E.append_trace image t6 (t7)))))))
+ pub fwd_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 340 → E.Trace image c (W.fwd_run c)
+ fwd_mapped c pc =
+   Seg.trace image B.file 312 origin (length B.code) mapped 340 fwd_words fwd_segment c (pc ∙ sym (mod-eq_of_lt (omega only mapped.bound)))
 
- pub const4_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 84 → E.Trace image c (R.const4 c)
- const4_mapped c pc =
-   let t0 = at_word (c) 84 0x52972e26 pc (fetched 84 38 46 151 82 omega refl refl refl refl refl) refl refl in
-   let p1 : (R.const41 c).registers.pc ≡ origin + 88 = const4_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (R.const41 c) 88 0x72ad1926 p1 (fetched 88 38 25 173 114 omega refl refl refl refl refl) refl refl in
-   let p2 : (R.const42 c).registers.pc ≡ origin + 92 = const4_pc2 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t2 = at_word (R.const42 c) 92 0x52964187 p2 (fetched 92 135 65 150 82 omega refl refl refl refl refl) refl refl in
-   let p3 : (R.const43 c).registers.pc ≡ origin + 96 = const4_pc3 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t3 = at_word (R.const43 c) 96 0x72bcdfa7 p3 (fetched 96 167 223 188 114 omega refl refl refl refl refl) refl refl in
-   let p4 : (R.const44 c).registers.pc ≡ origin + 100 = const4_pc4 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t4 = at_word (R.const44 c) 100 0x4e040cd4 p4 (fetched 100 212 12 4 78 omega refl refl refl refl refl) refl refl in
-   let p5 : (R.const45 c).registers.pc ≡ origin + 104 = const4_pc5 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t5 = at_word (R.const45 c) 104 0x4e040cf5 p5 (fetched 104 245 12 4 78 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (E.append_trace image t1 (E.append_trace image t2 (E.append_trace image t3 (E.append_trace image t4 (t5)))))
+ pub rev_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 452 → E.Trace image c (W.rev_run c)
+ rev_mapped c pc =
+   Seg.trace image B.file 312 origin (length B.code) mapped 452 rev_words rev_segment c (pc ∙ sym (mod-eq_of_lt (omega only mapped.bound)))
 
- pub const16_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 108 → E.Trace image c (R.const16 c)
- const16_mapped c pc =
-   let t0 = at_word (c) 108 0x52817826 pc (fetched 108 38 120 129 82 omega refl refl refl refl refl) refl refl in
-   let p1 : (R.const161 c).registers.pc ≡ origin + 112 = const16_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (R.const161 c) 112 0x72a2bf86 p1 (fetched 112 134 191 162 114 omega refl refl refl refl refl) refl refl in
-   let p2 : (R.const162 c).registers.pc ≡ origin + 116 = const16_pc2 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t2 = at_word (R.const162 c) 116 0x5293f607 p2 (fetched 116 7 246 147 82 omega refl refl refl refl refl) refl refl in
-   let p3 : (R.const163 c).registers.pc ≡ origin + 120 = const16_pc3 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t3 = at_word (R.const163 c) 120 0x72a1d647 p3 (fetched 120 71 214 161 114 omega refl refl refl refl refl) refl refl in
-   let p4 : (R.const164 c).registers.pc ≡ origin + 124 = const16_pc4 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t4 = at_word (R.const164 c) 124 0x4e040cd6 p4 (fetched 124 214 12 4 78 omega refl refl refl refl refl) refl refl in
-   let p5 : (R.const165 c).registers.pc ≡ origin + 128 = const16_pc5 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t5 = at_word (R.const165 c) 128 0x4e040cf7 p5 (fetched 128 247 12 4 78 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (E.append_trace image t1 (E.append_trace image t2 (E.append_trace image t3 (E.append_trace image t4 (t5)))))
-
- pub make3_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 132 → E.Trace image c (R.make3 c)
- make3_mapped c pc =
-   let t0 = at_word (c) 132 0x4eb71ee3 pc (fetched 132 227 30 183 78 omega refl refl refl refl refl) refl refl in
-   let p1 : (R.make31 c).registers.pc ≡ origin + 136 = make3_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (R.make31 c) 136 0x4eb694e3 p1 (fetched 136 227 148 182 78 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (t1)
-
- pub make6_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 140 → E.Trace image c (R.make6 c)
- make6_mapped c pc =
-   let t0 = at_word (c) 140 0x4eb51ea6 pc (fetched 140 166 30 181 78 omega refl refl refl refl refl) refl refl in
-   let p1 : (R.make61 c).registers.pc ≡ origin + 144 = make6_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (R.make61 c) 144 0x4eb494e6 p1 (fetched 144 230 148 180 78 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (t1)
-
- pub make2_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 148 → E.Trace image c (R.make2 c)
- make2_mapped c pc =
-   let t0 = at_word (c) 148 0x4eb51ea2 pc (fetched 148 162 30 181 78 omega refl refl refl refl refl) refl refl in
-   let p1 : (R.make21 c).registers.pc ≡ origin + 152 = make2_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (R.make21 c) 152 0x4eb49462 p1 (fetched 152 98 148 180 78 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (t1)
-
- pub make5_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 156 → E.Trace image c (R.make5 c)
- make5_mapped c pc =
-   let t0 = at_word (c) 156 0x4eb51ea5 pc (fetched 156 165 30 181 78 omega refl refl refl refl refl) refl refl in
-   let p1 : (R.make51 c).registers.pc ≡ origin + 160 = make5_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (R.make51 c) 160 0x4eb494c5 p1 (fetched 160 197 148 180 78 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (t1)
-
- pub make1_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 164 → E.Trace image c (R.make1 c)
- make1_mapped c pc =
-   let t0 = at_word (c) 164 0x4eb51ea1 pc (fetched 164 161 30 181 78 omega refl refl refl refl refl) refl refl in
-   let p1 : (R.make11 c).registers.pc ≡ origin + 168 = make1_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (R.make11 c) 168 0x4eb49441 p1 (fetched 168 65 148 180 78 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (t1)
-
- pub make4_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 172 → E.Trace image c (R.make4 c)
- make4_mapped c pc =
-   let t0 = at_word (c) 172 0x4eb51ea4 pc (fetched 172 164 30 181 78 omega refl refl refl refl refl) refl refl in
-   let p1 : (R.make41 c).registers.pc ≡ origin + 176 = make4_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (R.make41 c) 176 0x4eb494a4 p1 (fetched 176 164 148 180 78 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (t1)
-
- pub make0_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 180 → E.Trace image c (R.make0 c)
- make0_mapped c pc =
-   let t0 = at_word (c) 180 0x4eb51ea0 pc (fetched 180 160 30 181 78 omega refl refl refl refl refl) refl refl in
-   let p1 : (R.make01 c).registers.pc ≡ origin + 184 = make0_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (R.make01 c) 184 0x4eb49420 p1 (fetched 184 32 148 180 78 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (t1)
-
- pub constants_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 188 → E.Trace image c (J.constants c)
- constants_mapped c pc =
-   let t0 = at_word (c) 188 0x52831026 pc (fetched 188 38 16 131 82 omega refl refl refl refl refl) refl refl in
-   let p1 : (J.constants1 c).registers.pc ≡ origin + 192 = Q.constants_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (J.constants1 c) 192 0x72a4f6c6 p1 (fetched 192 198 246 164 114 omega refl refl refl refl refl) refl refl in
-   let p2 : (J.constants2 c).registers.pc ≡ origin + 196 = Q.constants_pc2 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t2 = at_word (J.constants2 c) 196 0x4e040cd4 p2 (fetched 196 212 12 4 78 omega refl refl refl refl refl) refl refl in
-   let p3 : (J.constants3 c).registers.pc ≡ origin + 200 = Q.constants_pc3 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t3 = at_word (J.constants3 c) 200 0x52979407 p3 (fetched 200 7 148 151 82 omega refl refl refl refl refl) refl refl in
-   let p4 : (J.constants4 c).registers.pc ≡ origin + 204 = Q.constants_pc4 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t4 = at_word (J.constants4 c) 204 0x72a0b567 p4 (fetched 204 103 181 160 114 omega refl refl refl refl refl) refl refl in
-   let p5 : (J.constants5 c).registers.pc ≡ origin + 208 = Q.constants_pc5 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t5 = at_word (J.constants5 c) 208 0x4e040cf5 p5 (fetched 208 245 12 4 78 omega refl refl refl refl refl) refl refl in
-   let p6 : (J.constants6 c).registers.pc ≡ origin + 212 = Q.constants_pc6 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t6 = at_word (J.constants6 c) 212 0x4e040ffa p6 (fetched 212 250 15 4 78 omega refl refl refl refl refl) refl refl in
-   let p7 : (J.constants7 c).registers.pc ≡ origin + 216 = Q.constants_pc7 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t7 = at_word (J.constants7 c) 216 0x4e040ffb p7 (fetched 216 251 15 4 78 omega refl refl refl refl refl) refl refl in
-   let p8 : (J.constants8 c).registers.pc ≡ origin + 220 = Q.constants_pc8 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t8 = at_word (J.constants8 c) 220 0x4e040ff8 p8 (fetched 220 248 15 4 78 omega refl refl refl refl refl) refl refl in
-   let p9 : (J.constants9 c).registers.pc ≡ origin + 224 = Q.constants_pc9 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t9 = at_word (J.constants9 c) 224 0x4e040ff9 p9 (fetched 224 249 15 4 78 omega refl refl refl refl refl) refl refl in
-   let p10 : (J.constants10 c).registers.pc ≡ origin + 228 = Q.constants_pc10 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t10 = at_word (J.constants10 c) 228 0x4e040ffc p10 (fetched 228 252 15 4 78 omega refl refl refl refl refl) refl refl in
-   let p11 : (J.constants11 c).registers.pc ≡ origin + 232 = Q.constants_pc11 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t11 = at_word (J.constants11 c) 232 0x4e040ffd p11 (fetched 232 253 15 4 78 omega refl refl refl refl refl) refl refl in
-   let p12 : (J.constants12 c).registers.pc ≡ origin + 236 = Q.constants_pc12 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t12 = at_word (J.constants12 c) 236 0x5280002a p12 (fetched 236 42 0 128 82 omega refl refl refl refl refl) refl refl in
-   let p13 : (J.constants13 c).registers.pc ≡ origin + 240 = Q.constants_pc13 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t13 = at_word (J.constants13 c) 240 0x4e010d57 p13 (fetched 240 87 13 1 78 omega refl refl refl refl refl) refl refl in
-   let p14 : (J.constants14 c).registers.pc ≡ origin + 244 = Q.constants_pc14 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t14 = at_word (J.constants14 c) 244 0xd283e40a p14 (fetched 244 10 228 131 210 omega refl refl refl refl refl) refl refl in
-   let p15 : (J.constants15 c).registers.pc ≡ origin + 248 = Q.constants_pc15 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t15 = at_word (J.constants15 c) 248 0xf2a3a3ca p15 (fetched 248 202 163 163 242 omega refl refl refl refl refl) refl refl in
-   let p16 : (J.constants16 c).registers.pc ≡ origin + 252 = Q.constants_pc16 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t16 = at_word (J.constants16 c) 252 0xf2c3638a p16 (fetched 252 138 99 195 242 omega refl refl refl refl refl) refl refl in
-   let p17 : (J.constants17 c).registers.pc ≡ origin + 256 = Q.constants_pc17 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t17 = at_word (J.constants17 c) 256 0xf2e3234a p17 (fetched 256 74 35 227 242 omega refl refl refl refl refl) refl refl in
-   let p18 : (J.constants18 c).registers.pc ≡ origin + 260 = Q.constants_pc18 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t18 = at_word (J.constants18 c) 260 0xd282e30c p18 (fetched 260 12 227 130 210 omega refl refl refl refl refl) refl refl in
-   let p19 : (J.constants19 c).registers.pc ≡ origin + 264 = Q.constants_pc19 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t19 = at_word (J.constants19 c) 264 0xf2a2a2cc p19 (fetched 264 204 162 162 242 omega refl refl refl refl refl) refl refl in
-   let p20 : (J.constants20 c).registers.pc ≡ origin + 268 = Q.constants_pc20 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t20 = at_word (J.constants20 c) 268 0xf2c2628c p20 (fetched 268 140 98 194 242 omega refl refl refl refl refl) refl refl in
-   let p21 : (J.constants21 c).registers.pc ≡ origin + 272 = Q.constants_pc21 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t21 = at_word (J.constants21 c) 272 0xf2e2224c p21 (fetched 272 76 34 226 242 omega refl refl refl refl refl) refl refl in
-   let p22 : (J.constants22 c).registers.pc ≡ origin + 276 = Q.constants_pc22 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t22 = at_word (J.constants22 c) 276 0x9e67015e p22 (fetched 276 94 1 103 158 omega refl refl refl refl refl) refl refl in
-   let p23 : (J.constants23 c).registers.pc ≡ origin + 280 = Q.constants_pc23 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t23 = at_word (J.constants23 c) 280 0x9e670190 p23 (fetched 280 144 1 103 158 omega refl refl refl refl refl) refl refl in
-   let p24 : (J.constants24 c).registers.pc ≡ origin + 284 = Q.constants_pc24 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t24 = at_word (J.constants24 c) 284 0x4ed03bde p24 (fetched 284 222 59 208 78 omega refl refl refl refl refl) refl refl in
-   let p25 : (J.constants25 c).registers.pc ≡ origin + 288 = Q.constants_pc25 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t25 = at_word (J.constants25 c) 288 0xd281e20a p25 (fetched 288 10 226 129 210 omega refl refl refl refl refl) refl refl in
-   let p26 : (J.constants26 c).registers.pc ≡ origin + 292 = Q.constants_pc26 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t26 = at_word (J.constants26 c) 292 0xf2a1a1ca p26 (fetched 292 202 161 161 242 omega refl refl refl refl refl) refl refl in
-   let p27 : (J.constants27 c).registers.pc ≡ origin + 296 = Q.constants_pc27 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t27 = at_word (J.constants27 c) 296 0xf2c1618a p27 (fetched 296 138 97 193 242 omega refl refl refl refl refl) refl refl in
-   let p28 : (J.constants28 c).registers.pc ≡ origin + 300 = Q.constants_pc28 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t28 = at_word (J.constants28 c) 300 0xf2e1214a p28 (fetched 300 74 33 225 242 omega refl refl refl refl refl) refl refl in
-   let p29 : (J.constants29 c).registers.pc ≡ origin + 304 = Q.constants_pc29 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t29 = at_word (J.constants29 c) 304 0xd280e10c p29 (fetched 304 12 225 128 210 omega refl refl refl refl refl) refl refl in
-   let p30 : (J.constants30 c).registers.pc ≡ origin + 308 = Q.constants_pc30 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t30 = at_word (J.constants30 c) 308 0xf2a0a0cc p30 (fetched 308 204 160 160 242 omega refl refl refl refl refl) refl refl in
-   let p31 : (J.constants31 c).registers.pc ≡ origin + 312 = Q.constants_pc31 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t31 = at_word (J.constants31 c) 312 0xf2c0608c p31 (fetched 312 140 96 192 242 omega refl refl refl refl refl) refl refl in
-   let p32 : (J.constants32 c).registers.pc ≡ origin + 316 = Q.constants_pc32 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t32 = at_word (J.constants32 c) 316 0xf2e0204c p32 (fetched 316 76 32 224 242 omega refl refl refl refl refl) refl refl in
-   let p33 : (J.constants33 c).registers.pc ≡ origin + 320 = Q.constants_pc33 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t33 = at_word (J.constants33 c) 320 0x9e67015f p33 (fetched 320 95 1 103 158 omega refl refl refl refl refl) refl refl in
-   let p34 : (J.constants34 c).registers.pc ≡ origin + 324 = Q.constants_pc34 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t34 = at_word (J.constants34 c) 324 0x9e670190 p34 (fetched 324 144 1 103 158 omega refl refl refl refl refl) refl refl in
-   let p35 : (J.constants35 c).registers.pc ≡ origin + 328 = Q.constants_pc35 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t35 = at_word (J.constants35 c) 328 0x4ed03bff p35 (fetched 328 255 59 208 78 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (E.append_trace image t1 (E.append_trace image t2 (E.append_trace image t3 (E.append_trace image t4 (E.append_trace image t5 (E.append_trace image t6 (E.append_trace image t7 (E.append_trace image t8 (E.append_trace image t9 (E.append_trace image t10 (E.append_trace image t11 (E.append_trace image t12 (E.append_trace image t13 (E.append_trace image t14 (E.append_trace image t15 (E.append_trace image t16 (E.append_trace image t17 (E.append_trace image t18 (E.append_trace image t19 (E.append_trace image t20 (E.append_trace image t21 (E.append_trace image t22 (E.append_trace image t23 (E.append_trace image t24 (E.append_trace image t25 (E.append_trace image t26 (E.append_trace image t27 (E.append_trace image t28 (E.append_trace image t29 (E.append_trace image t30 (E.append_trace image t31 (E.append_trace image t32 (E.append_trace image t33 (E.append_trace image t34 (t35)))))))))))))))))))))))))))))))))))
-
- pub f0_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 348 → E.Trace image c (W.f0_run c)
- f0_mapped c pc =
-   let t0 = at_word (c) 348 0x4eb51eb0 pc (fetched 348 176 30 181 78 omega refl refl refl refl refl) refl refl in
-   let p1 : (W.f01 c).registers.pc ≡ origin + 352 = Q.f0_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (W.f01 c) 352 0x4eb51eb1 p1 (fetched 352 177 30 181 78 omega refl refl refl refl refl) refl refl in
-   let p2 : (W.f02 c).registers.pc ≡ origin + 356 = Q.f0_pc2 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t2 = at_word (W.f02 c) 356 0x4eb51eb2 p2 (fetched 356 178 30 181 78 omega refl refl refl refl refl) refl refl in
-   let p3 : (W.f03 c).registers.pc ≡ origin + 360 = Q.f0_pc3 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t3 = at_word (W.f03 c) 360 0x4eb51eb3 p3 (fetched 360 179 30 181 78 omega refl refl refl refl refl) refl refl in
-   let p4 : (W.f04 c).registers.pc ≡ origin + 364 = Q.f0_pc4 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t4 = at_word (W.f04 c) 364 0x4eb49410 p4 (fetched 364 16 148 180 78 omega refl refl refl refl refl) refl refl in
-   let p5 : (W.f05 c).registers.pc ≡ origin + 368 = Q.f0_pc5 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t5 = at_word (W.f05 c) 368 0x4eb49431 p5 (fetched 368 49 148 180 78 omega refl refl refl refl refl) refl refl in
-   let p6 : (W.f06 c).registers.pc ≡ origin + 372 = Q.f0_pc6 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t6 = at_word (W.f06 c) 372 0x4eb49452 p6 (fetched 372 82 148 180 78 omega refl refl refl refl refl) refl refl in
-   let p7 : (W.f07 c).registers.pc ≡ origin + 376 = Q.f0_pc7 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t7 = at_word (W.f07 c) 376 0x4eb49473 p7 (fetched 376 115 148 180 78 omega refl refl refl refl refl) refl refl in
-   let p8 : (W.f08 c).registers.pc ≡ origin + 380 = Q.f0_pc8 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t8 = at_word (W.f08 c) 380 0x4e115a00 p8 (fetched 380 0 90 17 78 omega refl refl refl refl refl) refl refl in
-   let p9 : (W.f09 c).registers.pc ≡ origin + 384 = Q.f0_pc9 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t9 = at_word (W.f09 c) 384 0x4e135a41 p9 (fetched 384 65 90 19 78 omega refl refl refl refl refl) refl refl in
-   let p10 : (W.f010 c).registers.pc ≡ origin + 388 = Q.f0_pc10 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t10 = at_word (W.f010 c) 388 0x4e015800 p10 (fetched 388 0 88 1 78 omega refl refl refl refl refl) refl refl in
-   let p11 : (W.f011 c).registers.pc ≡ origin + 392 = Q.f0_pc11 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t11 = at_word (W.f011 c) 392 0x6e979418 p11 (fetched 392 24 148 151 110 omega refl refl refl refl refl) refl refl in
-   let p12 : (W.f012 c).registers.pc ≡ origin + 396 = Q.f0_pc12 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t12 = at_word (W.f012 c) 396 0x6e9e941c p12 (fetched 396 28 148 158 110 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (E.append_trace image t1 (E.append_trace image t2 (E.append_trace image t3 (E.append_trace image t4 (E.append_trace image t5 (E.append_trace image t6 (E.append_trace image t7 (E.append_trace image t8 (E.append_trace image t9 (E.append_trace image t10 (E.append_trace image t11 (t12))))))))))))
-
- pub f1_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 400 → E.Trace image c (W.f1_run c)
- f1_mapped c pc =
-   let t0 = at_word (c) 400 0x4eb51ea0 pc (fetched 400 160 30 181 78 omega refl refl refl refl refl) refl refl in
-   let p1 : (W.f11 c).registers.pc ≡ origin + 404 = Q.f1_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (W.f11 c) 404 0x4eb51ea1 p1 (fetched 404 161 30 181 78 omega refl refl refl refl refl) refl refl in
-   let p2 : (W.f12 c).registers.pc ≡ origin + 408 = Q.f1_pc2 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t2 = at_word (W.f12 c) 408 0x4eb51ea2 p2 (fetched 408 162 30 181 78 omega refl refl refl refl refl) refl refl in
-   let p3 : (W.f13 c).registers.pc ≡ origin + 412 = Q.f1_pc3 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t3 = at_word (W.f13 c) 412 0x4eb51ea3 p3 (fetched 412 163 30 181 78 omega refl refl refl refl refl) refl refl in
-   let p4 : (W.f14 c).registers.pc ≡ origin + 416 = Q.f1_pc4 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t4 = at_word (W.f14 c) 416 0x4eb49480 p4 (fetched 416 128 148 180 78 omega refl refl refl refl refl) refl refl in
-   let p5 : (W.f15 c).registers.pc ≡ origin + 420 = Q.f1_pc5 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t5 = at_word (W.f15 c) 420 0x4eb494a1 p5 (fetched 420 161 148 180 78 omega refl refl refl refl refl) refl refl in
-   let p6 : (W.f16 c).registers.pc ≡ origin + 424 = Q.f1_pc6 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t6 = at_word (W.f16 c) 424 0x4eb494c2 p6 (fetched 424 194 148 180 78 omega refl refl refl refl refl) refl refl in
-   let p7 : (W.f17 c).registers.pc ≡ origin + 428 = Q.f1_pc7 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t7 = at_word (W.f17 c) 428 0x4eb494e3 p7 (fetched 428 227 148 180 78 omega refl refl refl refl refl) refl refl in
-   let p8 : (W.f18 c).registers.pc ≡ origin + 432 = Q.f1_pc8 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t8 = at_word (W.f18 c) 432 0x4e015804 p8 (fetched 432 4 88 1 78 omega refl refl refl refl refl) refl refl in
-   let p9 : (W.f19 c).registers.pc ≡ origin + 436 = Q.f1_pc9 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t9 = at_word (W.f19 c) 436 0x4e035845 p9 (fetched 436 69 88 3 78 omega refl refl refl refl refl) refl refl in
-   let p10 : (W.f110 c).registers.pc ≡ origin + 440 = Q.f1_pc10 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t10 = at_word (W.f110 c) 440 0x4e055884 p10 (fetched 440 132 88 5 78 omega refl refl refl refl refl) refl refl in
-   let p11 : (W.f111 c).registers.pc ≡ origin + 444 = Q.f1_pc11 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t11 = at_word (W.f111 c) 444 0x6e979499 p11 (fetched 444 153 148 151 110 omega refl refl refl refl refl) refl refl in
-   let p12 : (W.f112 c).registers.pc ≡ origin + 448 = Q.f1_pc12 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t12 = at_word (W.f112 c) 448 0x6e9f949d p12 (fetched 448 157 148 159 110 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (E.append_trace image t1 (E.append_trace image t2 (E.append_trace image t3 (E.append_trace image t4 (E.append_trace image t5 (E.append_trace image t6 (E.append_trace image t7 (E.append_trace image t8 (E.append_trace image t9 (E.append_trace image t10 (E.append_trace image t11 (t12))))))))))))
-
- pub r1_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 460 → E.Trace image c (W.r1_run c)
- r1_mapped c pc =
-   let t0 = at_word (c) 460 0x4eb51ea4 pc (fetched 460 164 30 181 78 omega refl refl refl refl refl) refl refl in
-   let p1 : (W.r11 c).registers.pc ≡ origin + 464 = Q.r1_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (W.r11 c) 464 0x4eb51ea5 p1 (fetched 464 165 30 181 78 omega refl refl refl refl refl) refl refl in
-   let p2 : (W.r12 c).registers.pc ≡ origin + 468 = Q.r1_pc2 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t2 = at_word (W.r12 c) 468 0x4eb51ea6 p2 (fetched 468 166 30 181 78 omega refl refl refl refl refl) refl refl in
-   let p3 : (W.r13 c).registers.pc ≡ origin + 472 = Q.r1_pc3 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t3 = at_word (W.r13 c) 472 0x4eb51ea7 p3 (fetched 472 167 30 181 78 omega refl refl refl refl refl) refl refl in
-   let p4 : (W.r14 c).registers.pc ≡ origin + 476 = Q.r1_pc4 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t4 = at_word (W.r14 c) 476 0x4eb49404 p4 (fetched 476 4 148 180 78 omega refl refl refl refl refl) refl refl in
-   let p5 : (W.r15 c).registers.pc ≡ origin + 480 = Q.r1_pc5 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t5 = at_word (W.r15 c) 480 0x4eb49425 p5 (fetched 480 37 148 180 78 omega refl refl refl refl refl) refl refl in
-   let p6 : (W.r16 c).registers.pc ≡ origin + 484 = Q.r1_pc6 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t6 = at_word (W.r16 c) 484 0x4eb49446 p6 (fetched 484 70 148 180 78 omega refl refl refl refl refl) refl refl in
-   let p7 : (W.r17 c).registers.pc ≡ origin + 488 = Q.r1_pc7 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t7 = at_word (W.r17 c) 488 0x4eb49467 p7 (fetched 488 103 148 180 78 omega refl refl refl refl refl) refl refl in
-   let p8 : (W.r18 c).registers.pc ≡ origin + 492 = Q.r1_pc8 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t8 = at_word (W.r18 c) 492 0x4e055880 p8 (fetched 492 128 88 5 78 omega refl refl refl refl refl) refl refl in
-   let p9 : (W.r19 c).registers.pc ≡ origin + 496 = Q.r1_pc9 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t9 = at_word (W.r19 c) 496 0x4e0758c1 p9 (fetched 496 193 88 7 78 omega refl refl refl refl refl) refl refl in
-   let p10 : (W.r110 c).registers.pc ≡ origin + 500 = Q.r1_pc10 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t10 = at_word (W.r110 c) 500 0x4e015800 p10 (fetched 500 0 88 1 78 omega refl refl refl refl refl) refl refl in
-   let p11 : (W.r111 c).registers.pc ≡ origin + 504 = Q.r1_pc11 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t11 = at_word (W.r111 c) 504 0x6e979419 p11 (fetched 504 25 148 151 110 omega refl refl refl refl refl) refl refl in
-   let p12 : (W.r112 c).registers.pc ≡ origin + 508 = Q.r1_pc12 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t12 = at_word (W.r112 c) 508 0x6e9f941d p12 (fetched 508 29 148 159 110 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (E.append_trace image t1 (E.append_trace image t2 (E.append_trace image t3 (E.append_trace image t4 (E.append_trace image t5 (E.append_trace image t6 (E.append_trace image t7 (E.append_trace image t8 (E.append_trace image t9 (E.append_trace image t10 (E.append_trace image t11 (t12))))))))))))
-
- pub r0_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 512 → E.Trace image c (W.r0_run c)
- r0_mapped c pc =
-   let t0 = at_word (c) 512 0x4eb51ea0 pc (fetched 512 160 30 181 78 omega refl refl refl refl refl) refl refl in
-   let p1 : (W.r01 c).registers.pc ≡ origin + 516 = Q.r0_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (W.r01 c) 516 0x4eb51ea1 p1 (fetched 516 161 30 181 78 omega refl refl refl refl refl) refl refl in
-   let p2 : (W.r02 c).registers.pc ≡ origin + 520 = Q.r0_pc2 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t2 = at_word (W.r02 c) 520 0x4eb51ea2 p2 (fetched 520 162 30 181 78 omega refl refl refl refl refl) refl refl in
-   let p3 : (W.r03 c).registers.pc ≡ origin + 524 = Q.r0_pc3 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t3 = at_word (W.r03 c) 524 0x4eb51ea3 p3 (fetched 524 163 30 181 78 omega refl refl refl refl refl) refl refl in
-   let p4 : (W.r04 c).registers.pc ≡ origin + 528 = Q.r0_pc4 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t4 = at_word (W.r04 c) 528 0x4eb49600 p4 (fetched 528 0 150 180 78 omega refl refl refl refl refl) refl refl in
-   let p5 : (W.r05 c).registers.pc ≡ origin + 532 = Q.r0_pc5 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t5 = at_word (W.r05 c) 532 0x4eb49621 p5 (fetched 532 33 150 180 78 omega refl refl refl refl refl) refl refl in
-   let p6 : (W.r06 c).registers.pc ≡ origin + 536 = Q.r0_pc6 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t6 = at_word (W.r06 c) 536 0x4eb49642 p6 (fetched 536 66 150 180 78 omega refl refl refl refl refl) refl refl in
-   let p7 : (W.r07 c).registers.pc ≡ origin + 540 = Q.r0_pc7 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t7 = at_word (W.r07 c) 540 0x4eb49663 p7 (fetched 540 99 150 180 78 omega refl refl refl refl refl) refl refl in
-   let p8 : (W.r08 c).registers.pc ≡ origin + 544 = Q.r0_pc8 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t8 = at_word (W.r08 c) 544 0x4e015810 p8 (fetched 544 16 88 1 78 omega refl refl refl refl refl) refl refl in
-   let p9 : (W.r09 c).registers.pc ≡ origin + 548 = Q.r0_pc9 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t9 = at_word (W.r09 c) 548 0x4e035851 p9 (fetched 548 81 88 3 78 omega refl refl refl refl refl) refl refl in
-   let p10 : (W.r010 c).registers.pc ≡ origin + 552 = Q.r0_pc10 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t10 = at_word (W.r010 c) 552 0x4e115a10 p10 (fetched 552 16 90 17 78 omega refl refl refl refl refl) refl refl in
-   let p11 : (W.r011 c).registers.pc ≡ origin + 556 = Q.r0_pc11 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t11 = at_word (W.r011 c) 556 0x6e979618 p11 (fetched 556 24 150 151 110 omega refl refl refl refl refl) refl refl in
-   let p12 : (W.r012 c).registers.pc ≡ origin + 560 = Q.r0_pc12 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t12 = at_word (W.r012 c) 560 0x6e9e961c p12 (fetched 560 28 150 158 110 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (E.append_trace image t1 (E.append_trace image t2 (E.append_trace image t3 (E.append_trace image t4 (E.append_trace image t5 (E.append_trace image t6 (E.append_trace image t7 (E.append_trace image t8 (E.append_trace image t9 (E.append_trace image t10 (E.append_trace image t11 (t12))))))))))))
-
- pub s0_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 588 → E.Trace image c (W.s0_run c)
- s0_mapped c pc =
-   let t0 = at_word (c) 588 0x4eb49c00 pc (fetched 588 0 156 180 78 omega refl refl refl refl refl) refl refl in
-   let p1 : (W.s01 c).registers.pc ≡ origin + 592 = Q.s0_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (W.s01 c) 592 0x4eb58400 p1 (fetched 592 0 132 181 78 omega refl refl refl refl refl) refl refl in
-   let p2 : (W.s02 c).registers.pc ≡ origin + 596 = Q.s0_pc2 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t2 = at_word (W.s02 c) 596 0x4eb49c21 p2 (fetched 596 33 156 180 78 omega refl refl refl refl refl) refl refl in
-   let p3 : (W.s03 c).registers.pc ≡ origin + 600 = Q.s0_pc3 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t3 = at_word (W.s03 c) 600 0x4eb58421 p3 (fetched 600 33 132 181 78 omega refl refl refl refl refl) refl refl in
-   let p4 : (W.s04 c).registers.pc ≡ origin + 604 = Q.s0_pc4 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t4 = at_word (W.s04 c) 604 0x4eb49c42 p4 (fetched 604 66 156 180 78 omega refl refl refl refl refl) refl refl in
-   let p5 : (W.s05 c).registers.pc ≡ origin + 608 = Q.s0_pc5 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t5 = at_word (W.s05 c) 608 0x4eb58442 p5 (fetched 608 66 132 181 78 omega refl refl refl refl refl) refl refl in
-   let p6 : (W.s06 c).registers.pc ≡ origin + 612 = Q.s0_pc6 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t6 = at_word (W.s06 c) 612 0x4eb49c63 p6 (fetched 612 99 156 180 78 omega refl refl refl refl refl) refl refl in
-   let p7 : (W.s07 c).registers.pc ≡ origin + 616 = Q.s0_pc7 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t7 = at_word (W.s07 c) 616 0x4eb58463 p7 (fetched 616 99 132 181 78 omega refl refl refl refl refl) refl refl in
-   let p8 : (W.s08 c).registers.pc ≡ origin + 620 = Q.s0_pc8 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t8 = at_word (W.s08 c) 620 0x4e015810 p8 (fetched 620 16 88 1 78 omega refl refl refl refl refl) refl refl in
-   let p9 : (W.s09 c).registers.pc ≡ origin + 624 = Q.s0_pc9 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t9 = at_word (W.s09 c) 624 0x4e035851 p9 (fetched 624 81 88 3 78 omega refl refl refl refl refl) refl refl in
-   let p10 : (W.s010 c).registers.pc ≡ origin + 628 = Q.s0_pc10 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t10 = at_word (W.s010 c) 628 0x4e115a10 p10 (fetched 628 16 90 17 78 omega refl refl refl refl refl) refl refl in
-   let p11 : (W.s011 c).registers.pc ≡ origin + 632 = Q.s0_pc11 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t11 = at_word (W.s011 c) 632 0x6e979618 p11 (fetched 632 24 150 151 110 omega refl refl refl refl refl) refl refl in
-   let p12 : (W.s012 c).registers.pc ≡ origin + 636 = Q.s0_pc12 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t12 = at_word (W.s012 c) 636 0x6e9e961c p12 (fetched 636 28 150 158 110 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (E.append_trace image t1 (E.append_trace image t2 (E.append_trace image t3 (E.append_trace image t4 (E.append_trace image t5 (E.append_trace image t6 (E.append_trace image t7 (E.append_trace image t8 (E.append_trace image t9 (E.append_trace image t10 (E.append_trace image t11 (t12))))))))))))
-
- pub s1_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 640 → E.Trace image c (W.s1_run c)
- s1_mapped c pc =
-   let t0 = at_word (c) 640 0x4eb49c84 pc (fetched 640 132 156 180 78 omega refl refl refl refl refl) refl refl in
-   let p1 : (W.s11 c).registers.pc ≡ origin + 644 = Q.s1_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (W.s11 c) 644 0x4eb58484 p1 (fetched 644 132 132 181 78 omega refl refl refl refl refl) refl refl in
-   let p2 : (W.s12 c).registers.pc ≡ origin + 648 = Q.s1_pc2 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t2 = at_word (W.s12 c) 648 0x4eb49ca5 p2 (fetched 648 165 156 180 78 omega refl refl refl refl refl) refl refl in
-   let p3 : (W.s13 c).registers.pc ≡ origin + 652 = Q.s1_pc3 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t3 = at_word (W.s13 c) 652 0x4eb584a5 p3 (fetched 652 165 132 181 78 omega refl refl refl refl refl) refl refl in
-   let p4 : (W.s14 c).registers.pc ≡ origin + 656 = Q.s1_pc4 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t4 = at_word (W.s14 c) 656 0x4eb49cc6 p4 (fetched 656 198 156 180 78 omega refl refl refl refl refl) refl refl in
-   let p5 : (W.s15 c).registers.pc ≡ origin + 660 = Q.s1_pc5 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t5 = at_word (W.s15 c) 660 0x4eb584c6 p5 (fetched 660 198 132 181 78 omega refl refl refl refl refl) refl refl in
-   let p6 : (W.s16 c).registers.pc ≡ origin + 664 = Q.s1_pc6 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t6 = at_word (W.s16 c) 664 0x4eb49ce7 p6 (fetched 664 231 156 180 78 omega refl refl refl refl refl) refl refl in
-   let p7 : (W.s17 c).registers.pc ≡ origin + 668 = Q.s1_pc7 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t7 = at_word (W.s17 c) 668 0x4eb584e7 p7 (fetched 668 231 132 181 78 omega refl refl refl refl refl) refl refl in
-   let p8 : (W.s18 c).registers.pc ≡ origin + 672 = Q.s1_pc8 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t8 = at_word (W.s18 c) 672 0x4e055890 p8 (fetched 672 144 88 5 78 omega refl refl refl refl refl) refl refl in
-   let p9 : (W.s19 c).registers.pc ≡ origin + 676 = Q.s1_pc9 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t9 = at_word (W.s19 c) 676 0x4e0758d1 p9 (fetched 676 209 88 7 78 omega refl refl refl refl refl) refl refl in
-   let p10 : (W.s110 c).registers.pc ≡ origin + 680 = Q.s1_pc10 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t10 = at_word (W.s110 c) 680 0x4e115a10 p10 (fetched 680 16 90 17 78 omega refl refl refl refl refl) refl refl in
-   let p11 : (W.s111 c).registers.pc ≡ origin + 684 = Q.s1_pc11 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t11 = at_word (W.s111 c) 684 0x6e979619 p11 (fetched 684 25 150 151 110 omega refl refl refl refl refl) refl refl in
-   let p12 : (W.s112 c).registers.pc ≡ origin + 688 = Q.s1_pc12 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t12 = at_word (W.s112 c) 688 0x6e9f961d p12 (fetched 688 29 150 159 110 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (E.append_trace image t1 (E.append_trace image t2 (E.append_trace image t3 (E.append_trace image t4 (E.append_trace image t5 (E.append_trace image t6 (E.append_trace image t7 (E.append_trace image t8 (E.append_trace image t9 (E.append_trace image t10 (E.append_trace image t11 (t12))))))))))))
+ pub one_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 580 → E.Trace image c (W.one_run c)
+ one_mapped c pc =
+   Seg.trace image B.file 312 origin (length B.code) mapped 580 one_words one_segment c (pc ∙ sym (mod-eq_of_lt (omega only mapped.bound)))
 
  pub finish_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 692 → E.Trace image c (K.finish c)
  finish_mapped c pc =
-   let t0 = at_word (c) 692 0x4ebb875a pc (fetched 692 90 135 187 78 omega refl refl refl refl refl) refl refl in
-   let p1 : (K.finish1 c).registers.pc ≡ origin + 696 = Q.finish_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (K.finish1 c) 696 0x4eb98718 p1 (fetched 696 24 135 185 78 omega refl refl refl refl refl) refl refl in
-   let p2 : (K.finish2 c).registers.pc ≡ origin + 700 = Q.finish_pc2 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t2 = at_word (K.finish2 c) 700 0x4ebd879c p2 (fetched 700 156 135 189 78 omega refl refl refl refl refl) refl refl in
-   let p3 : (K.finish3 c).registers.pc ≡ origin + 704 = Q.finish_pc3 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t3 = at_word (K.finish3 c) 704 0x0e1c3ce0 p3 (fetched 704 224 60 28 14 omega refl refl refl refl refl) refl refl in
-   let p4 : (K.finish4 c).registers.pc ≡ origin + 708 = Q.finish_pc4 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t4 = at_word (K.finish4 c) 708 0x4eb1bb50 p4 (fetched 708 80 187 177 78 omega refl refl refl refl refl) refl refl in
-   let p5 : (K.finish5 c).registers.pc ≡ origin + 712 = Q.finish_pc5 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t5 = at_word (K.finish5 c) 712 0x0e043e0c p5 (fetched 712 12 62 4 14 omega refl refl refl refl refl) refl refl in
-   let p6 : (K.finish6 c).registers.pc ≡ origin + 716 = Q.finish_pc6 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t6 = at_word (K.finish6 c) 716 0x5280040d p6 (fetched 716 13 4 128 82 omega refl refl refl refl refl) refl refl in
-   let p7 : (K.finish7 c).registers.pc ≡ origin + 720 = Q.finish_pc7 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t7 = at_word (K.finish7 c) 720 0x1b0d0982 p7 (fetched 720 130 9 13 27 omega refl refl refl refl refl) refl refl in
-   let p8 : (K.finish8 c).registers.pc ≡ origin + 724 = Q.finish_pc8 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t8 = at_word (K.finish8 c) 724 0x1b017d08 p8 (fetched 724 8 125 1 27 omega refl refl refl refl refl) refl refl in
-   let p9 : (K.finish9 c).registers.pc ≡ origin + 728 = Q.finish_pc9 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t9 = at_word (K.finish9 c) 728 0x1b0d0902 p9 (fetched 728 2 9 13 27 omega refl refl refl refl refl) refl refl in
-   let p10 : (K.finish10 c).registers.pc ≡ origin + 732 = Q.finish_pc10 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t10 = at_word (K.finish10 c) 732 0x4eb1bb90 p10 (fetched 732 144 187 177 78 omega refl refl refl refl refl) refl refl in
-   let p11 : (K.finish11 c).registers.pc ≡ origin + 736 = Q.finish_pc11 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t11 = at_word (K.finish11 c) 736 0x0e043e0c p11 (fetched 736 12 62 4 14 omega refl refl refl refl refl) refl refl in
-   let p12 : (K.finish12 c).registers.pc ≡ origin + 740 = Q.finish_pc12 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t12 = at_word (K.finish12 c) 740 0x0b0c0042 p12 (fetched 740 66 0 12 11 omega refl refl refl refl refl) refl refl in
-   let p13 : (K.finish13 c).registers.pc ≡ origin + 744 = Q.finish_pc13 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t13 = at_word (K.finish13 c) 744 0x4eb1bb10 p13 (fetched 744 16 187 177 78 omega refl refl refl refl refl) refl refl in
-   let p14 : (K.finish14 c).registers.pc ≡ origin + 748 = Q.finish_pc14 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t14 = at_word (K.finish14 c) 748 0x0e043e0c p14 (fetched 748 12 62 4 14 omega refl refl refl refl refl) refl refl in
-   let p15 : (K.finish15 c).registers.pc ≡ origin + 752 = Q.finish_pc15 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t15 = at_word (K.finish15 c) 752 0x0b0c0021 p15 (fetched 752 33 0 12 11 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (E.append_trace image t1 (E.append_trace image t2 (E.append_trace image t3 (E.append_trace image t4 (E.append_trace image t5 (E.append_trace image t6 (E.append_trace image t7 (E.append_trace image t8 (E.append_trace image t9 (E.append_trace image t10 (E.append_trace image t11 (E.append_trace image t12 (E.append_trace image t13 (E.append_trace image t14 (t15)))))))))))))))
+   Seg.trace image B.file 312 origin (length B.code) mapped 692 finish_words finish_segment c (pc ∙ sym (mod-eq_of_lt (omega only mapped.bound)))
 
- pub pf_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 340 → E.Trace image c (W.prior_run c)
- pf_mapped c pc =
-   let t0 = at_word (c) 340 0x4eb8875a pc (fetched 340 90 135 184 78 omega refl refl refl refl refl) refl refl in
-   let p1 : (W.prior1 c).registers.pc ≡ origin + 344 = Q.pf_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (W.prior1 c) 344 0x4eb9877b p1 (fetched 344 123 135 185 78 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (t1)
+ pub tail_prefix_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 760 → E.Trace image c (V.tail4 c)
+ tail_prefix_mapped c pc =
+   Seg.trace image B.file 312 origin (length B.code) mapped 760 tail_prefix_words tail_prefix_segment c (pc ∙ sym (mod-eq_of_lt (omega only mapped.bound)))
 
- pub pr_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 452 → E.Trace image c (W.prior_run c)
- pr_mapped c pc =
-   let t0 = at_word (c) 452 0x4eb8875a pc (fetched 452 90 135 184 78 omega refl refl refl refl refl) refl refl in
-   let p1 : (W.prior1 c).registers.pc ≡ origin + 456 = Q.pr_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (W.prior1 c) 456 0x4eb9877b p1 (fetched 456 123 135 185 78 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (t1)
-
- pub ps_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 580 → E.Trace image c (W.prior_run c)
- ps_mapped c pc =
-   let t0 = at_word (c) 580 0x4eb8875a pc (fetched 580 90 135 184 78 omega refl refl refl refl refl) refl refl in
-   let p1 : (W.prior1 c).registers.pc ≡ origin + 584 = Q.ps_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (W.prior1 c) 584 0x4eb9877b p1 (fetched 584 123 135 185 78 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (t1)
-
- pub tail_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 760 → E.Trace image c (V.tail c)
- tail_mapped c pc =
-   let t0 = at_word (c) 760 0x1b041400 pc (fetched 760 0 20 4 27 omega refl refl refl refl refl) refl refl in
-   let p1 : (V.tail1 c).registers.pc ≡ origin + 764 = V.tail_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (V.tail1 c) 764 0x0b406021 p1 (fetched 764 33 96 64 11 omega refl refl refl refl refl) refl refl in
-   let p2 : (V.tail2 c).registers.pc ≡ origin + 768 = V.tail_pc2 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t2 = at_word (V.tail2 c) 768 0x0b010042 p2 (fetched 768 66 0 1 11 omega refl refl refl refl refl) refl refl in
-   let p3 : (V.tail3 c).registers.pc ≡ origin + 772 = V.tail_pc3 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t3 = at_word (V.tail3 c) 772 0x71000463 p3 (fetched 772 99 4 0 113 omega refl refl refl refl refl) refl refl in
-   let p4 : (V.tail4 c).registers.pc ≡ origin + 776 = V.tail_pc4 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t4 = at_word (V.tail4 c) 776 0x54ffff81 p4 (fetched 776 129 255 255 84 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (E.append_trace image t1 (E.append_trace image t2 (E.append_trace image t3 (t4))))
-
- pub ret_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 780 → E.Trace image c (V.ret c)
- ret_mapped c pc =
-   let t0 = at_word (c) 780 0x2a0203e0 pc (fetched 780 224 3 2 42 omega refl refl refl refl refl) refl refl in
-   let p1 : (V.ret1 c).registers.pc ≡ origin + 784 = V.ret_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let t1 = at_word (V.ret1 c) 784 0xd65f03c0 p1 (fetched 784 192 3 95 214 omega refl refl refl refl refl) refl refl in
-   E.append_trace image t0 (t1)
+ pub ret_prefix_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 780 → E.Trace image c (V.ret1 c)
+ ret_prefix_mapped c pc =
+   Seg.trace image B.file 312 origin (length B.code) mapped 780 ret_prefix_words ret_prefix_segment c (pc ∙ sym (mod-eq_of_lt (omega only mapped.bound)))
 
  pub dispatch_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 24 → E.Trace image c (H.act 0x340016e9 c)
  dispatch_mapped c pc = at_word c 24 0x340016e9 pc (fetched 24 233 22 0 52 omega refl refl refl refl refl) refl refl
@@ -580,77 +336,17 @@ mod _ (image : Image) (origin : ℕ) (mapped : E.CodeMapped image B.file 312 ori
  pub tail_dispatch_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 756 → E.Trace image c (H.act 0x340000c3 c)
  tail_dispatch_mapped c pc = at_word c 756 0x340000c3 pc (fetched 756 195 0 0 52 omega refl refl refl refl refl) refl refl
 
- pub setup_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 28 → E.Trace image c (R.setup c)
- setup_mapped c pc =
-   let c1 = J.header c in
-   let t0 = header_mapped c pc in
-   let p1 : c1.registers.pc ≡ origin + 52 = Q.header_pc6 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let c2 = J.init78 c1 in
-   let t1 = init7_mapped c1 p1 in
-   let p2 : c2.registers.pc ≡ origin + 84 = Q.init7_pc8 c1 ∙ rw p1 (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let c3 = R.const4 c2 in
-   let t2 = const4_mapped c2 p2 in
-   let p3 : c3.registers.pc ≡ origin + 108 = const4_pc6 c2 ∙ rw p2 (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let c4 = R.const16 c3 in
-   let t3 = const16_mapped c3 p3 in
-   let p4 : c4.registers.pc ≡ origin + 132 = const16_pc6 c3 ∙ rw p3 (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let c5 = R.make3 c4 in
-   let t4 = make3_mapped c4 p4 in
-   let p5 : c5.registers.pc ≡ origin + 140 = make3_pc2 c4 ∙ rw p4 (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let c6 = R.make6 c5 in
-   let t5 = make6_mapped c5 p5 in
-   let p6 : c6.registers.pc ≡ origin + 148 = make6_pc2 c5 ∙ rw p5 (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let c7 = R.make2 c6 in
-   let t6 = make2_mapped c6 p6 in
-   let p7 : c7.registers.pc ≡ origin + 156 = make2_pc2 c6 ∙ rw p6 (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let c8 = R.make5 c7 in
-   let t7 = make5_mapped c7 p7 in
-   let p8 : c8.registers.pc ≡ origin + 164 = make5_pc2 c7 ∙ rw p7 (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let c9 = R.make1 c8 in
-   let t8 = make1_mapped c8 p8 in
-   let p9 : c9.registers.pc ≡ origin + 172 = make1_pc2 c8 ∙ rw p8 (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let c10 = R.make4 c9 in
-   let t9 = make4_mapped c9 p9 in
-   let p10 : c10.registers.pc ≡ origin + 180 = make4_pc2 c9 ∙ rw p9 (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let c11 = R.make0 c10 in
-   let t10 = make0_mapped c10 p10 in
-   let p11 : c11.registers.pc ≡ origin + 188 = make0_pc2 c10 ∙ rw p10 (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let c12 = J.constants c11 in
-   let t11 = constants_mapped c11 p11 in
-   E.append_trace image t0 (E.append_trace image t1 (E.append_trace image t2 (E.append_trace image t3 (E.append_trace image t4 (E.append_trace image t5 (E.append_trace image t6 (E.append_trace image t7 (E.append_trace image t8 (E.append_trace image t9 (E.append_trace image t10 (t11)))))))))))
+ pub tail_branch_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 776 → E.Trace image c (H.act 0x54ffff81 c)
+ tail_branch_mapped c pc = at_word c 776 0x54ffff81 pc (fetched 776 129 255 255 84 omega refl refl refl refl refl) refl refl
 
- pub fwd_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 340 → E.Trace image c (W.fwd_run c)
- fwd_mapped c pc =
-   let c1 = W.prior_run c in
-   let t0 = pf_mapped c pc in
-   let p1 : c1.registers.pc ≡ origin + 348 = Q.pf_pc2 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let c2 = W.f0_run c1 in
-   let t1 = f0_mapped c1 p1 in
-   let p2 : c2.registers.pc ≡ origin + 400 = Q.f0_pc13 c1 ∙ rw p1 (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let c3 = W.f1_run c2 in
-   let t2 = f1_mapped c2 p2 in
-   E.append_trace image t0 (E.append_trace image t1 (t2))
+ pub ret_branch_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 784 → E.Trace image c (H.act 0xd65f03c0 c)
+ ret_branch_mapped c pc = at_word c 784 0xd65f03c0 pc (fetched 784 192 3 95 214 omega refl refl refl refl refl) refl refl
 
- pub rev_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 452 → E.Trace image c (W.rev_run c)
- rev_mapped c pc =
-   let c1 = W.prior_run c in
-   let t0 = pr_mapped c pc in
-   let p1 : c1.registers.pc ≡ origin + 460 = Q.pr_pc2 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let c2 = W.r1_run c1 in
-   let t1 = r1_mapped c1 p1 in
-   let p2 : c2.registers.pc ≡ origin + 512 = Q.r1_pc13 c1 ∙ rw p1 (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let c3 = W.r0_run c2 in
-   let t2 = r0_mapped c2 p2 in
-   E.append_trace image t0 (E.append_trace image t1 (t2))
-
- pub one_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 580 → E.Trace image c (W.one_run c)
- one_mapped c pc =
-   let c1 = W.prior_run c in
-   let t0 = ps_mapped c pc in
-   let p1 : c1.registers.pc ≡ origin + 588 = Q.ps_pc2 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let c2 = W.s0_run c1 in
-   let t1 = s0_mapped c1 p1 in
-   let p2 : c2.registers.pc ≡ origin + 640 = Q.s0_pc13 c1 ∙ rw p1 (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
-   let c3 = W.s1_run c2 in
-   let t2 = s1_mapped c2 p2 in
-   E.append_trace image t0 (E.append_trace image t1 (t2))
+ pub tail_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 760 → E.Trace image c (V.tail c)
+ tail_mapped c pc =
+  let next : (V.tail4 c).registers.pc ≡ origin + 776 = V.tail_pc4 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
+  E.append_trace image (tail_prefix_mapped c pc) (tail_branch_mapped (V.tail4 c) next)
+ pub ret_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 780 → E.Trace image c (V.ret c)
+ ret_mapped c pc =
+  let next : (V.ret1 c).registers.pc ≡ origin + 784 = V.ret_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
+  E.append_trace image (ret_prefix_mapped c pc) (ret_branch_mapped (V.ret1 c) next)

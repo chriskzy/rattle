@@ -16,6 +16,7 @@ import struct
 import sys
 import shutil
 import tempfile
+import time
 
 here = Path(__file__).resolve().parent
 apple = here.parent.parent
@@ -136,7 +137,7 @@ if options.vector24:
 if options.vector32 or options.window32:
     modules += ("AffineGeneral","Lane32","Dot32Math","Dot32Hot","Dot32Init","Dot32Finish","Dot32Trace","Dot32Loop","Dot32Program")
 if options.window32:
-    modules += ("RevWindow","DotWindowInit","DotWindowTrace","DotWindowLoop","DotWindowProgram")
+    modules += ("RevWindow","DotWindowInit","StraightSegment","DotWindowTrace","DotWindowLoop","DotWindowProgram")
 for module in modules:
     (src/f"{module}.antt").write_bytes((here/f"{module}.antt").read_bytes())
 
@@ -147,6 +148,38 @@ def check_module(module):
     if not re.search(r"\b[1-9]\d* declaration\(s\) admitted, 0 rejected, 0 with holes;",receipt):
         raise ValueError(f"Refused: incomplete proof receipt for {module}: {receipt}")
     print(receipt,flush=True)
+
+def check_project(expected_modules):
+    """A single cold whole-project check; require every inventoried local module."""
+    expected = { (src / f"{name}.antt").resolve() for name in expected_modules }
+    actual = {path.resolve() for path in src.glob("*.antt")}
+    if actual != expected:
+        raise ValueError("Refused: generated proof module inventory differs")
+    jobs = int(os.environ.get("RATTLE_ADLER_PROOF_JOBS", "1"))
+    if jobs < 1:
+        raise ValueError("Refused: invalid proof job count")
+    started = time.perf_counter()
+    with (out/"Whole.log").open("w") as log:
+        subprocess.run([checker,"check","--no-cache","-j",str(jobs),str(out)],stdout=log,stderr=subprocess.STDOUT,check=True)
+    receipt = (out/"Whole.log").read_text()
+    if re.search(r"undetermined implicit",receipt,re.IGNORECASE):
+        raise ValueError("Refused: undetermined implicit in whole proof")
+    rows = {}
+    for match in re.finditer(r"^(.*\.antt): (\d+) declaration\(s\) admitted, (\d+) rejected, (\d+) with holes(?:;|$)",receipt,re.MULTILINE):
+        path = Path(match.group(1)).resolve()
+        if path in expected:
+            counts = tuple(map(int,match.groups()[1:]))
+            if path in rows or counts[1:] != (0,0) or (path.name != "Lib.antt" and counts[0] < 1):
+                raise ValueError(f"Refused: incomplete whole receipt for {path.name}")
+            rows[path] = counts
+    if rows.keys() != expected:
+        raise ValueError("Refused: missing whole-project local proof receipt")
+    count = sum(n[0] for n in rows.values())
+    summary = re.search(r"library `AdlerMirStudy`: (\d+) module\(s\), (\d+) declaration\(s\) admitted, 0 not,",receipt)
+    if not summary or tuple(map(int,summary.groups())) != (len(expected),count):
+        raise ValueError("Refused: whole-project inventory summary differs")
+    print(f"Whole cold proof: {len(expected)} local modules, {count} declarations, 0 rejected, 0 holes; {time.perf_counter()-started:.3f}s",flush=True)
+
 
 # Object materialization is guarded by the actual typed source shape and
 # proven compositional certificate. No bytes are installed before proof.
@@ -201,8 +234,11 @@ if options.vector32 or options.window32:
 if options.window32:
     modules += ("DotWindowBytes",)
 (src/"Lib.antt").write_text("pub mod Captured\npub mod Match\npub mod Mir\n"+"".join(f"pub mod {module}\n" for module in modules))
-for module in ("Match","Mir")+modules:
-    check_module(module)
+if (options.vector4 or options.vector24 or options.vector32 or options.window32) and os.environ.get("RATTLE_ADLER_WHOLE_CHECK") == "1":
+    check_project(("Captured","Match","Mir","Lib")+modules)
+else:
+    for module in ("Match","Mir")+modules:
+        check_module(module)
 print("Exact frontend shape and full captured MIR matched, entry",entry,flush=True)
 
 if (options.emit or options.verify) and not (options.vector4 or options.vector24 or options.vector32 or options.window32):
