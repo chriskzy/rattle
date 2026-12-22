@@ -49,3 +49,32 @@ Next development:
    inspect actual compact FMADD instructions, and measure the exact workload
    versus the old compiler and Rust. No source gain is established until
    step 4.
+
+## Exact source fixture, first argument group
+
+The generated whole-function certificate is bound to the original emitted 
+Mir125 SHA256 2de1441304199a2425e7e16d3ee43612511425f567c0117d49aa9c8428d3e4fb.
+It covers the three private FP32 homes 22,24,26 in the actual 490-local
+source function, not merely an invented subexpression. The declaration
+context, source function identity and derived-function witness are checked
+against the original bootstrap Whole. The separate bridge templates prove
+the optimizer's composition with actual Darwin call semantics, including
+renumbering of all syscall pointer footprints. An independent bridge also
+proves generic and Darwin source safety equivalent for their launch inputs;
+Darwin safety of the optimized source follows for arbitrary launch configs.
+This does not equate the platforms' different resource ledgers.
+
+The offline transformed-MIR image was linked with no uncompiled functions:
+cold bridge 17/0/0, Darwin safety transfer 3/0/0, image 9/0/0. Native signature
+and exit37 passed, including 524288 fused operation results plus alias
+controls. Image SHA256 dc6b835cbe9cc864ea9a4f3ff140aafabcc2fdf19805d3c51e9fe86b3c7785bf.
+Both baseline and promoted image have 4099 disassembly lines; first
+argument group is outside the timed hot loops. No speed claim.
+
+For comparison the existing typed-MIR pair selector failed to change the
+ordinary source image at all: baseline and selector both SHA256
+04a568ebfd82bcdd77637b31d955aa721b4c9a87e1826e03a0dac44b1c78d756.
+18 rotating launch-inclusive median timings: baseline 30.246250ms, selector
+30.313688ms, matched Rust 3.331167ms (~9.1x slower). The compact typed pair
+is proven but does not fire on that source. Neither experiment changes
+default compiler source output.

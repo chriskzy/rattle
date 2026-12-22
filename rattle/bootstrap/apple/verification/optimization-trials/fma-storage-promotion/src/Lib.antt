@@ -1,4 +1,9 @@
 -- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+pub mod ActualMir
+pub mod ActualMirPromotion
+pub mod ActualWholePromotion
+pub mod DarwinBlockIds
+pub mod DarwinSafety
 -- One actual source-frontend argument temporary, promoted using the
 -- existing architecture-neutral checked MIR promotion machinery.
 from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌≤◌

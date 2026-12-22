@@ -15,7 +15,11 @@
     "RattleTrees": "../../../../../logic/semantics/trees",
     "native": "../../../../../../antt/lib/native",
     "std": "../../../../../../antt/lib",
-    "RattleMirOptimizer": "../../../../../compiler/backend/passes/common/theory"
+    "RattleMirOptimizer": "../../../../../compiler/backend/passes/common/theory",
+    "RattleDarwin": "../../../../../logic/darwin/calls",
+    "RattleDarwinInputs": "../../../../../logic/darwin/inputs",
+    "RattleLinuxInputs": "../../../../../logic/linux/inputs",
+    "RattleDarwinProcess": "../../../../../compiler/backend/refinement/darwin"
   },
   "native-extensions": [
     "nat",
