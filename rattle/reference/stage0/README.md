@@ -44,7 +44,7 @@ build/example/plus
 echo "$?"  # 37
 ```
 
-The example uses [Apple core](../../bootstrap/apple/core.rt). The full standard library still targets Linux. If a crate declares `#![targets(...)]`, use `"aarch64-macos"` for macOS and `"aarch64-ios"` for both iOS destinations. Each Apple target uses its own folder under `WORK`.
+The example uses [Apple core](../../bootstrap/apple/core.rt). The full standard library still targets Linux. If a crate declares `#![targets(...)]`, use `"aarch64-macos"` for macOS and `"aarch64-ios"` for both iOS destinations. Each Apple target uses its own folder under `WORK`. On Apple targets, Stage 0 refuses to reuse a nonempty work directory if its manifest, crate `.rt` files, or front-end limits and batch size have changed, or if the directory predates this check. It leaves the old build intact. Use a fresh `WORK` after changing compiler or proof sources as well.
 
 To try the argument example, replace `build/example/main.rt` and rebuild with a fresh `WORK` directory. Since `envp` follows `argv`, the code checks for 24 bytes before reading `argv[1]`. That leaves room for two pointers and the null terminator on arm64.
 

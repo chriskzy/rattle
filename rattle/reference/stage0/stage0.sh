@@ -40,6 +40,11 @@ esac
 platform=RattleReference.Names.Declarations.$platform
 
 here=$(dirname "$(realpath "$0")") manifest=$(realpath "$1") output=$(realpath "$2")
+source "$here/work-inputs.sh"
+if [[ $target != linux ]]; then
+  mkdir -p "${WORK:=$(mktemp -d)}"
+  stage0_guard_work "$WORK" "$manifest" "$target"
+fi
 rm -f "$output"
 for list in ${SKIPPED:-} ${UNCOMPILED:-}; do [ -f "$list" ] || { echo "error: there is no file $list" >&2; exit 2; }; done
 bash "$here/../mounts/generate.sh" --check
@@ -107,8 +112,8 @@ texts() { for word; do printf 'text "%s" ∷ ' "$word"; done; echo '[]'; }
 # pieces NAME ROOT: lists a crate's files, each with its module's path. A huge line is cut between constants.
 pieces() {
   local root file count=0
-  root=$(cd "$(dirname "$manifest")" && realpath -e --no-symlinks "$2")
-  find "${root%/*}" -name '*.rt' -print | sort | while IFS= read -r file; do
+  root=$(stage0_crate_root "$manifest" "$2")
+  stage0_crate_files "$root" | while IFS= read -r file; do
     file=${file#"${root%/*}/"}
     [ "$file" = "${root##*/}" ] && module= || module=${file%.rt}
     awk -v stem="pieces/$1.$((count += 1))." -v module="${module//\// }" '
@@ -244,4 +249,11 @@ unlisted() { [ -z "$1" ] || comm -13 <(sort "$1") <(sort "$2") | sed "s|^|error:
 cut -d' ' -f3- skipped | awk '/: its header is refused$/ || !/::_*[a-z][A-Za-z0-9_]*: /' > skipped.paths
 missing=$(unlisted "${SKIPPED:-}" skipped.paths; unlisted "${UNCOMPILED:-}" uncompiled)
 [ -z "$missing" ] || { echo "$missing" >&2; exit 1; }
+if [[ $target != linux ]]; then
+  if ! stage0_guard_work "$PWD" "$manifest" "$target"; then
+    # A build whose inputs changed can contain mixed intermediates.
+    rm -f .stage0-sources
+    exit 2
+  fi
+fi
 mv made "$output"
