@@ -3467,8 +3467,10 @@ binary hints (k_int ty) op dest left right =
                 ("let mask" ++ i ++ " = native.Bits.bit_and-le_right " ++ pair ++ " in let left"
                   ++ i ++ " = native.Bits.bit_and-le_left " ++ pair ++ " in ")
                 "" ""
-          | add strict ↦ step ("N.◌+◌ " ++ pair) "omega" "" "" ""
-          | add wrapping ↦ step ("N.◌%◌ (N.◌+◌ " ++ pair ++ ") " ++ size) "omega" "" umr ""
+          | add strict ↦ step ("N.◌+◌ " ++ pair) "omega" ""
+              (cond is_narrow "" (", native.Nat.add_comm " ++ pair)) ""
+          | add wrapping ↦ step ("N.◌%◌ (N.◌+◌ " ++ pair ++ ") " ++ size) "omega" ""
+              (umr ++ cond is_narrow "" (", native.Nat.add_comm " ++ pair)) ""
           | mul strict ↦ step ("N.◌*◌ " ++ pair) "grind" "" "" ""
           | mul wrapping ↦ step ("N.◌%◌ (N.◌*◌ " ++ pair ++ ") " ++ size) "omega" "" umr ""
           | sub strict ↦

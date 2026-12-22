@@ -124,6 +124,10 @@ low_bits wide dest src shift =
     word_bytes (cond wide 0xd3400000 0x53000000
       + (shift - 1) * 1024 + src * 32 + dest)
 
+abbrev pub madd_op : Bool → (dest left right acc : ℕ) → List ℕ
+madd_op wide dest left right acc =
+    word_bytes (sf wide + 0x1b000000 + right * 65536 + acc * 1024 + left * 32 + dest)
+
 abbrev pub msub_op : Bool → (dest left right acc : ℕ) → List ℕ
 msub_op wide dest left right acc =
     word_bytes (sf wide + 0x1b008000 + right * 65536 + acc * 1024 + left * 32 + dest)
@@ -435,6 +439,18 @@ pub decode_low_bits_sound : (wide : Bool) (dest src shift : ℕ)
 decode_low_bits_sound false dest src shift d s lo hi = grind_qf only (d,s,lo,hi)
 decode_low_bits_sound true dest src shift d s lo hi = grind_qf only (d,s,lo,hi)
 
+-- MADD with a non-zero-register accumulator; the existing MUL alias
+-- (accumulator 31) remains in operation for the old decoder's proofs.
+abbrev pub decode_madd : Bool → ℕ → Option Instruction
+decode_madd wide body =
+    let dest = body % 32 in
+    let left = body / 32 % 32 in
+    let right = body / 65536 % 32 in
+    let acc = body / 1024 % 32 in
+    only_if (ltb acc 31 &&
+      eqb body (0x1b000000 + right * 65536 + acc * 1024 + left * 32 + dest))
+      (write wide dest λ x. x acc + x left * x right % 2 ^ bits_of wide)
+
 abbrev pub decode_data : Bool → ℕ → Option Instruction
 decode_data wide body =
     let dest = body % 32 in
@@ -456,7 +472,10 @@ decode_data wide body =
               (some (write wide dest λ x. x acc + size - x left * x right % size))
               (elim (operation wide (bit_and body 0x7fe0fc00)) [
                 | some f ↦ some (write wide dest λ x. f (x left) (x right))
-                | none ↦ decode_immediate (sf wide + body)
+                | none ↦ elim (decode_madd wide body) [
+                    | some fused ↦ some fused
+                    | none ↦ decode_immediate (sf wide + body)
+                  ]
               ])))))
 
 abbrev pub decode : ℕ → Option Instruction

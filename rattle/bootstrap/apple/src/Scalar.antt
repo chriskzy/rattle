@@ -2,7 +2,7 @@
 
 -- Verified arm64 compiler for scalar/aggregate exports and leaf or framed mains.
 
-from Prim.Native.Nat use max, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌^◌
+from Prim.Native.Nat use max, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
 from Prim.Native.String use String, ◌++◌ as ◌+++◌
 use RattleApple.Arm64 as Arm64
 use RattleApple.Frame as Frame
@@ -1925,6 +1925,73 @@ coalesce_export_return result code = elim (retarget_export_return result code) [
   | none ↦ code
 ]
 
+-- A terminal MUL followed by ADD and an exact ABI move can become MADD.
+-- Scan a complete straight-line export: every preceding instruction must
+-- decode to a register write, so no branch can bypass the multiply. The
+-- addend must not be the multiply destination (the old value would differ).
+-- The exact object checker still proves the emitted code against MIR.
+abbrev fuse_madd_words : Bool → (mul_word add_word mov_word ret_word : ℕ) → Option (List ℕ)
+fuse_madd_words wide mul_word add_word mov_word ret_word = do
+  let tmp = mul_word % 32
+  let left = mul_word / 32 % 32
+  let right = mul_word / 65536 % 32
+  let dest = add_word % 32
+  let aleft = add_word / 32 % 32
+  let aright = add_word / 65536 % 32
+  let acc = cond (eqb aleft tmp) aright aleft
+  expected_mul ← Arm64.read_word (Arm64.mul_op wide tmp left right)
+  expected_add ← Arm64.read_word (Arm64.add_op wide dest aleft aright)
+  expected_sub ← Arm64.read_word (Arm64.sub_op wide dest aleft aright)
+  expected_move ← Arm64.read_word (Arm64.move wide 0 dest)
+  let addition = eqb add_word expected_add && (eqb aleft tmp || eqb aright tmp)
+  let subtraction = eqb add_word expected_sub && eqb aright tmp
+  only_if (ltb tmp 16 && ltb dest 16 && ltb left 31 && ltb right 31 && ltb acc 31
+      && not (eqb acc tmp) && (addition || subtraction)
+      && eqb mul_word expected_mul && eqb mov_word expected_move && eqb ret_word 0xd65f03c0)
+    (cond addition (Arm64.madd_op wide 0 left right acc) (Arm64.msub_op wide 0 left right acc) ++ Arm64.ret)
+
+abbrev fuse_madd_tail : Bool → List ℕ → Option (List ℕ)
+fuse_madd_tail wide [ a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p ] = do
+  mul_word ← Arm64.read_word [ a, b, c, d ]
+  add_word ← Arm64.read_word [ e, f, g, h ]
+  mov_word ← Arm64.read_word [ i, j, k, l ]
+  ret_word ← Arm64.read_word [ m, n, o, p ]
+  -- A four-word tail might instead be one preceding register-write and a
+  -- direct-to-result three-word tail. Preserve the prefix in that case.
+  elim (fuse_madd_words wide mul_word add_word mov_word ret_word) [
+    | some fused ↦ some fused
+    | none ↦ do
+      instruction ← Arm64.decode_bytes [ a, b, c, d ]
+      _ ← elim instruction [ Arm64.write _ dest _ ↦ only_if (ltb dest 16) tt | _ ↦ none ]
+      identity_move ← Arm64.read_word (Arm64.move wide 0 0)
+      _ ← only_if (eqb (mov_word % 32) 0) tt
+      tail ← fuse_madd_words wide add_word mov_word identity_move ret_word
+      some ([ a, b, c, d ] ++ tail)
+  ]
+fuse_madd_tail wide [ a, b, c, d, e, f, g, h, i, j, k, l ] = do
+  mul_word ← Arm64.read_word [ a, b, c, d ]
+  add_word ← Arm64.read_word [ e, f, g, h ]
+  ret_word ← Arm64.read_word [ i, j, k, l ]
+  _ ← only_if (eqb (add_word % 32) 0) tt
+  identity_move ← Arm64.read_word (Arm64.move wide 0 0)
+  fuse_madd_words wide mul_word add_word identity_move ret_word
+fuse_madd_tail wide (a ∷ b ∷ c ∷ d ∷ rest) = do
+  instruction ← Arm64.decode_bytes [ a, b, c, d ]
+  elim instruction [
+    | Arm64.write _ dest _ ↦ do
+      _ ← only_if (ltb dest 16) tt
+      tail ← fuse_madd_tail wide rest
+      some ([ a, b, c, d ] ++ tail)
+    | _ ↦ none
+  ]
+fuse_madd_tail _ _ = none
+
+abbrev pub fuse_export_madd : Option ScalarKind → List ℕ → List ℕ
+fuse_export_madd (some kind) code =
+    cond (eqb_kind kind (k_int u32) || eqb_kind kind (k_int u64))
+      (elim (fuse_madd_tail (kind_is_wide kind) code) [ some fused ↦ fused | none ↦ code ]) code
+fuse_export_madd none code = code
+
 pub compile_export : Program → ℕ → FunctionId → Option ExportResult
 compile_export program depth entry = do
   f ← program.functions entry
@@ -1967,7 +2034,7 @@ compile_export program depth entry = do
     | some (chunks, proof) ↦ some (record {
       params = params;
       result = result;
-      code = coalesce_export_return result (flatten_chunks chunks);
+      code = fuse_export_madd result (coalesce_export_return result (flatten_chunks chunks));
       hint = proof;
       exhaustive = false;
     })
