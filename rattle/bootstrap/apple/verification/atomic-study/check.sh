@@ -1,0 +1,36 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+checker=${ANTT:-"$here/../../../../../antt/target/release/antt"}
+[ -x "$checker" ] || { echo "Set ANTT to a built AnTT checker." >&2; exit 2; }
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+"$checker" check --no-cache "$here/src/Lib.antt"
+# Keep relative mount resolution intact by writing absolute paths only into
+# this temporary project. Deliberately flip the acquire/release bit.
+mkdir "$work/src"
+python3 - "$here" "$work" <<'PY'
+import json,sys,re
+from pathlib import Path
+here,work=map(Path,sys.argv[1:])
+d=json.loads((here/"antt-project.json").read_text())
+d["mounts"]={k:str((here/v).resolve()) for k,v in d["mounts"].items()}
+(work/"antt-project.json").write_text(json.dumps(d))
+s=(here/"src/Lib.antt").read_text()
+s,n=re.subn(r'(pub store64_encode : encode \(store_release a8 0 1\) ≡ some )(\d+)',lambda m:m[1]+str(int(m[2])^0x00400000),s)
+assert n==1
+(work/"src/Lib.antt").write_text(s)
+PY
+if "$checker" check --no-cache "$work/src/Lib.antt" > "$work/mutation.log" 2>&1; then
+  echo "Wrong machine word was accepted" >&2; exit 1
+fi
+grep -q 'TypeMismatch.*store64_encode' "$work/mutation.log"
+grep -q '41 declaration(s) admitted, 1 rejected, 0 with holes' "$work/mutation.log"
+echo "Mutant rejected as expected."
+clang -arch arm64 -c "$here/raw.S" -o "$work/raw.o"
+clang -arch arm64 -c "$here/mnem.S" -o "$work/mnem.o"
+cmp "$work/raw.o" "$work/mnem.o"
+shasum -a 256 "$work/raw.o" "$work/mnem.o"
+clang -O3 -arch arm64 -pthread "$here/native.c" "$work/raw.o" -o "$work/native"
+"$work/native"
