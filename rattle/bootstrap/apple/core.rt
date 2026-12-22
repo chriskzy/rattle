@@ -54,6 +54,22 @@ pub mod operations {
     /// and then for the pointer vectors. All three arrays are read-only.
     #[intrinsic = "inputs"]
     pub unsafe fn inputs() -> NonNull<[NonNull<u8>; 6]>;
+
+    /// Anonymous, zero-filled, non-executable pages. Use a positive size;
+    /// a null pointer means the host refused. The caller owns the mapping.
+    #[intrinsic = "map_pages"]
+    pub unsafe fn map_pages(size: usize) -> *mut u8;
+
+    /// Release the original mapping (or whole owned, aligned pages).
+    /// There must be no outstanding references to the released range.
+    #[intrinsic = "unmap_pages"]
+    pub unsafe fn unmap_pages(start: *mut u8, size: usize);
+
+    /// May refuse and leave the existing mapping intact. Darwin Stage 0
+    /// currently always refuses; callers must retain the original mapping
+    /// and implement their own checked fallback when this returns null.
+    #[intrinsic = "remap_pages"]
+    pub unsafe fn remap_pages(start: *mut u8, size: usize, new_size: usize) -> *mut u8;
 }
 
 pub mod intrinsics {

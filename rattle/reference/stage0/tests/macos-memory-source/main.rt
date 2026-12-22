@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: Apache-2.0
+
+fn main() -> u8 {
+    let size = 32768usize;
+    let first = unsafe { core::operations::map_pages(size) };
+    let addr = core::intrinsics::addr(first as *const u8);
+    if addr == 0 || addr % 16384 != 0 { return 1; }
+    let second = unsafe { core::operations::map_pages(size) };
+    let second_addr = core::intrinsics::addr(second as *const u8);
+    if second_addr == 0 || second_addr % 16384 != 0 || second_addr == addr { return 2; }
+    let a = first as *mut [u8; 32768];
+    let b = second as *mut [u8; 32768];
+    // Only read/write inside the owned, positive-sized mappings.
+    if unsafe { (*a)[0] } != 0 || unsafe { (*a)[32767] } != 0 { return 3; }
+    if unsafe { (*b)[0] } != 0 || unsafe { (*b)[32767] } != 0 { return 4; }
+    unsafe { (*a)[0] = 29; (*a)[16383] = 91; (*a)[16384] = 73; (*a)[32767] = 42; }
+    if unsafe { (*b)[0] } != 0 || unsafe { (*b)[32767] } != 0 { return 5; }
+    let grown = unsafe { core::operations::remap_pages(first, size, 65536) };
+    // Stage 0 explicitly permits refusing a remap: old bytes must survive.
+    if core::intrinsics::addr(grown as *const u8) != 0 { return 6; }
+    if unsafe { (*a)[0] } != 29 || unsafe { (*a)[16383] } != 91 ||
+       unsafe { (*a)[16384] } != 73 || unsafe { (*a)[32767] } != 42 { return 7; }
+    unsafe { core::operations::unmap_pages(first, size); }
+    unsafe { (*b)[4] = 99; }
+    if unsafe { (*b)[4] } != 99 { return 8; }
+    unsafe { core::operations::unmap_pages(second, size); }
+    let third = unsafe { core::operations::map_pages(size) };
+    if core::intrinsics::addr(third as *const u8) == 0 { return 9; }
+    let c = third as *mut [u8; 32768];
+    if unsafe { (*c)[0] } != 0 || unsafe { (*c)[4] } != 0 ||
+       unsafe { (*c)[16383] } != 0 || unsafe { (*c)[16384] } != 0 ||
+       unsafe { (*c)[32767] } != 0 { return 10; }
+    unsafe { core::operations::unmap_pages(third, size); }
+    37
+}
