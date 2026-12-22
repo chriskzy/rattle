@@ -56,6 +56,9 @@ pub mod SingleWidenFrame
 pub mod SingleWidenHolds
 pub mod SingleWidenSource
 pub mod DoubleNarrowFrame
+pub mod FloatRootFrame
+pub mod FloatRootHolds
+pub mod FloatRootSource
 pub mod DoubleNarrowHolds
 pub mod DoubleNarrowSource
 pub mod FloatArithmeticFrame

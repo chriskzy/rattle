@@ -89,6 +89,9 @@ from RattleMiniArm64Proof.ScalarCastFrame use scalar_size_mod4
 use RattleMiniArm64.Statements.ScalarCasts as SC
 use RattleMiniArm64.Statements.SingleWiden as SW
 use RattleMiniArm64.Statements.DoubleNarrow as DN
+use RattleMiniArm64.Statements.FloatRoot as FR
+use RattleMiniArm64Proof.FloatRootSource as Root
+use RattleMiniArm64Proof.FloatRootFrame as RootFrame
 use RattleMiniArm64Proof.DoubleNarrowSource as Narrow
 use RattleMiniArm64Proof.DoubleNarrowFrame as NarrowFrame
 use RattleMiniArm64.Statements.FloatArithmetic as FA
@@ -160,7 +163,7 @@ mod _ {image_base : ℕ} {host : Host image_base} (context : Context) (plan : Pl
         cond (is_some (late_method (assign i rv))) (is_some links.routines) (
           (allowed_assignment links rv (simple context plan host.places (assign i rv))
             || (not (is_some (simple context plan host.places (assign i rv)))
-              && (is_some (SC.recognize plan (assign i rv)) || (is_some (SW.recognize plan (assign i rv)) || (is_some (FA.recognize plan (assign i rv)) || is_some (DN.recognize plan (assign i rv)))))))
+              && (is_some (SC.recognize plan (assign i rv)) || (is_some (SW.recognize plan (assign i rv)) || (is_some (FA.recognize plan (assign i rv)) || (is_some (DN.recognize plan (assign i rv)) || is_some (FR.recognize plan (assign i rv))))))))
           && supports_body tail)
     supports_body (store name a ⨾ tail) =
         is_some (simple context plan host.places (store name a)) && supports_body tail
@@ -1021,6 +1024,48 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
                           (meta.touched ∙ touched) refl after
               ]
 
+    root_selected : (f : Format) (src dst : Local) (candidate : FR.RootPlan) (exits : List ℕ) (position : ℕ)
+        → simple this.prepared.context this.prepared.plan this.host.places (FR.statement f src dst) ≡ none
+        → FR.recognize this.prepared.plan (FR.statement f src dst) ≡ some candidate
+        → statement_at scope exits (FR.statement f src dst) position ≡ FR.code candidate
+    unfolding compile_statement simply
+    root_selected f src dst candidate exits position missing accepted = rw (missing, accepted) refl
+
+    root_correct : (f : Format) (src dst : Local) (candidate : FR.RootPlan)
+        → simple this.prepared.context this.prepared.plan this.host.places (FR.statement f src dst) ≡ none
+        → FR.recognize this.prepared.plan (FR.statement f src dst) ≡ some candidate
+        → FR.plan_root this.prepared.plan f src dst ≡ some candidate
+        → CorrectStatement (FR.statement f src dst)
+    root_correct f src dst candidate missing recognized accepted exits position rest locals pc placed next h cpu
+          ready cur thread mem frames touched current at_pc =
+        assumes λ valid.
+          let compiled = root_selected f src dst candidate exits position missing recognized in
+          let placed_p = subst (λ code. AtArm64 this.host.setting.image code pc) compiled placed in
+          let end_eq = ap (λ code. past code pc) compiled in
+          let fall = subst (Falls rest) end_eq next.falls in
+          let aligned : past (FR.code candidate) pc % 4 ≡ 0 =
+              omega only (RootFrame.scalar_size_mod4 candidate.format candidate.homes, placed_p.aligned) in
+          let now = subst⁻¹ (Ready this scope locals h.memory) current ready in
+          let wf : IsWellFormed this.host.setting h.memory cur.cpu.bytes = rw (← mem) valid.0 in
+          by_option (locals src)
+            (λ absent.
+              let fails = Root.scalar_missing this.prepared.context f (local_types this.prepared.f)
+                  locals src dst absent in
+              faulted this scope Stop h pc cpu cur (rw (fails, fault-bind rest) at thread) mem frames touched current at_pc)
+            λ value present.
+              elim (Root.recognized_root_runs this {goal = Stop} f src dst candidate
+                  pc cur value {h = h} accepted present now wf mem touched placed_p) [
+                | inl fails ↦ faulted this scope Stop h pc cpu cur (rw (fails, fault-bind rest) at thread) mem frames touched current at_pc
+                | inr (changed, semantic, run) ↦
+                    let thread_changed : cur.thread ≡ resumed (rest (normally changed)) this.site.callers =
+                        rw (semantic, pure-bind (normally changed) rest) at thread in
+                    run (rw current at_pc)
+                      λ later meta after (ready_after, _).
+                        fall aligned changed h later.cpu ready_after later
+                          (meta.thread ∙ thread_changed) (meta.memory ∙ mem) (meta.frames ∙ frames)
+                          (meta.touched ∙ touched) refl after
+              ]
+
     arithmetic_selected : (op : FpOp) (f : Format) (a b dst : Local) (candidate : FA.FloatBinPlan)
         (exits : List ℕ) (position : ℕ)
         → simple this.prepared.context this.prepared.plan this.host.places (FA.statement op f a b dst) ≡ none
@@ -1335,7 +1380,8 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
             let widened = SW.recognize this.prepared.plan stmt in
             let arithmetic = FA.recognize this.prepared.plan stmt in
             let narrowed = DN.recognize this.prepared.plan stmt in
-            let allowed : ((old_ok || (not (is_some selected) && (is_some candidate || (is_some widened || (is_some arithmetic || is_some narrowed)))))
+            let rooted = FR.recognize this.prepared.plan stmt in
+            let allowed : ((old_ok || (not (is_some selected) && (is_some candidate || (is_some widened || (is_some arithmetic || (is_some narrowed || is_some rooted))))))
                   && supports_body this.prepared.context this.prepared.plan this.links tail)
                 ≡ true = grind_qf only (is_late, supported) in
             by_test old_ok
@@ -1351,13 +1397,22 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
                           (λ no_widen.
                             by_option arithmetic
                               (λ no_arithmetic.
-                                let (p, accepted) = some_found narrowed (grind_qf only (no, missing, allowed, no_int, no_widen, no_arithmetic)) in
-                                let (src, dst, same, plan) = DN.recognize_sound this.prepared.plan stmt p accepted in
-                                let runs : CorrectStatement scope stmt = subst (CorrectStatement scope) (sym same)
-                                    (narrow_correct scope src dst p
-                                      (subst (λ st. simple this.prepared.context this.prepared.plan this.host.places st ≡ none) same missing)
-                                      (subst (λ st. DN.recognize this.prepared.plan st ≡ some p) same accepted) plan) in
-                                sequence scope stmt tail is_late runs (grind_qf only allowed) later)
+                                by_option narrowed
+                                  (λ no_narrow.
+                                    let (p, accepted) = some_found rooted (grind_qf only (no, missing, allowed, no_int, no_widen, no_arithmetic, no_narrow)) in
+                                    let (fmt, src, dst, same, plan) = FR.recognize_sound this.prepared.plan stmt p accepted in
+                                    let runs : CorrectStatement scope stmt = subst (CorrectStatement scope) (sym same)
+                                        (root_correct scope fmt src dst p
+                                          (subst (λ st. simple this.prepared.context this.prepared.plan this.host.places st ≡ none) same missing)
+                                          (subst (λ st. FR.recognize this.prepared.plan st ≡ some p) same accepted) plan) in
+                                    sequence scope stmt tail is_late runs (grind_qf only allowed) later)
+                                  λ p accepted.
+                                    let (src, dst, same, plan) = DN.recognize_sound this.prepared.plan stmt p accepted in
+                                    let runs : CorrectStatement scope stmt = subst (CorrectStatement scope) (sym same)
+                                        (narrow_correct scope src dst p
+                                          (subst (λ st. simple this.prepared.context this.prepared.plan this.host.places st ≡ none) same missing)
+                                          (subst (λ st. DN.recognize this.prepared.plan st ≡ some p) same accepted) plan) in
+                                    sequence scope stmt tail is_late runs (grind_qf only allowed) later)
                               λ p accepted.
                                 let (operation, fmt, a, b, dst, same, plan) = FA.recognize_sound this.prepared.plan stmt p accepted in
                                 let runs : CorrectStatement scope stmt = subst (CorrectStatement scope) (sym same)

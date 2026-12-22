@@ -211,3 +211,24 @@ narrow_float value = elim value [
 
 abbrev pub narrow_result : ℕ → Result
 narrow_result raw = narrow_float (fp_load binary64 raw)
+
+
+-- Positive finite in-format inputs have a square root between min-normal
+-- and max-finite. Inexactness is determined by squaring the rounded
+-- magnitude as an exact rational, not by floating comparison.
+abbrev pub root_status : Float → Float → ℕ
+root_status (nan _ q _) _ = cond q 0 1
+root_status _ (nan _ _ _) = 1
+root_status (fin _ m e) (fin _ n d) =
+    cond (eqb (m * up e * (down d * down d)) (n * n * (up d * up d) * down e)) 0 16
+root_status _ _ = 0
+
+abbrev pub root_float : Format → Float → Result
+root_float f (nan s q p) =
+    record {bits = fp_store f (nan s true p); raised = cond q 0 1}
+root_float f value =
+    let out = IEEE.sqrt f value in
+    record {bits = fp_store f out; raised = root_status value out}
+
+abbrev pub root_result : Format → ℕ → Result
+root_result f raw = root_float f (fp_load f raw)

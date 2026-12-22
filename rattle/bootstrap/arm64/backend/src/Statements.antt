@@ -8,4 +8,5 @@ pub mod PackedCasts
 pub mod ScalarCasts
 pub mod SingleWiden
 pub mod DoubleNarrow
+pub mod FloatRoot
 pub mod FloatArithmetic

@@ -555,6 +555,12 @@ exec_instr _ (fp_mul_add fmt op rm ra rn rd) cpu =
       | fnmsub ↦ Sm.fp_nmsub fmt a b c
     ] in
     some (record cpu { registers = advance (write_vec rd res cpu.registers) })
+exec_instr _ (fp_un fmt fsqrt rn rd) cpu =
+    let r = cpu.registers in
+    cond (eqb r.fpcr 0) (
+      let result = FP.root_result fmt (trunc (Sm.fp_bits fmt) (r.v rn)) in
+      some (record cpu { registers = advance (write_vec rd result.bits
+        (record r { fpsr = bit_or r.fpsr result.raised })) })) none
 exec_instr _ (fp_un fmt op rn rd) cpu =
     let a = cpu.registers.v rn in
     let res : ℕ = elim op [
