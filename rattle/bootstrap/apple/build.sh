@@ -6,6 +6,8 @@ set -euo pipefail
 
 verify=false
 if [ "${1:-}" = --verify ]; then verify=true; shift; fi
+prefer_latency=false
+if [ "${1:-}" = --prefer-latency ]; then prefer_latency=true; shift; fi
 mode=main
 artifact=
 case "${1:-}" in
@@ -14,8 +16,12 @@ case "${1:-}" in
     if ! "$verify"; then echo "--linked requires --verify" >&2; exit 2; fi
     mode=exports; artifact=linked; shift ;;
 esac
+if "$prefer_latency" && [ "$mode" != exports ]; then
+  echo "--prefer-latency currently requires --object or --linked" >&2
+  exit 2
+fi
 if [ "$#" != 3 ]; then
-  echo "usage: $0 [--verify] [--object|--linked] macos|ios|ios-simulator SOURCE.rt OUTPUT" >&2
+  echo "usage: $0 [--verify] [--prefer-latency] [--object|--linked] macos|ios|ios-simulator SOURCE.rt OUTPUT" >&2
   exit 2
 fi
 case "$1" in
@@ -181,7 +187,7 @@ if [ "$mode" = exports ]; then
   lower_fn=lower_exports
   lower_type='Outcome (List (List ℕ × ℕ) × List Definition)'
   mir_type='List (List ℕ × ℕ) × List Definition'
-  render_expr="RattleApple.render_exports RattleApple.MachO.$artifact $destination mir"
+  render_expr="RattleApple.render_exports_policy std.Bool.$prefer_latency RattleApple.MachO.$artifact $destination mir"
   claim=ImplementsExports
   subject="RattleApple.MachO.$artifact file"
 else

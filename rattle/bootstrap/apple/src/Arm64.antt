@@ -128,6 +128,10 @@ abbrev pub madd_op : Bool → (dest left right acc : ℕ) → List ℕ
 madd_op wide dest left right acc =
     word_bytes (sf wide + 0x1b000000 + right * 65536 + acc * 1024 + left * 32 + dest)
 
+-- UMULL Xd,Wn,Wm: multiply the two zero-extended W operands.
+abbrev pub umull_op : (dest left right : ℕ) → List ℕ
+umull_op dest left right = word_bytes (0x9ba07c00 + right * 65536 + left * 32 + dest)
+
 abbrev pub msub_op : Bool → (dest left right acc : ℕ) → List ℕ
 msub_op wide dest left right acc =
     word_bytes (sf wide + 0x1b008000 + right * 65536 + acc * 1024 + left * 32 + dest)
@@ -451,6 +455,22 @@ decode_madd wide body =
       eqb body (0x1b000000 + right * 65536 + acc * 1024 + left * 32 + dest))
       (write wide dest λ x. x acc + x left * x right % 2 ^ bits_of wide)
 
+-- Only exact UMULL encodings are admitted by this decoder. It is consulted
+-- after the older instruction classes, so their existing proofs are unchanged.
+abbrev pub decode_umull : ℕ → Option Instruction
+decode_umull word =
+    let dest = word % 32 in
+    let left = word / 32 % 32 in
+    let right = word / 65536 % 32 in
+    only_if (eqb word (0x9ba07c00 + right * 65536 + left * 32 + dest))
+      (write true dest λ x. (x left % 2 ^ 32) * (x right % 2 ^ 32))
+
+pub decode_umull_sound : (dest left right : ℕ)
+    → dest < 32 → left < 32 → right < 32
+    → decode_umull (0x9ba07c00 + right * 65536 + left * 32 + dest)
+        ≡ some (write true dest λ x. (x left % 2 ^ 32) * (x right % 2 ^ 32))
+decode_umull_sound dest left right d l r = grind_qf only (d,l,r)
+
 abbrev pub decode_data : Bool → ℕ → Option Instruction
 decode_data wide body =
     let dest = body % 32 in
@@ -472,9 +492,12 @@ decode_data wide body =
               (some (write wide dest λ x. x acc + size - x left * x right % size))
               (elim (operation wide (bit_and body 0x7fe0fc00)) [
                 | some f ↦ some (write wide dest λ x. f (x left) (x right))
-                | none ↦ elim (decode_madd wide body) [
-                    | some fused ↦ some fused
-                    | none ↦ decode_immediate (sf wide + body)
+                | none ↦ elim (decode_umull (sf wide + body)) [
+                    | some inst ↦ some inst
+                    | none ↦ elim (decode_madd wide body) [
+                        | some fused ↦ some fused
+                        | none ↦ decode_immediate (sf wide + body)
+                      ]
                   ]
               ])))))
 

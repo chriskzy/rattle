@@ -4757,12 +4757,15 @@ mod _ (destination : MO.Destination) (mir : List (Text × ℕ) × List Definitio
   abbrev pub export_program : Program
   export_program = export_program_of destination mir.1
 
-  abbrev pub emit_exports : Option (List (Text × Sc.ExportResult))
-  emit_exports =
+  abbrev pub emit_exports_policy : Bool → Option (List (Text × Sc.ExportResult))
+  emit_exports_policy prefer_latency =
       traverse
         (λ (name, id).
-          bind (Sc.compile_export export_program (length mir.1) id) λ res. some (name, res))
+          bind (Sc.compile_export_policy prefer_latency export_program (length mir.1) id) λ res. some (name, res))
         mir.0
+
+  abbrev pub emit_exports : Option (List (Text × Sc.ExportResult))
+  emit_exports = emit_exports_policy false
 
   abbrev invoke_export : ℕ → List Wd.ScalarKind → Option Wd.ScalarKind → A64.State → Invocation
   invoke_export id params result initial =
@@ -5340,10 +5343,10 @@ render_main destination mir = do
         some (asm, proof)
   ]
 
-abbrev pub render_exports :
-    MO.Artifact → MO.Destination → (List (Text × ℕ) × List Definition) → Option (String × String)
-render_exports artifact destination mir = do
-  emitted ← emit_exports destination mir
+abbrev pub render_exports_policy :
+    Bool → MO.Artifact → MO.Destination → (List (Text × ℕ) × List Definition) → Option (String × String)
+render_exports_policy prefer_latency artifact destination mir = do
+  emitted ← emit_exports_policy destination mir prefer_latency
   let dst = dest_str destination
   let art = artifact_str artifact
   let asm = ".text\n.p2align 2\n" +++ go_asm emitted
@@ -5401,3 +5404,8 @@ render_exports artifact destination mir = do
           +++ hint_str
           +++ ")" in
         "RattleApple.cons_export (" +++ item +++ ") (" +++ go_proof dst art ids rest +++ ")"
+
+-- Default renderer retains the throughput-oriented policy.
+abbrev pub render_exports :
+    MO.Artifact → MO.Destination → (List (Text × ℕ) × List Definition) → Option (String × String)
+render_exports = render_exports_policy false

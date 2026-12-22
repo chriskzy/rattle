@@ -1,0 +1,51 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ
+use RattleApple.Arm64 as A64
+use RattleApple.Scalar as S
+from RattleApple.Word use k_int
+from RattleLanguage.Syntax use u32, u64, i32
+from std.Bool use false, true
+from std.List use List, ◌++◌
+from std.Option use some, none
+from std.Path use ◌≡◌, refl
+
+abbrev qprefix : List ℕ
+qprefix = A64.constant false 2 2863311531 ++ A64.umull_op 2 0 2
+abbrev qcode : List ℕ
+qcode = qprefix ++ A64.lsr_immediate true 2 2 33 ++ A64.move false 0 2 ++ A64.ret
+pub quotient_merged : S.retarget_magic_return (some (k_int u32)) qcode
+    ≡ some (qprefix ++ A64.lsr_immediate true 0 2 33 ++ A64.ret)
+quotient_merged = refl
+
+abbrev rprefix : List ℕ
+rprefix = qprefix ++ A64.lsr_immediate true 2 2 33 ++ A64.constant false 3 3
+abbrev rcode : List ℕ
+rcode = rprefix ++ A64.msub_op false 2 2 3 0 ++ A64.move false 0 2 ++ A64.ret
+pub remainder_merged : S.retarget_magic_return (some (k_int u32)) rcode
+    ≡ some (rprefix ++ A64.msub_op false 0 2 3 0 ++ A64.ret)
+remainder_merged = refl
+
+pub default_kept : S.coalesce_export_return (some (k_int u32)) qcode ≡ qcode
+default_kept = refl
+pub latency_merged : S.coalesce_latency_export_return (some (k_int u32)) qcode
+    ≡ qprefix ++ A64.lsr_immediate true 0 2 33 ++ A64.ret
+latency_merged = refl
+pub wrong_width_refused : S.retarget_magic_return (some (k_int u64)) qcode ≡ none
+wrong_width_refused = refl
+pub signed_refused : S.retarget_magic_return (some (k_int i32)) qcode ≡ none
+signed_refused = refl
+pub wrong_magic_refused : S.retarget_magic_return (some (k_int u32))
+    (A64.constant false 2 2863311530 ++ A64.umull_op 2 0 2 ++ A64.lsr_immediate true 2 2 33 ++ A64.move false 0 2 ++ A64.ret) ≡ none
+wrong_magic_refused = refl
+pub wrong_shift_refused : S.retarget_magic_return (some (k_int u32))
+    (qprefix ++ A64.lsr_immediate true 2 2 34 ++ A64.move false 0 2 ++ A64.ret) ≡ none
+wrong_shift_refused = refl
+pub wrong_move_refused : S.retarget_magic_return (some (k_int u32))
+    (qprefix ++ A64.lsr_immediate true 2 2 33 ++ A64.move false 0 3 ++ A64.ret) ≡ none
+wrong_move_refused = refl
+pub extra_prefix_refused : S.retarget_magic_return (some (k_int u32))
+    (A64.constant false 3 7 ++ qcode) ≡ none
+extra_prefix_refused = refl
+pub alias_refused : S.retarget_magic_return (some (k_int u32))
+    (qprefix ++ A64.lsr_immediate true 2 2 33 ++ A64.constant false 2 3 ++ A64.msub_op false 2 2 2 0 ++ A64.move false 0 2 ++ A64.ret) ≡ none
+alias_refused = refl

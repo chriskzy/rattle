@@ -164,6 +164,7 @@ vars_to_list no_vars = []
 vars_to_list (cons_var first rest) = locs_to_list first ∷ vars_to_list rest
 
 record State : Type 0 where
+  prefer_latency : Bool
   context : Context
   statics : List (StaticId × ℕ × List ℕ)
   rodata_off : ℕ
@@ -660,7 +661,10 @@ emit_binary state (k_int ty) op dest left right = do
 abbrev deferred_integer : State → Operand → Option (ScalarKind × ℕ)
 deferred_integer state (constant ty bits) = do
   kind ← kind_of_ty ty
-  let immediate = ltb bits 4096 || any (λ k. ltb 0 k && eqb (2 ^ k) bits) (count_from 0 (kind_width kind))
+  let immediate = ltb bits 4096
+      || (state.prefer_latency && eqb_kind kind (k_int u32)
+          && elim (Word.magic32 bits) [ some _ ↦ true | none ↦ false ])
+      || any (λ k. ltb 0 k && eqb (2 ^ k) bits) (count_from 0 (kind_width kind))
   only_if (not state.framed && (eqb_kind kind (k_int u32) || eqb_kind kind (k_int u64))
       && fits_const state kind bits && immediate) (kind, bits)
 deferred_integer state (copy id) = do
@@ -670,8 +674,40 @@ deferred_integer state (copy id) = do
 -- Keep unsigned full-width immediate arithmetic out of the register file.
 -- Strict operations retain their existing MIR bounds proofs. The machine
 -- decoder admits exactly the corresponding immediate encodings.
-abbrev literal_binary : State → ScalarKind → BinaryOp → ℕ → Operand → Option (Location × State)
-literal_binary state kind op left source = do
+-- A full-width unsigned literal can use a proven reciprocal multiply and
+-- immediate right shift. Quotient stays in one fresh register. For remainder
+-- a second fresh constant register feeds MSUB, preserving the original input.
+abbrev magic_binary : State → ScalarKind → BinaryOp → ℕ → Operand → Option (Location × State)
+magic_binary state kind op left source = do
+  (rk, value) ← deferred_integer state source
+  _ ← only_if (state.prefer_latency && not state.framed && eqb_kind kind (k_int u32) && eqb_kind rk kind
+      && ltb left 31) tt
+  (magic, shift) ← Word.magic32 value
+  (dest, after) ← fresh state
+  _ ← only_if (ltb dest 31) tt
+  let quotient = Arm64.constant false dest magic ++ Arm64.umull_op dest left dest
+      ++ Arm64.lsr_immediate true dest dest shift
+  (code, alloc) ← elim op [
+    | div _ ↦ some (quotient, after)
+    | rem _ ↦ do
+        (tmp, more) ← fresh after
+        _ ← only_if (ltb tmp 31) tt
+        some (quotient ++ Arm64.constant false tmp value ++ Arm64.msub_op false dest dest tmp left, more)
+    | _ ↦ none
+  ]
+  hints ← elim alloc.hints [
+    | none ↦ some none
+    | some h ↦ do some (some (← Word.binary_magic32 h op dest left value))
+  ]
+  let folded = bind (const_reg alloc kind left) λ a. Word.fold_unsigned 32 op a value
+  some (register kind dest, record alloc {
+    chunks = append_code state code;
+    hints = hints;
+    consts = λ r. cond (eqb r dest) folded (alloc.consts r);
+  })
+
+abbrev power_literal_binary : State → ScalarKind → BinaryOp → ℕ → Operand → Option (Location × State)
+power_literal_binary state kind op left source = do
   (rk, value) ← deferred_integer state source
   _ ← only_if (not state.framed && eqb_kind rk kind && (eqb_kind kind (k_int u32) || eqb_kind kind (k_int u64))
       && fits_const state kind value && ltb left 31) tt
@@ -704,6 +740,12 @@ literal_binary state kind op left source = do
     hints = hints;
     consts = λ r. cond (eqb r dest) folded (after.consts r);
   })
+
+abbrev literal_binary : State → ScalarKind → BinaryOp → ℕ → Operand → Option (Location × State)
+literal_binary state kind op left source = elim (magic_binary state kind op left source) [
+  | some optimized ↦ some optimized
+  | none ↦ power_literal_binary state kind op left source
+]
 
 abbrev compute : State → Rvalue → Option (Location × State)
 compute state (operand source) = elim (deferred_integer state source) [
@@ -1919,6 +1961,47 @@ retarget_export_return (some kind) [ a, b, c, d, e, f, g, h, i, j, k, l ] = do
   ]
 retarget_export_return _ _ = none
 
+-- A full reciprocal leaf contains only its constant, UMULL, LSR, optional
+-- remainder MSUB, exact result move and RET. Reconstruct every byte; there
+-- is no control-flow entry between the last instruction and the move.
+abbrev same_bytes : List ℕ → List ℕ → Bool
+same_bytes [] [] = true
+same_bytes (a ∷ ar) (b ∷ br) = eqb a b && same_bytes ar br
+same_bytes _ _ = false
+
+abbrev retarget_magic_candidate : List ℕ → (dest left temp divisor : ℕ) → Option (List ℕ)
+retarget_magic_candidate code dest left temp divisor = do
+  (magic, shift) ← Word.magic32 divisor
+  let first = Arm64.constant false dest magic ++ Arm64.umull_op dest left dest
+  let quotient = first ++ Arm64.lsr_immediate true dest dest shift
+  let finish = Arm64.move false 0 dest ++ Arm64.ret
+  cond (same_bytes code (quotient ++ finish))
+    (some (first ++ Arm64.lsr_immediate true 0 dest shift ++ Arm64.ret))
+    do
+      _ ← only_if (ltb 0 temp && ltb temp 16 && not (eqb temp dest) && not (eqb temp left)) tt
+      let prefix = quotient ++ Arm64.constant false temp divisor
+      _ ← only_if (same_bytes code (prefix ++ Arm64.msub_op false dest dest temp left ++ finish)) tt
+      some (prefix ++ Arm64.msub_op false 0 dest temp left ++ Arm64.ret)
+
+abbrev search_magic_tail : List ℕ → (dest left temp : ℕ) → List ℕ → Option (List ℕ)
+search_magic_tail _ _ _ _ [] = none
+search_magic_tail code dest left temp (divisor ∷ rest) =
+    elim (retarget_magic_candidate code dest left temp divisor) [
+      | some optimized ↦ some optimized
+      | none ↦ search_magic_tail code dest left temp rest
+    ]
+
+abbrev pub retarget_magic_return : Option ScalarKind → List ℕ → Option (List ℕ)
+retarget_magic_return (some kind) code = do
+  _ ← only_if (eqb_kind kind (k_int u32) && (eqb (length code) 24 || eqb (length code) 32)) tt
+  mul_word ← Arm64.read_word (take 4 (drop 8 code))
+  let dest = mul_word % 32
+  let left = mul_word / 32 % 32
+  _ ← only_if (ltb 0 dest && ltb dest 16 && ltb left 31 && not (eqb dest left)) tt
+  let temp : ℕ = elim (Arm64.read_word (take 4 (drop 20 code))) [ some w ↦ w / 65536 % 32 | none ↦ 0 ]
+  search_magic_tail code dest left temp Word.magic32_divisors
+retarget_magic_return _ _ = none
+
 abbrev pub coalesce_export_return : Option ScalarKind → List ℕ → List ℕ
 coalesce_export_return result code = elim (retarget_export_return result code) [
   | some optimized ↦ optimized
@@ -1992,8 +2075,14 @@ fuse_export_madd (some kind) code =
       (elim (fuse_madd_tail (kind_is_wide kind) code) [ some fused ↦ fused | none ↦ code ]) code
 fuse_export_madd none code = code
 
-pub compile_export : Program → ℕ → FunctionId → Option ExportResult
-compile_export program depth entry = do
+abbrev pub coalesce_latency_export_return : Option ScalarKind → List ℕ → List ℕ
+coalesce_latency_export_return result code = elim (retarget_magic_return result code) [
+  | some optimized ↦ optimized
+  | none ↦ coalesce_export_return result code
+]
+
+pub compile_export_policy : Bool → Program → ℕ → FunctionId → Option ExportResult
+compile_export_policy prefer_latency program depth entry = do
   f ← program.functions entry
   (params, result) ← export_kinds f
   let count = length params
@@ -2005,6 +2094,7 @@ compile_export program depth entry = do
           context = empty_ctx;
           statics = [];
           rodata_off = 0;
+          prefer_latency = prefer_latency;
           framed = false;
           epilogue_off = 0;
           exhaustive = exhaustive;
@@ -2034,7 +2124,9 @@ compile_export program depth entry = do
     | some (chunks, proof) ↦ some (record {
       params = params;
       result = result;
-      code = fuse_export_madd result (coalesce_export_return result (flatten_chunks chunks));
+      code = fuse_export_madd result (cond prefer_latency
+        (coalesce_latency_export_return result (flatten_chunks chunks))
+        (coalesce_export_return result (flatten_chunks chunks)));
       hint = proof;
       exhaustive = false;
     })
@@ -2067,6 +2159,10 @@ compile_export program depth entry = do
     ]
   ]
 
+-- Default export policy preserves the ordinary throughput-oriented lowering.
+pub compile_export : Program → ℕ → FunctionId → Option ExportResult
+compile_export = compile_export_policy false
+
 pub compile_main : String → Program → ℕ → FunctionId → Option MainEmission
 compile_main dst_name program depth entry = do
   f ← program.functions entry
@@ -2081,6 +2177,7 @@ compile_main dst_name program depth entry = do
           context = empty_ctx;
           statics = [];
           rodata_off = 0;
+          prefer_latency = false;
           framed = false;
           epilogue_off = 0;
           exhaustive = false;
@@ -2115,6 +2212,7 @@ compile_main dst_name program depth entry = do
           context = empty_ctx;
           statics = table;
           rodata_off = ro_off;
+          prefer_latency = false;
           framed = true;
           epilogue_off = epi;
           exhaustive = false;

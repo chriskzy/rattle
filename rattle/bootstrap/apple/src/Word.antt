@@ -205,6 +205,82 @@ udiv_val_eq _ _ _ = refl
 pub udiv_reg_eq : (a b : ℕ) → 0 < b → cond (eqb b 0) 0 (a / b) ≡ a / b
 udiv_reg_eq a b posb = grind_qf only posb
 
+-- Full u32 range reciprocal quotients. These proofs establish the exact
+-- machine sequence result, including the 64-bit product reduction.
+
+pub udiv3_magic32 : (a : ℕ) → a < 2 ^ 32
+    → (a * 2863311531 % 2 ^ 64) / 2 ^ 33 ≡ a / 3
+udiv3_magic32 a ha =
+    rw (mod-eq_of_lt (omega only ha)) (omega only ha)
+
+pub udiv5_magic32 : (a : ℕ) → a < 2 ^ 32
+    → (a * 3435973837 % 2 ^ 64) / 2 ^ 34 ≡ a / 5
+udiv5_magic32 a ha =
+    rw (mod-eq_of_lt (omega only ha)) (omega only ha)
+
+pub udiv9_magic32 : (a : ℕ) → a < 2 ^ 32
+    → (a * 954437177 % 2 ^ 64) / 2 ^ 33 ≡ a / 9
+udiv9_magic32 a ha =
+    rw (mod-eq_of_lt (omega only ha)) (omega only ha)
+
+pub udiv10_magic32 : (a : ℕ) → a < 2 ^ 32
+    → (a * 3435973837 % 2 ^ 64) / 2 ^ 35 ≡ a / 10
+udiv10_magic32 a ha =
+    rw (mod-eq_of_lt (omega only ha)) (omega only ha)
+
+pub udiv12_magic32 : (a : ℕ) → a < 2 ^ 32
+    → (a * 2863311531 % 2 ^ 64) / 2 ^ 35 ≡ a / 12
+udiv12_magic32 a ha =
+    rw (mod-eq_of_lt (omega only ha)) (omega only ha)
+
+pub udiv13_magic32 : (a : ℕ) → a < 2 ^ 32
+    → (a * 1321528399 % 2 ^ 64) / 2 ^ 34 ≡ a / 13
+udiv13_magic32 a ha =
+    rw (mod-eq_of_lt (omega only ha)) (omega only ha)
+
+pub udiv17_magic32 : (a : ℕ) → a < 2 ^ 32
+    → (a * 4042322161 % 2 ^ 64) / 2 ^ 36 ≡ a / 17
+udiv17_magic32 a ha =
+    rw (mod-eq_of_lt (omega only ha)) (omega only ha)
+
+pub udiv255_magic32 : (a : ℕ) → a < 2 ^ 32
+    → (a * 2155905153 % 2 ^ 64) / 2 ^ 39 ≡ a / 255
+udiv255_magic32 a ha =
+    rw (mod-eq_of_lt (omega only ha)) (omega only ha)
+
+pub udiv257_magic32 : (a : ℕ) → a < 2 ^ 32
+    → (a * 4278255361 % 2 ^ 64) / 2 ^ 40 ≡ a / 257
+udiv257_magic32 a ha =
+    rw (mod-eq_of_lt (omega only ha)) (omega only ha)
+
+pub udiv1000_magic32 : (a : ℕ) → a < 2 ^ 32
+    → (a * 274877907 % 2 ^ 64) / 2 ^ 38 ≡ a / 1000
+udiv1000_magic32 a ha =
+    rw (mod-eq_of_lt (omega only ha)) (omega only ha)
+
+pub udiv65535_magic32 : (a : ℕ) → a < 2 ^ 32
+    → (a * 2147516417 % 2 ^ 64) / 2 ^ 47 ≡ a / 65535
+udiv65535_magic32 a ha =
+    rw (mod-eq_of_lt (omega only ha)) (omega only ha)
+
+abbrev pub magic32_divisors : List ℕ
+magic32_divisors = [ 3, 5, 9, 10, 12, 13, 17, 255, 257, 1000, 65535 ]
+
+abbrev pub magic32 : ℕ → Option (ℕ × ℕ)
+magic32 d =
+    cond (eqb d 3) (some (2863311531, 33)) (
+    cond (eqb d 5) (some (3435973837, 34)) (
+    cond (eqb d 9) (some (954437177, 33)) (
+    cond (eqb d 10) (some (3435973837, 35)) (
+    cond (eqb d 12) (some (2863311531, 35)) (
+    cond (eqb d 13) (some (1321528399, 34)) (
+    cond (eqb d 17) (some (4042322161, 36)) (
+    cond (eqb d 255) (some (2155905153, 39)) (
+    cond (eqb d 257) (some (4278255361, 40)) (
+    cond (eqb d 1000) (some (274877907, 38)) (
+    cond (eqb d 65535) (some (2147516417, 47)) (
+    none)))))))))))
+
 pub urem_val_eq : (a b : ℕ) → 0 < b → pos a %ℤ pos b ≡ pos (a % b)
 urem_val_eq _ _ _ = refl
 
@@ -3838,6 +3914,18 @@ binary_literal hints kind op dest left value =
       | some h ↦ some (restore_reg h hints 32)
       | none ↦ none
     ]
+
+-- Reuse the standard MIR div/rem facts and append the exact reciprocal
+-- evaluation equality to the machine proof. The literal itself is virtual.
+abbrev pub binary_magic32 : Hints → BinaryOp → (dest left value : ℕ) → Option Hints
+binary_magic32 hints op dest left value = do
+    _ ← magic32 value
+    h ← binary_literal hints (k_int u32) op dest left value
+    let a = reg_expr hints left
+    let ba = "b" ++ hints.names left
+    some (record h {
+      machine = h.machine ++ ", RattleApple.Word.udiv" ++ number value ++ "_magic32 " ++ a ++ " " ++ ba;
+    })
 
 abbrev pub unary : Hints → ScalarKind → UnaryOp → (dest src : ℕ) → Option Hints
 unary hints k_bool UnaryOp.not dest src =
