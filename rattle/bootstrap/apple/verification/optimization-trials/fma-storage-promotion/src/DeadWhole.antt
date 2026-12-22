@@ -33,7 +33,7 @@ mutual
     aborting_safe : (kind : AbortKind) → NoDeadStatement dead (abort kind)
     unreachable_safe : NoDeadStatement dead unreachable
 
-no_late_statement : (dead : Local) (s : Statement) → NoDeadStatement dead s → late_method s ≡ none
+pub no_late_statement : (dead : Local) (s : Statement) → NoDeadStatement dead s → late_method s ≡ none
 no_late_statement dead _ (writing dst e p) = no_late dead dst e p
 no_late_statement _ _ (storing _ _ _ _ _) = refl
 no_late_statement _ _ (allocating _ _ _ _) = refl

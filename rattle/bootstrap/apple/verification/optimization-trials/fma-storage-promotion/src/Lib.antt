@@ -12,6 +12,12 @@ pub mod IterationProjection
 pub mod DeadControl
 pub mod DeadWhole
 pub mod DeadContinuation
+pub mod LoweredStorage
+pub mod LoweredStorageEquivalence
+pub mod LoweredMask
+pub mod LoweredMaskEquivalence
+pub mod DeadSelection
+pub mod DeadActualSelection
 pub mod DeadCandidates
 pub mod HotLayout
 pub mod HotWhole

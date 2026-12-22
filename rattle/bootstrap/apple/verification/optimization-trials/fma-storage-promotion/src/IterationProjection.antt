@@ -82,3 +82,7 @@ mod _ {E : Signature} {A B : Type 0} (p : A → A) (q : B → B)
         → (iterate body a >>= λ b. pure (q b))
           ≡ (iterate body (p a) >>= λ b. pure (q b))
     iterate_projection a = same_fg a ∙ g_same a ∙ sym (same_fg (p a))
+
+
+    pub iterate_is_projected : (a : A) → f a ≡ g a
+    iterate_is_projected a = same_fg a

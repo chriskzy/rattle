@@ -13,6 +13,7 @@ from RattleLanguage.Proofs.Options use bind_found, only_if_found
 from RattleLanguage.Syntax use Function, Ty, local_types
 from RattleLanguage.Types use Concrete
 from RattleMini.Control use homes_from, in_group, in_groups, plan_for, plan_with
+from RattleMini.DeadScan use selected_for
 from RattleMini.Frames use Home, Plan, first_home
 from RattleMini.Objects use size
 from RattleMiniProof.Invariant use IsPlanFor
@@ -166,12 +167,12 @@ mod _ (context : Context) where
   homes_are_apart _ (_ ∷ types) (it ∷ homes) end (suc a) (suc b) first second are before p q =
       homes_are_apart it.depth types homes end a b first second are.2 (omega only before) p q
 
-  plans : (types : List Ty) (homes : List Home) (end limit bytes : ℕ) (plan : Plan)
+  plans : (types : List Ty) (homes : List Home) (end limit bytes : ℕ) (dead : List ℕ) (plan : Plan)
       → AreHomes first_home types homes end
-      → plan_with context homes end limit bytes ≡ some plan
+      → plan_with context homes end limit bytes dead ≡ some plan
       → IsPlanFor context types plan
   unfolding plan_with
-  plans types homes end limit bytes plan are found =
+  plans types homes end limit bytes dead plan are found =
       let (passes, same) = only_if_found _ _ found in
       let order : (end ≤ limit) × (limit ≤ bytes) × (bytes < 2 ^ 30) × (bytes % 16 ≡ 0) =
         grind_qf only passes in
@@ -209,7 +210,7 @@ unfolding plan_for
 plan_is_right context f plan found =
     let (homes, has_homes, planned) =
       bind_found (homes_from context first_home (local_types f)) _ found in
-    plans context (local_types f) homes.0 homes.1 _ _ plan
+    plans context (local_types f) homes.0 homes.1 _ _ _ plan
       (makes_homes context first_home (local_types f) homes has_homes) planned
 
 pub planned_can_start :
@@ -231,3 +232,13 @@ planned_can_start context f plan result bytes has_values has_result has_size pla
       laid_out ty it.type (subst⁻¹ (λ t. concrete context t ≡ some it.type) same is_own)
       ∙ ap is_some found in
     grind_qf only (has_values, first, rest)
+
+-- Exact compiler selection is retained by the prepared Apple function.
+pub plan_selected : (context : Context) (f : Function) (plan : Plan)
+    → plan_for context f ≡ some plan
+    → plan.dead_storage ≡ selected_for f.body
+unfolding plan_for plan_with
+plan_selected context f plan found =
+    let (homes, _, planned) = bind_found (homes_from context first_home (local_types f)) _ found in
+    let (_, same) = only_if_found _ _ planned in
+    ap (λ (p : Plan). p.dead_storage) (sym same)

@@ -27,6 +27,7 @@ from RattleMini.Code use
     Code, given, invalid, is_valid, jump, jump_back, jump_size, nothing, size_of, ◌++◌
 from RattleMini.Commands use command_code, jump_over
 from RattleMini.Frames use Home, Plan, first_home
+from RattleMini.DeadScan use selected_for
 from RattleMini.Item use Item, Places, routine_item
 from RattleMini.Numbers use Number, literal
 from RattleMini.Objects use alignment, size
@@ -116,16 +117,16 @@ mod _ (context : Context) where
     arms_need (arm _ body rest) top = most (body_needs body top) (arms_need rest top)
     arms_need (otherwise body) top = body_needs body top
 
-  unfoldable pub plan_with : List Home → (end limit size : ℕ) → Option Plan
-  plan_with homes end limit bytes =
+  unfoldable pub plan_with : List Home → (end limit size : ℕ) → List ℕ → Option Plan
+  plan_with homes end limit bytes dead =
       let groups = in_groups (length homes / 32 + 1) homes in
       only_if (leb end limit && (leb limit bytes && (ltb bytes (2 ^ 30) && eqb (bytes % 16) 0)))
-        (record { home = in_group groups; homes_end = end; limit = limit; size = bytes })
+        (record { home = in_group groups; homes_end = end; limit = limit; size = bytes; dead_storage = dead })
 
   unfoldable pub plan_for : Function → Option Plan
   plan_for f = bind (homes_from first_home (local_types f)) λ homes.
       let needed = body_needs f.body homes.1 in
-      plan_with homes.0 homes.1 needed.0 (round_up (needed.0 + 8 * (needed.1 - 6)) 16)
+      plan_with homes.0 homes.1 needed.0 (round_up (needed.0 + 8 * (needed.1 - 6)) 16) (selected_for f.body)
 
 -- The code that sets the pointer, and the depth that the storage reaches.
 unfoldable pub begin_storage :

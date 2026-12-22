@@ -1,0 +1,77 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Conservative proof-producing source liveness selection. Unsupported
+-- syntax refuses the whole candidate. The certificate covers all
+-- structured source continuations, not just a lexical storage scope.
+from RattleLanguage.Syntax use Body, Statement, Local, Operand, Rvalue, skip, ◌⨾◌, assign, store, deref, with_storage, block, loop, exit, return, label, abort, unreachable, operand, binary, unary, mul_add, bit_cast, truncating_cast, rounding_cast, intrinsic, black_box, load
+from RattleMirOptimizer.Propagate use operand_ignores
+from RattleMini.DeadScan use rvalue_ignores, body_ignores, statement_ignores, storage_targets, keep_dead, selected_dead, selected_for
+from RattleMini.DeadScanGate use enabled
+from FmaStoragePromotion.DeadProjection use NoDeadRead, copy_safe, binary_safe, fused_safe, unary_safe, bits_safe, truncate_safe, round_safe, box_safe, load_safe
+from FmaStoragePromotion.DeadWhole use NoDeadBody, NoDeadStatement, finish, next, writing, storing, allocating, branching, blocking, looping, exiting_safe, returning_safe, marking, aborting_safe, unreachable_safe
+from std.Bool use Bool, true, false, cond, ◌&&◌
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Path use refl, ◌≡◌
+
+
+pub rvalue_sound : (dead : Local) (e : Rvalue) → rvalue_ignores dead e ≡ true → NoDeadRead dead e
+rvalue_sound dead (operand a) ok = copy_safe a ok
+rvalue_sound dead (binary op ty a b) ok = binary_safe op ty a b (grind_qf only ok) (grind_qf only ok)
+rvalue_sound dead (mul_add mode ty a b c) ok = fused_safe mode ty a b c (grind_qf only ok) (grind_qf only ok) (grind_qf only ok)
+rvalue_sound dead (unary op ty a) ok = unary_safe op ty a ok
+rvalue_sound dead (bit_cast a b v) ok = bits_safe a b v ok
+rvalue_sound dead (truncating_cast a b v) ok = truncate_safe a b v ok
+rvalue_sound dead (rounding_cast mode a b v) ok = round_safe mode a b v ok
+rvalue_sound dead (intrinsic (black_box ty) (a ∷ [])) ok = box_safe ty a ok
+rvalue_sound dead (load (deref a ty)) ok = load_safe a ty ok
+rvalue_sound _ _ never = absurd (cc only never)
+
+
+mutual
+  pub body_sound : (dead : Local) (body : Body) → body_ignores dead body ≡ true → NoDeadBody dead body
+  body_sound dead skip _ = finish
+  body_sound dead (first ⨾ rest) ok =
+      next first rest (statement_sound dead first (grind_qf only ok)) (body_sound dead rest (grind_qf only ok))
+
+  pub statement_sound : (dead : Local) (s : Statement) → statement_ignores dead s ≡ true → NoDeadStatement dead s
+  statement_sound dead (assign dst e) ok = writing dst e (rvalue_sound dead e ok)
+  statement_sound dead (store (deref a ty) v) ok = storing a v ty (grind_qf only ok) (grind_qf only ok)
+  statement_sound dead (with_storage dst ty body) ok = allocating dst ty body (body_sound dead body ok)
+  statement_sound dead (Statement.cond test a b) ok =
+      branching test a b (grind_qf only ok) (body_sound dead a (grind_qf only ok)) (body_sound dead b (grind_qf only ok))
+  statement_sound dead (block body) ok = blocking body (body_sound dead body ok)
+  statement_sound dead (loop body) ok = looping body (body_sound dead body ok)
+  statement_sound dead (exit depth) _ = exiting_safe depth
+  statement_sound dead (return v) ok = returning_safe v ok
+  statement_sound dead (label n) _ = marking n
+  statement_sound dead (abort kind) _ = aborting_safe kind
+  statement_sound dead unreachable _ = unreachable_safe
+  statement_sound _ _ never = absurd (cc only never)
+
+
+pub data AllDead (body : Body) : List Local → Type 0 where
+  empty : AllDead body []
+  extend : (i : Local) (rest : List Local) → NoDeadBody i body → AllDead body rest → AllDead body (i ∷ rest)
+
+keep_sound : (body : Body) (candidates : List Local) → AllDead body (keep_dead body candidates)
+keep_sound body [] = empty
+keep_sound body (i ∷ rest) =
+  let later = keep_sound body rest in
+  choose (body_ignores i body) refl later
+  where
+    choose : (ok : Bool) → body_ignores i body ≡ ok
+      → AllDead body (keep_dead body rest)
+      → AllDead body (cond ok (i ∷ keep_dead body rest) (keep_dead body rest))
+    choose true proof later = extend i _ (body_sound i body proof) later
+    choose false _ later = later
+
+pub selected_sound : (body : Body) → AllDead body (selected_dead body)
+selected_sound body = keep_sound body (storage_targets body)
+
+
+configured_sound : (body : Body) (on : Bool)
+    → AllDead body (cond on (selected_dead body) [])
+configured_sound body true = selected_sound body
+configured_sound body false = empty
+
+pub selected_for_sound : (body : Body) → AllDead body (selected_for body)
+selected_for_sound body = configured_sound body enabled

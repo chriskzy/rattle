@@ -1,0 +1,73 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Internal masked control interpretation. Empty mask is exactly the
+-- original source language; unsupported control is left unmodified.
+from Prim.Native.Nat use ℕ
+from RattleDenotation.Context use Context, as_bool, as_bits
+from RattleDenotation.Expressions use Locals, read
+from RattleDenotation.Denotation use Flow, normally, exiting, returning, run_statement, run_body, run_arms, or_fault, after_block, after_iteration, and_then, reserving
+from RattleDenotation.Operations use Op, Call, for_tables
+from RattleDenotation.Tables use late_method
+from RattleLanguage.Syntax use Body, Statement, Arms, Local, Ty, with_storage, switch, arm, otherwise, block, loop, skip, ◌⨾◌
+from RattleLanguage.Options use bind, is_some, find
+from RattleTrees.Tree use Tree, iterate, pure, ◌>>=◌
+from RattleTrees.Node use ◌⊕◌
+from FmaStoragePromotion.LoweredStorageEquivalence use storage_tree
+from native.Bool use eqb
+from std.Bool use Bool, false, cond
+from std.List use List
+from std.Path use refl, ap, fun_ext, ◌≡◌
+
+mod _ (ctx : Context) (types : List Ty) (mask : Local → Bool) where
+  abbrev mutual
+    pub masked_body : Body → Locals → Tree (Op ⊕ Call) Flow
+    masked_body skip locals = pure (normally locals)
+    masked_body (first ⨾ rest) locals =
+      reserving (is_some (late_method first)) for_tables (masked_statement first locals)
+        >>= and_then (masked_body rest)
+
+    pub masked_statement : Statement → Locals → Tree (Op ⊕ Call) Flow
+    masked_statement (with_storage dst ty body) locals =
+      storage_tree ctx types dst ty (mask dst) (masked_body body) locals
+    masked_statement (Statement.cond test a b) locals =
+      or_fault (bind (read ctx locals test) as_bool) >>= λ holds.
+      cond holds (masked_body a locals) (masked_body b locals)
+    masked_statement (switch source arms) locals =
+      or_fault (bind (read ctx locals source) as_bits) >>= λ bits. masked_arms arms bits locals
+    masked_statement (block body) locals =
+      masked_body body locals >>= λ flow. pure (after_block flow)
+    masked_statement (loop body) locals =
+      iterate (λ current. masked_body body current >>= λ flow. pure (after_iteration flow)) locals
+    masked_statement s locals = run_statement ctx types s locals
+
+    pub masked_arms : Arms → ℕ → Locals → Tree (Op ⊕ Call) Flow
+    masked_arms (arm keys body rest) bits locals =
+      cond (is_some (find (eqb bits) keys)) (masked_body body locals) (masked_arms rest bits locals)
+    masked_arms (otherwise body) bits locals = masked_body body locals
+
+mod _ (ctx : Context) (types : List Ty) where
+  mutual
+    pub empty_body_exact : (body : Body) (locals : Locals)
+        → masked_body ctx types (λ _. false) body locals ≡ run_body ctx types body locals
+    empty_body_exact skip locals = refl
+    empty_body_exact (first ⨾ rest) locals =
+      rw (empty_statement_exact first locals,
+          fun_ext λ xs. empty_body_exact rest xs) refl
+
+    pub empty_statement_exact : (s : Statement) (locals : Locals)
+        → masked_statement ctx types (λ _. false) s locals ≡ run_statement ctx types s locals
+    empty_statement_exact (with_storage _ _ body) locals =
+      rw (fun_ext λ xs. empty_body_exact body xs) refl
+    empty_statement_exact (Statement.cond _ a b) locals =
+      rw (empty_body_exact a locals, empty_body_exact b locals) refl
+    empty_statement_exact (switch source arms) locals =
+      rw (fun_ext λ bits. empty_arms_exact arms bits locals) refl
+    empty_statement_exact (block body) locals = rw (empty_body_exact body locals) refl
+    empty_statement_exact (loop body) locals = rw (fun_ext λ xs. empty_body_exact body xs) refl
+    empty_statement_exact _ _ = refl
+
+
+    empty_arms_exact : (arms : Arms) (bits : ℕ) (locals : Locals)
+        → masked_arms ctx types (λ _. false) arms bits locals ≡ run_arms ctx types arms bits locals
+    empty_arms_exact (arm keys body rest) bits locals =
+      rw (empty_body_exact body locals, empty_arms_exact rest bits locals) refl
+    empty_arms_exact (otherwise body) bits locals = empty_body_exact body locals

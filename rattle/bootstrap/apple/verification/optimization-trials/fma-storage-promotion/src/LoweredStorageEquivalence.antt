@@ -1,0 +1,215 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ
+from RattleDenotation.Context use Context, as_bool
+from RattleDenotation.Expressions use Locals, read, begin_storage, end_storage
+from RattleDenotation.Denotation use Flow, normally, exiting, returning, run_body, run_statement, returned_value, write, run_action, or_fault, after_block, after_iteration, and_then
+from RattleDenotation.Operations use Op, Call
+from RattleLanguage.Syntax use Body, Statement, Local, Ty, Operand, with_storage, block, loop, skip
+from RattleLanguage.Value use Value
+from RattleLanguage.Options use bind
+from RattleTrees.Tree use Tree, iterate, pure, ◌>>=◌
+from RattleTrees.Node use ◌⊕◌
+from RattleTrees.Proofs.Tree use bind_assoc, pure-bind, fault-bind
+from FmaStoragePromotion.DeadProjection use forget, forget_twice, project_flow, project_tree, continue_projected, free_respects_project, frees_then_project, write_dead_keeps
+from FmaStoragePromotion.DeadControl use BodyProjection, block_respects, iteration_respects
+from FmaStoragePromotion.IterationProjection use project_sum, iterate_is_projected
+from FmaStoragePromotion.DeadWhole use NoDeadBody, NoDeadStatement, project_body, project_statement, no_late_statement, finish, next, writing, storing, allocating, branching, blocking, looping, exiting_safe, returning_safe, marking, aborting_safe, unreachable_safe
+from FmaStoragePromotion.LoweredStorage use lower_body, lower_statement
+from native.Bool use eqb
+from std.Bool use Bool, cond, true, false
+from std.List use List
+from std.Logic use ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use refl, sym, ap, fun_ext, ◌∙◌, ◌≡◌
+
+abbrev pub BodyTree : Type 0
+BodyTree = Locals → Tree (Op ⊕ Call) Flow
+
+abbrev pub Stable : Local → BodyTree → Type 0
+Stable dead a = (xs : Locals) → project_tree dead (a xs) ≡ project_tree dead (a (forget dead xs))
+
+abbrev pub Agree : Local → BodyTree → BodyTree → Type 0
+Agree dead a b = (xs : Locals) → project_tree dead (a xs) ≡ project_tree dead (b xs)
+
+stable_from_agree : (dead : Local) (a b : BodyTree) → Stable dead a → Agree dead a b → Stable dead b
+stable_from_agree dead a b stable same xs = sym (same xs) ∙ stable xs ∙ same (forget dead xs)
+
+tail_agrees : (dead : Local) (a b : BodyTree) → Agree dead a b
+    → (flow : Flow) → project_tree dead (and_then a flow) ≡ project_tree dead (and_then b flow)
+tail_agrees dead a b agrees (normally xs) = agrees xs
+tail_agrees _ _ _ _ (exiting _ _) = refl
+tail_agrees _ _ _ _ (returning _) = refl
+
+tail_stable : (dead : Local) (a : BodyTree) → Stable dead a → (flow : Flow)
+    → project_tree dead (and_then a flow) ≡ project_tree dead (and_then a (project_flow dead flow))
+tail_stable dead a stable (normally xs) = stable xs
+tail_stable dead a stable (exiting d xs) = rw (pure-bind _ _,pure-bind _ _,forget_twice dead xs) refl
+tail_stable dead a stable (returning _) = refl
+
+pub sequence_agrees : (dead : Local) (a b : Tree (Op ⊕ Call) Flow) (c d : BodyTree)
+    → project_tree dead a ≡ project_tree dead b → Stable dead c → Agree dead c d
+    → project_tree dead (a >>= and_then c) ≡ project_tree dead (b >>= and_then d)
+sequence_agrees dead a b c d first stable later =
+    rw (bind_assoc a (and_then c) _, bind_assoc b (and_then d) _)
+      (continue_projected dead a b (λ flow. project_tree dead (and_then c flow))
+          (tail_stable dead c stable) first
+        ∙ ap (λ k. b >>= k) (fun_ext (tail_agrees dead c d later)))
+
+pub after_block_agrees : (dead : Local) (a b : Tree (Op ⊕ Call) Flow)
+    → project_tree dead a ≡ project_tree dead b
+    → project_tree dead (a >>= λ flow. pure (after_block flow))
+      ≡ project_tree dead (b >>= λ flow. pure (after_block flow))
+after_block_agrees dead a b agrees =
+    let k = λ (flow : Flow). pure (project_flow dead (after_block flow)) in
+    let rearrange = λ (flow : Flow). pure-bind (after_block flow) (λ it. pure (project_flow dead it)) in
+    rw (bind_assoc a _ _,bind_assoc b _ _)
+      (ap (λ k. a >>= k) (fun_ext rearrange)
+        ∙ continue_projected dead a b k (λ flow. ap pure (block_respects dead flow)) agrees
+        ∙ ap (λ k. b >>= k) (fun_ext λ flow. sym (rearrange flow)))
+
+abbrev pub turn : BodyTree → Locals → Tree (Op ⊕ Call) (Locals ⊎ Flow)
+turn a xs = a xs >>= λ flow. pure (after_iteration flow)
+
+abbrev projected_turn : Local → BodyTree → Locals → Tree (Op ⊕ Call) (Locals ⊎ Flow)
+projected_turn dead a xs = turn a xs >>= λ result. pure (project_sum (forget dead) (project_flow dead) result)
+
+pub turn_agrees : (dead : Local) (a b : Tree (Op ⊕ Call) Flow)
+    → project_tree dead a ≡ project_tree dead b
+    → ((a >>= λ flow. pure (after_iteration flow)) >>= λ result. pure (project_sum (forget dead) (project_flow dead) result))
+      ≡ ((b >>= λ flow. pure (after_iteration flow)) >>= λ result. pure (project_sum (forget dead) (project_flow dead) result))
+turn_agrees dead a b same =
+    let k = λ (flow : Flow). pure (project_sum (forget dead) (project_flow dead) (after_iteration flow)) in
+    let rearrange = λ (flow : Flow). pure-bind (after_iteration flow) (λ result. pure (project_sum (forget dead) (project_flow dead) result)) in
+    rw (bind_assoc a _ _, bind_assoc b _ _)
+      (ap (λ f. a >>= f) (fun_ext rearrange)
+        ∙ continue_projected dead a b k (λ flow. ap pure (iteration_respects dead flow)) same
+        ∙ ap (λ f. b >>= f) (fun_ext λ flow. sym (rearrange flow)))
+
+pub loop_agrees : (dead : Local) (a b : BodyTree)
+    → Stable dead a → Agree dead a b → (xs : Locals)
+    → project_tree dead (iterate (turn a) xs) ≡ project_tree dead (iterate (turn b) xs)
+loop_agrees dead a b stable agrees xs =
+    let stable_a = λ (ys : Locals). turn_agrees dead (a ys) (a (forget dead ys)) (stable ys) in
+    let stable_b = λ (ys : Locals). turn_agrees dead (b ys) (b (forget dead ys)) (stable_from_agree dead a b stable agrees ys) in
+    iterate_is_projected (forget dead) (project_flow dead) (turn a) stable_a xs
+      ∙ ap (λ t. iterate t xs) (fun_ext λ ys. turn_agrees dead (a ys) (b ys) (agrees ys))
+      ∙ sym (iterate_is_projected (forget dead) (project_flow dead) (turn b) stable_b xs)
+
+pub free_agrees : (ctx : Context) (ty : Ty) (dead : Local) (pointer : Value) (a b : Tree (Op ⊕ Call) Flow)
+    → project_tree dead a ≡ project_tree dead b
+    → project_tree dead (a >>= λ flow. run_action (end_storage ctx ty pointer) >>= λ _. pure flow)
+      ≡ project_tree dead (b >>= λ flow. run_action (end_storage ctx ty pointer) >>= λ _. pure flow)
+free_agrees ctx ty dead pointer a b same =
+    let freed = run_action (end_storage ctx ty pointer) in
+    let k = frees_then_project ctx ty dead pointer in
+    let rearrange : (flow : Flow) → ((freed >>= λ _. pure flow) >>= λ f. pure (project_flow dead f)) ≡ k flow =
+      λ flow. bind_assoc freed _ _ ∙ ap (λ f. freed >>= f) (fun_ext λ _. pure-bind _ _) in
+    rw (bind_assoc a _ _,bind_assoc b _ _)
+      (ap (λ f. a >>= f) (fun_ext rearrange)
+        ∙ continue_projected dead a b k (free_respects_project ctx ty dead pointer) same
+        ∙ ap (λ f. b >>= f) (fun_ext λ flow. sym (rearrange flow)))
+
+abbrev pub storage_tree : Context → List Ty → Local → Ty → Bool → BodyTree → Locals → Tree (Op ⊕ Call) Flow
+storage_tree ctx types dst ty drop a locals =
+    run_action (begin_storage ctx ty) >>= λ pointer.
+    or_fault (write ctx types locals dst pointer) >>= λ inner.
+    a (cond drop locals inner) >>= λ flow.
+    run_action (end_storage ctx ty pointer) >>= λ _. pure flow
+
+pub storage_agrees : (ctx : Context) (types : List Ty) (dead dst : Local) (ty : Ty) (a b : BodyTree)
+    → Stable dead a → Agree dead a b → (locals : Locals)
+    → project_tree dead (storage_tree ctx types dst ty false a locals)
+      ≡ project_tree dead (storage_tree ctx types dst ty (eqb dst dead) b locals)
+storage_agrees ctx types dead dst ty a b stable agrees locals =
+    rw (bind_assoc (run_action (begin_storage ctx ty)) _ _,bind_assoc (run_action (begin_storage ctx ty)) _ _)
+      (ap (λ k. run_action (begin_storage ctx ty) >>= k) (fun_ext after_pointer))
+  where
+    initialized : (pointer : Value) (inner : Locals) → write ctx types locals dst pointer ≡ some inner
+      → (drop : Bool) → eqb dst dead ≡ drop
+      → project_tree dead (a inner) ≡ project_tree dead (b (cond drop locals inner))
+    initialized pointer inner accepted false _ = agrees inner
+    initialized pointer inner accepted true selected =
+      let is_dead : dst ≡ dead = grind_qf only selected in
+      let same : forget dead inner ≡ forget dead locals =
+        write_dead_keeps ctx types dead locals inner pointer (rw is_dead at accepted) in
+      stable inner
+        ∙ ap (λ xs. project_tree dead (a xs)) same
+        ∙ sym (stable locals)
+        ∙ agrees locals
+
+    after_pointer : (pointer : Value)
+      → project_tree dead (or_fault (write ctx types locals dst pointer) >>= λ inner.
+          a inner >>= λ flow. run_action (end_storage ctx ty pointer) >>= λ _. pure flow)
+        ≡ project_tree dead (or_fault (write ctx types locals dst pointer) >>= λ inner.
+          b (cond (eqb dst dead) locals inner) >>= λ flow. run_action (end_storage ctx ty pointer) >>= λ _. pure flow)
+    after_pointer pointer = check (write ctx types locals dst pointer) refl
+      where
+        check : (found : Option Locals) → write ctx types locals dst pointer ≡ found
+          → project_tree dead (or_fault (write ctx types locals dst pointer) >>= λ inner.
+              a inner >>= λ flow. run_action (end_storage ctx ty pointer) >>= λ _. pure flow)
+            ≡ project_tree dead (or_fault (write ctx types locals dst pointer) >>= λ inner.
+              b (cond (eqb dst dead) locals inner) >>= λ flow. run_action (end_storage ctx ty pointer) >>= λ _. pure flow)
+        check none found = rw (found,fault-bind _,fault-bind _,fault-bind _,fault-bind _) refl
+        check (some inner) found =
+          rw (found,pure-bind inner _,pure-bind inner _)
+            (free_agrees ctx ty dead pointer (a inner) (b (cond (eqb dst dead) locals inner))
+              (initialized pointer inner found (eqb dst dead) refl))
+
+pub branch_agrees : (ctx : Context) (dead : Local) (test : Operand) (a b c d : BodyTree)
+    → Agree dead a c → Agree dead b d → (locals : Locals)
+    → project_tree dead (or_fault (bind (read ctx locals test) as_bool) >>= λ holds. cond holds (a locals) (b locals))
+      ≡ project_tree dead (or_fault (bind (read ctx locals test) as_bool) >>= λ holds. cond holds (c locals) (d locals))
+branch_agrees ctx dead test a b c d ac bd locals =
+    let tree = or_fault (bind (read ctx locals test) as_bool) in
+    rw (bind_assoc tree _ _,bind_assoc tree _ _)
+      (ap (λ k. tree >>= k) (fun_ext (elim [ true ↦ ac locals | false ↦ bd locals ])))
+
+mod _ (ctx : Context) (types : List Ty) (dead : Local) where
+  mutual
+    pub lower_body_agrees : (body : Body) (safe : NoDeadBody dead body)
+        → Agree dead (run_body ctx types body) (lower_body ctx types dead body safe)
+    lower_body_agrees skip finish locals = refl
+    lower_body_agrees _ (next first rest safe later) locals =
+      rw (no_late_statement dead first safe)
+        (sequence_agrees dead (run_statement ctx types first locals) (lower_statement ctx types dead first safe locals)
+          (run_body ctx types rest) (lower_body ctx types dead rest later)
+          (lower_statement_agrees first safe locals)
+          (project_body ctx types dead rest later)
+          (lower_body_agrees rest later))
+
+    pub lower_statement_agrees : (s : Statement) (safe : NoDeadStatement dead s)
+        → Agree dead (run_statement ctx types s) (lower_statement ctx types dead s safe)
+    lower_statement_agrees s (writing _ _ _) locals = refl
+    lower_statement_agrees s (storing _ _ _ _ _) locals = refl
+    lower_statement_agrees s (allocating dst ty body p) locals =
+      storage_agrees ctx types dead dst ty (run_body ctx types body) (lower_body ctx types dead body p)
+        (project_body ctx types dead body p) (lower_body_agrees body p) locals
+    lower_statement_agrees s (branching test a b safe pa pb) locals =
+      branch_agrees ctx dead test (run_body ctx types a) (run_body ctx types b)
+        (lower_body ctx types dead a pa) (lower_body ctx types dead b pb)
+        (lower_body_agrees a pa) (lower_body_agrees b pb) locals
+    lower_statement_agrees s (blocking body p) locals =
+      after_block_agrees dead (run_body ctx types body locals) (lower_body ctx types dead body p locals)
+        (lower_body_agrees body p locals)
+    lower_statement_agrees s (looping body p) locals =
+      loop_agrees dead (run_body ctx types body) (lower_body ctx types dead body p)
+        (project_body ctx types dead body p) (lower_body_agrees body p) locals
+    lower_statement_agrees s (exiting_safe _) locals = refl
+    lower_statement_agrees s (returning_safe _ _) locals = refl
+    lower_statement_agrees s (marking _) locals = refl
+    lower_statement_agrees s (aborting_safe _) locals = refl
+    lower_statement_agrees s unreachable_safe locals = refl
+
+  -- Whole function return observes only the returned value, not a private
+  -- projected local. The entire guarded trace, including allocation and
+  -- frees, is equal, not merely safety-preserving.
+  pub lower_function_exact : (body : Body) (safe : NoDeadBody dead body)
+      (result : Ty) (locals : Locals)
+      → (run_body ctx types body locals >>= λ flow. or_fault (returned_value ctx result flow))
+        ≡ (lower_body ctx types dead body safe locals >>= λ flow. or_fault (returned_value ctx result flow))
+  lower_function_exact body safe result locals =
+    let k = λ (flow : Flow). or_fault (returned_value ctx result flow) in
+    let respects : (flow : Flow) → k flow ≡ k (project_flow dead flow) =
+      elim [ | normally _ ↦ refl | exiting _ _ ↦ refl | returning _ ↦ refl ] in
+    continue_projected dead (run_body ctx types body locals) (lower_body ctx types dead body safe locals)
+      k respects (lower_body_agrees body safe locals)

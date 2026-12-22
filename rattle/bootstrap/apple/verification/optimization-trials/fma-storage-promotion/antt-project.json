@@ -19,7 +19,8 @@
     "RattleDarwin": "../../../../../logic/darwin/calls",
     "RattleDarwinInputs": "../../../../../logic/darwin/inputs",
     "RattleLinuxInputs": "../../../../../logic/linux/inputs",
-    "RattleDarwinProcess": "../../../../../compiler/backend/refinement/darwin"
+    "RattleDarwinProcess": "../../../../../compiler/backend/refinement/darwin",
+    "RattleMini": "../../../../backend"
   },
   "native-extensions": [
     "nat",

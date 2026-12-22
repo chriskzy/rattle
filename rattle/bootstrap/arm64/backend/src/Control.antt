@@ -20,6 +20,7 @@ from RattleLanguage.Value use Callee
 from RattleMini.Control use
     begin_storage, bits_of, in_words, is_one_of, plan_for, runtime_code, trap_for
 from RattleMini.Frames use Home, Plan
+from RattleMini.DeadScan use mask_of
 from RattleMini.Item use Places, routine_item
 from RattleMini.Numbers use Number
 from RattleMini.Objects use size
@@ -120,10 +121,13 @@ mod _ (places : Places) (context : Context) (plan : Plan) (result : Concrete) wh
         or_invalid (call_statement to name arguments top)
     run_statement (with_storage pointer ty body) top exits position =
         elim (begin_storage (frame_command_code places plan.size) context plan pointer ty top) [
-          | some it ↦ it.0 ++ elim (storage_alias_for context plan pointer ty top body) [
-          | some a ↦ run_alias_body a body it.1 exits position
-          | none ↦ run_body body it.1 exits position
-        ]
+          | some it ↦ elim (mask_of plan.dead_storage pointer) [
+            | true ↦ run_body body it.1 exits position
+            | false ↦ it.0 ++ elim (storage_alias_for context plan pointer ty top body) [
+                | some a ↦ run_alias_body a body it.1 exits position
+                | none ↦ run_body body it.1 exits position
+              ]
+          ]
           | none ↦ invalid
         ]
     run_statement (with_witness _ _ _ _ _) _ _ _ = go_to places (routine_item Runtime.Overflow)

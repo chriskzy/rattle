@@ -41,6 +41,8 @@ from RattleMiniArm64.A64 use r_acc, r_fp, r_sp
 from RattleMiniArm64.Code use emit
 from RattleMiniArm64.Commands use command_code
 from RattleMiniArm64.Control use run_body as compile_body, run_statement as compile_statement
+from RattleMini.DeadScan use mask_of
+from FmaStoragePromotion.LoweredMask use masked_body
 from RattleMiniArm64.Statements.Calls use leave, put, r_lr, r_xr, return_code
 from RattleMiniArm64Proof.A64.State use all_read_of_in, may_read_at
 from RattleMiniArm64Proof.Commands use size_of_command_code_mod4
@@ -475,7 +477,7 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
           pc
       → (locals : Locals) (h : Heap) (cpu : Cpu Registers) → Ready this scope locals h.memory cpu
       → At this Exits scope.frames
-          (run_body this.prepared.context (local_types this.prepared.f) (return a ⨾ tail) locals
+          (masked_body this.prepared.context (local_types this.prepared.f) (mask_of this.prepared.plan.dead_storage) (return a ⨾ tail) locals
             >>= rest)
           h pc cpu
   unfolding compile_body compile_statement
@@ -483,7 +485,7 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
       by_read (read this.prepared.context locals a) refl
     where
       follow : Flow → Tree (Op ⊕ Call) Flow
-      follow = and_then (run_body this.prepared.context (local_types this.prepared.f) tail)
+      follow = and_then (masked_body this.prepared.context (local_types this.prepared.f) (mask_of this.prepared.plan.dead_storage) tail)
 
       by_type : (value : Value)
           → read this.prepared.context locals a ≡ some value

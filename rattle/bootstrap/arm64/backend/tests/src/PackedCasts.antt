@@ -22,6 +22,7 @@ abbrev plan_with : Home → Home → Plan
 plan_with src dst = record {
   home = elim [ Prim.Native.Nat.zero ↦ some src | Prim.Native.Nat.suc Prim.Native.Nat.zero ↦ some dst | _ ↦ none ];
   homes_end = 96;
+  dead_storage = [];
   limit = 96;
   size = 96;
 }

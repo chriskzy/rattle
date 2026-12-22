@@ -1,0 +1,198 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from RattleDenotation.Context use Context, as_bool
+from RattleDenotation.Expressions use Locals, read, begin_storage, end_storage
+from RattleDenotation.Denotation use Flow, normally, exiting, returning, run_body, run_statement, returned_value, write, run_action, or_fault, after_block, after_iteration, and_then
+from RattleDenotation.Operations use Op, Call
+from RattleLanguage.Syntax use Body, Statement, Local, Ty, Operand, with_storage, block, loop, skip
+from RattleLanguage.Value use Value
+from RattleLanguage.Options use bind
+from RattleMirOptimizer.BlockIds use map_some
+from RattleMirOptimizer.Propagate use operand_ignores
+from RattleTrees.Tree use Tree, iterate, pure, ◌>>=◌
+from RattleTrees.Node use ◌⊕◌
+from RattleTrees.Proofs.Tree use bind_assoc, pure-bind, fault-bind
+from FmaStoragePromotion.DeadProjection use forget, project_flow, project_tree, read_same, write_project, continue_projected, free_respects_project, frees_then_project
+from FmaStoragePromotion.DeadWhole use NoDeadBody, NoDeadStatement, project_statement, no_late_statement, finish, next, writing, storing, allocating, branching, blocking, looping, exiting_safe, returning_safe, marking, aborting_safe, unreachable_safe
+from FmaStoragePromotion.IterationProjection use iterate_projection
+from FmaStoragePromotion.LoweredStorageEquivalence use BodyTree, Stable, Agree, sequence_agrees, after_block_agrees, turn, turn_agrees, loop_agrees, free_agrees, storage_tree, storage_agrees, branch_agrees
+from FmaStoragePromotion.LoweredMask use masked_body, masked_statement, empty_body_exact
+from FmaStoragePromotion.DeadSelection use AllDead, empty, extend, selected_sound, selected_for_sound
+from RattleMini.DeadScan use selected_dead, selected_for, with_dead, mask_of
+from native.Bool use eqb
+from std.Bool use Bool, cond, true, false
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some, some-injective
+from std.Path use refl, sym, ap, fun_ext, ◌∙◌, ◌≡◌
+
+same_projected : (dead : Local) (a : BodyTree) → Stable dead a → (xs ys : Locals)
+    → forget dead xs ≡ forget dead ys → project_tree dead (a xs) ≡ project_tree dead (a ys)
+same_projected dead a stable xs ys same = stable xs ∙ ap (λ it. project_tree dead (a it)) same ∙ sym (stable ys)
+
+storage_stable : (ctx : Context) (types : List Ty) (dead dst : Local) (ty : Ty) (drop : Bool) (a : BodyTree)
+    → Stable dead a → Stable dead (storage_tree ctx types dst ty drop a)
+storage_stable ctx types dead dst ty drop a stable locals =
+    rw (bind_assoc (run_action (begin_storage ctx ty)) _ _, bind_assoc (run_action (begin_storage ctx ty)) _ _)
+      (ap (λ k. run_action (begin_storage ctx ty) >>= k) (fun_ext after_pointer))
+  where
+    selected : (old changed : Locals) → forget dead old ≡ forget dead changed → (d : Bool)
+      → project_tree dead (a (cond d locals old)) ≡ project_tree dead (a (cond d (forget dead locals) changed))
+    selected old changed same false = same_projected dead a stable old changed same
+    selected old changed same true = stable locals
+
+    after_pointer : (pointer : Value)
+      → project_tree dead (or_fault (write ctx types locals dst pointer) >>= λ inner.
+          a (cond drop locals inner) >>= λ flow. run_action (end_storage ctx ty pointer) >>= λ _. pure flow)
+        ≡ project_tree dead (or_fault (write ctx types (forget dead locals) dst pointer) >>= λ inner.
+          a (cond drop (forget dead locals) inner) >>= λ flow. run_action (end_storage ctx ty pointer) >>= λ _. pure flow)
+    after_pointer pointer = check (write ctx types locals dst pointer) (write ctx types (forget dead locals) dst pointer) refl refl
+        (write_project ctx types dead dst locals pointer)
+      where
+        check : (x y : Option Locals)
+          → write ctx types locals dst pointer ≡ x → write ctx types (forget dead locals) dst pointer ≡ y
+          → map_some (forget dead) x ≡ map_some (forget dead) y
+          → project_tree dead (or_fault (write ctx types locals dst pointer) >>= λ inner.
+              a (cond drop locals inner) >>= λ flow. run_action (end_storage ctx ty pointer) >>= λ _. pure flow)
+            ≡ project_tree dead (or_fault (write ctx types (forget dead locals) dst pointer) >>= λ inner.
+              a (cond drop (forget dead locals) inner) >>= λ flow. run_action (end_storage ctx ty pointer) >>= λ _. pure flow)
+        check none none lhs rhs _ = rw (lhs,rhs,fault-bind _,fault-bind _,fault-bind _,fault-bind _) refl
+        check none (some _) _ _ never = absurd (grind_qf only never)
+        check (some _) none _ _ never = absurd (grind_qf only never)
+        check (some x) (some y) lhs rhs same =
+          rw (lhs,rhs,pure-bind x _,pure-bind y _)
+            (free_agrees ctx ty dead pointer (a (cond drop locals x)) (a (cond drop (forget dead locals) y))
+              (selected x y (some-injective _ _ same) drop))
+
+-- Equal projected input reads imply equal branch selection; only selected
+-- structured subtrees are changed by the masked compiler interpretation.
+branch_stable : (ctx : Context) (dead : Local) (test : Operand) (a b : BodyTree)
+    → operand_ignores dead test ≡ true
+    → Stable dead a → Stable dead b
+    → Stable dead (λ locals. or_fault (bind (read ctx locals test) as_bool) >>= λ holds. cond holds (a locals) (b locals))
+branch_stable ctx dead test a b safe pa pb locals =
+    let tree = or_fault (bind (read ctx locals test) as_bool) in
+    rw (read_same ctx dead locals test safe,bind_assoc tree _ _,bind_assoc tree _ _)
+      (ap (λ k. tree >>= k) (fun_ext (elim [ true ↦ pa locals | false ↦ pb locals ])))
+
+loop_stable : (dead : Local) (a : BodyTree) → Stable dead a → Stable dead (λ xs. iterate (turn a) xs)
+loop_stable dead a stable xs =
+    iterate_projection (forget dead) (project_flow dead) (turn a)
+      (λ ys. turn_agrees dead (a ys) (a (forget dead ys)) (stable ys)) xs
+
+mod _ (ctx : Context) (types : List Ty) (dead : Local) (mask : Local → Bool) where
+  mutual
+    pub masked_body_stable : (body : Body) → NoDeadBody dead body → Stable dead (masked_body ctx types mask body)
+    masked_body_stable skip finish locals = project_statement ctx types dead (Statement.label 0) (marking 0) locals
+    masked_body_stable _ (next first rest safe later) locals =
+      rw (no_late_statement dead first safe)
+        (sequence_agrees dead (masked_statement ctx types mask first locals) (masked_statement ctx types mask first (forget dead locals))
+          (masked_body ctx types mask rest) (masked_body ctx types mask rest)
+          (masked_statement_stable first safe locals) (masked_body_stable rest later) (λ _. refl))
+
+    pub masked_statement_stable : (s : Statement) → NoDeadStatement dead s → Stable dead (masked_statement ctx types mask s)
+    masked_statement_stable s (writing dst e p) locals = project_statement ctx types dead s (writing dst e p) locals
+    masked_statement_stable s (storing a v ty ha hv) locals = project_statement ctx types dead s (storing a v ty ha hv) locals
+    masked_statement_stable s (allocating dst ty body p) locals =
+      storage_stable ctx types dead dst ty (mask dst) (masked_body ctx types mask body) (masked_body_stable body p) locals
+    masked_statement_stable s (branching test a b safe pa pb) locals =
+      branch_stable ctx dead test (masked_body ctx types mask a) (masked_body ctx types mask b)
+        safe (masked_body_stable a pa) (masked_body_stable b pb) locals
+    masked_statement_stable s (blocking body p) locals =
+      after_block_agrees dead (masked_body ctx types mask body locals) (masked_body ctx types mask body (forget dead locals))
+        (masked_body_stable body p locals)
+    masked_statement_stable s (looping body p) locals =
+      loop_stable dead (masked_body ctx types mask body) (masked_body_stable body p) locals
+    masked_statement_stable s (exiting_safe depth) locals = project_statement ctx types dead s (exiting_safe depth) locals
+    masked_statement_stable s (returning_safe v p) locals = project_statement ctx types dead s (returning_safe v p) locals
+    masked_statement_stable s (marking n) locals = project_statement ctx types dead s (marking n) locals
+    masked_statement_stable s (aborting_safe kind) locals = project_statement ctx types dead s (aborting_safe kind) locals
+    masked_statement_stable s unreachable_safe locals = project_statement ctx types dead s unreachable_safe locals
+
+
+storage_same_drop : (ctx : Context) (types : List Ty) (dead dst : Local) (ty : Ty) (drop : Bool) (a b : BodyTree)
+    → Agree dead a b → Agree dead (storage_tree ctx types dst ty drop a) (storage_tree ctx types dst ty drop b)
+storage_same_drop ctx types dead dst ty drop a b same locals =
+    rw (bind_assoc (run_action (begin_storage ctx ty)) _ _, bind_assoc (run_action (begin_storage ctx ty)) _ _)
+      (ap (λ k. run_action (begin_storage ctx ty) >>= k) (fun_ext λ pointer.
+        let write_tree = or_fault (write ctx types locals dst pointer) in
+        rw (bind_assoc write_tree _ _, bind_assoc write_tree _ _)
+          (ap (λ k. write_tree >>= k) (fun_ext λ inner.
+            free_agrees ctx ty dead pointer (a (cond drop locals inner)) (b (cond drop locals inner))
+              (same (cond drop locals inner))))))
+
+storage_extend : (ctx : Context) (types : List Ty) (dead dst : Local) (ty : Ty) (old : Bool) (a b : BodyTree)
+    → Stable dead a → Agree dead a b
+    → Agree dead (storage_tree ctx types dst ty old a)
+        (storage_tree ctx types dst ty (cond old true (eqb dst dead)) b)
+storage_extend ctx types dead dst ty false a b stable same = storage_agrees ctx types dead dst ty a b stable same
+storage_extend ctx types dead dst ty true a b stable same = storage_same_drop ctx types dead dst ty true a b same
+
+mod _ (ctx : Context) (types : List Ty) (dead : Local) (mask : Local → Bool) where
+  mutual
+    pub masked_body_extend : (body : Body) → NoDeadBody dead body
+      → Agree dead (masked_body ctx types mask body) (masked_body ctx types (with_dead mask dead) body)
+    masked_body_extend skip finish locals = refl
+    masked_body_extend _ (next first rest safe later) locals =
+      rw (no_late_statement dead first safe)
+        (sequence_agrees dead (masked_statement ctx types mask first locals) (masked_statement ctx types (with_dead mask dead) first locals)
+          (masked_body ctx types mask rest) (masked_body ctx types (with_dead mask dead) rest)
+          (masked_statement_extend first safe locals)
+          (masked_body_stable ctx types dead mask rest later)
+          (masked_body_extend rest later))
+
+    pub masked_statement_extend : (s : Statement) → NoDeadStatement dead s
+      → Agree dead (masked_statement ctx types mask s) (masked_statement ctx types (with_dead mask dead) s)
+    masked_statement_extend s (writing _ _ _) locals = refl
+    masked_statement_extend s (storing _ _ _ _ _) locals = refl
+    masked_statement_extend s (allocating dst ty body p) locals =
+      storage_extend ctx types dead dst ty (mask dst)
+        (masked_body ctx types mask body) (masked_body ctx types (with_dead mask dead) body)
+        (masked_body_stable ctx types dead mask body p) (masked_body_extend body p) locals
+    masked_statement_extend s (branching test a b safe pa pb) locals =
+      branch_agrees ctx dead test (masked_body ctx types mask a) (masked_body ctx types mask b)
+        (masked_body ctx types (with_dead mask dead) a) (masked_body ctx types (with_dead mask dead) b)
+        (masked_body_extend a pa) (masked_body_extend b pb) locals
+    masked_statement_extend s (blocking body p) locals =
+      after_block_agrees dead (masked_body ctx types mask body locals) (masked_body ctx types (with_dead mask dead) body locals)
+        (masked_body_extend body p locals)
+    masked_statement_extend s (looping body p) locals =
+      loop_agrees dead (masked_body ctx types mask body) (masked_body ctx types (with_dead mask dead) body)
+        (masked_body_stable ctx types dead mask body p) (masked_body_extend body p) locals
+    masked_statement_extend s (exiting_safe _) locals = refl
+    masked_statement_extend s (returning_safe _ _) locals = refl
+    masked_statement_extend s (marking _) locals = refl
+    masked_statement_extend s (aborting_safe _) locals = refl
+    masked_statement_extend s unreachable_safe locals = refl
+
+  pub extend_function_exact : (body : Body) (safe : NoDeadBody dead body) (result : Ty) (locals : Locals)
+      → (masked_body ctx types mask body locals >>= λ flow. or_fault (returned_value ctx result flow))
+        ≡ (masked_body ctx types (with_dead mask dead) body locals >>= λ flow. or_fault (returned_value ctx result flow))
+  extend_function_exact body safe result locals =
+    let k = λ (flow : Flow). or_fault (returned_value ctx result flow) in
+    let respects : (flow : Flow) → k flow ≡ k (project_flow dead flow) =
+      elim [ | normally _ ↦ refl | exiting _ _ ↦ refl | returning _ ↦ refl ] in
+    continue_projected dead (masked_body ctx types mask body locals) (masked_body ctx types (with_dead mask dead) body locals)
+      k respects (masked_body_extend body safe locals)
+
+
+pub all_masked_exact : (ctx : Context) (types : List Ty) (body : Body) (dead : List Local)
+    → AllDead body dead → (result : Ty) (locals : Locals)
+    → (run_body ctx types body locals >>= λ flow. or_fault (returned_value ctx result flow))
+      ≡ (masked_body ctx types (mask_of dead) body locals >>= λ flow. or_fault (returned_value ctx result flow))
+all_masked_exact ctx types body [] empty result locals =
+    ap (λ t. t >>= λ flow. or_fault (returned_value ctx result flow)) (sym (empty_body_exact ctx types body locals))
+all_masked_exact ctx types body _ (extend i rest safe later) result locals =
+    all_masked_exact ctx types body rest later result locals
+      ∙ extend_function_exact ctx types i (mask_of rest) body safe result locals
+
+pub selected_mask_exact : (ctx : Context) (types : List Ty) (body : Body) (result : Ty) (locals : Locals)
+    → (run_body ctx types body locals >>= λ flow. or_fault (returned_value ctx result flow))
+      ≡ (masked_body ctx types (mask_of (selected_dead body)) body locals >>= λ flow. or_fault (returned_value ctx result flow))
+selected_mask_exact ctx types body result locals =
+    all_masked_exact ctx types body (selected_dead body) (selected_sound body) result locals
+
+
+pub configured_mask_exact : (ctx : Context) (types : List Ty) (body : Body) (result : Ty) (locals : Locals)
+    → (run_body ctx types body locals >>= λ flow. or_fault (returned_value ctx result flow))
+      ≡ (masked_body ctx types (mask_of (selected_for body)) body locals >>= λ flow. or_fault (returned_value ctx result flow))
+configured_mask_exact ctx types body result locals =
+    all_masked_exact ctx types body (selected_for body) (selected_for_sound body) result locals
