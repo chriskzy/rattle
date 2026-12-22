@@ -1,0 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+#[unsafe(no_mangle)] pub extern "C" fn gray(mut x:u32)->u32 {
+ x=x^(x>>1i32); x=x^(x>>2i32); x=x^(x>>4i32); x=x^(x>>8i32); x^(x>>16i32)
+}

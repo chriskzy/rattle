@@ -63,7 +63,10 @@ read_set bytes = do
               | some _ ↦ some (dest, [ left ])
               | none ↦ elim (A64.decode_orr_shifted wide (word % 2 ^ 31)) [
                   | some _ ↦ some (dest, [ left, right ])
-                  | none ↦ none
+                  | none ↦ elim (A64.decode_eor_shifted wide (word % 2 ^ 31)) [
+                      | some _ ↦ some (dest, [ left, right ])
+                      | none ↦ none
+                    ]
                 ]
             ]
         ]))
@@ -100,12 +103,14 @@ rewrite first second tail = do
   let right = word / 65536 % 32
   _ ← only_if (beq wide shift.wide && ltb dest 16 && ltb left 16 && ltb right 16
       && not (eqb left right) && not (eqb shift.src shift.dest)
-      && matches word (A64.orr_op wide dest left right)
+      && (matches word (A64.orr_op wide dest left right) || matches word (A64.eor_op wide dest left right))
       && (eqb dest shift.dest || dead shift.dest tail)) tt
   -- Keep operand order: only the right operand may be the shifted one.
   -- OR is commutative but reordering would need explicit proof metadata.
   _ ← only_if (eqb right shift.dest) tt
-  some (A64.orr_shifted wide shift.rightward dest left shift.src shift.amount)
+  some (cond (matches word (A64.orr_op wide dest left right))
+    (A64.orr_shifted wide shift.rightward dest left shift.src shift.amount)
+    (A64.eor_shifted wide shift.rightward dest left shift.src shift.amount))
 
 abbrev unused_constant : List ℕ → List ℕ → Bool
 unused_constant bytes tail = elim (A64.read_word bytes) [
@@ -154,7 +159,35 @@ terminal_pack (a ∷ b ∷ c ∷ d ∷ rest) = do
   some ([ a, b, c, d ] ++ tail)
 terminal_pack _ = none
 
+-- Retarget an exact terminal shifted logical operation to the ABI result
+-- register instead of moving its result. Only caller-saved registers and
+-- the exact same-width move to r0 are accepted.
+abbrev terminal_shift_result : List ℕ → Option (List ℕ)
+terminal_shift_result [ a, b, c, d, e, f, g, h, i, j, k, l ] = do
+  word ← A64.read_word [ a, b, c, d ]
+  moved ← A64.read_word [ e, f, g, h ]
+  let wide = leb (2 ^ 31) word
+  let dest = word % 32
+  let left = word / 32 % 32
+  let right = word / 65536 % 32
+  let count = word / 1024 % 64
+  let rightward = eqb (word / 2 ^ 22 % 4) 1
+  _ ← only_if (ltb 0 dest && ltb dest 16 && ltb left 16 && ltb right 16
+    && ltb 0 count && ltb count (A64.bits_of wide)
+    && matches moved (A64.move wide 0 dest)
+    && matches 0xd65f03c0 [ i, j, k, l ]) tt
+  let orr = matches word (A64.orr_shifted wide rightward dest left right count)
+  let eor = matches word (A64.eor_shifted wide rightward dest left right count)
+  _ ← only_if (orr || eor) tt
+  some (cond orr (A64.orr_shifted wide rightward 0 left right count)
+    (A64.eor_shifted wide rightward 0 left right count) ++ A64.ret)
+terminal_shift_result (a ∷ b ∷ c ∷ d ∷ rest) = do
+  tail ← terminal_shift_result rest
+  some ([ a, b, c, d ] ++ tail)
+terminal_shift_result _ = none
+
 abbrev pub fuse_shifts : List ℕ → List ℕ
 fuse_shifts code = cond (straight code)
   (let first = scan (length code) (scan (length code) code) in
-   elim (terminal_pack first) [ some optimized ↦ optimized | none ↦ first ]) code
+   let packed : List ℕ = elim (terminal_pack first) [ some optimized ↦ optimized | none ↦ first ] in
+   elim (terminal_shift_result packed) [ some optimized ↦ optimized | none ↦ packed ]) code

@@ -221,6 +221,11 @@ orr_shifted wide rightward dest left right shift =
     word_bytes (sf wide + 0x2a000000 + cond rightward (2 ^ 22) 0
       + right * 65536 + shift * 1024 + left * 32 + dest)
 
+abbrev pub eor_shifted : Bool → Bool → (dest left right shift : ℕ) → List ℕ
+eor_shifted wide rightward dest left right shift =
+    word_bytes (sf wide + 0x4a000000 + cond rightward (2 ^ 22) 0
+      + right * 65536 + shift * 1024 + left * 32 + dest)
+
 abbrev pub eor_op : Bool → (dest left right : ℕ) → List ℕ
 eor_op wide dest left right = word_bytes (sf wide + 0x4a000000 + right * 65536 + left * 32 + dest)
 
@@ -649,6 +654,20 @@ decode_orr_shifted wide body = do
     (write wide dest λ x. bit_or (x left) (cond rightward (x right / 2 ^ shift)
       (x right * 2 ^ shift % 2 ^ bits_of wide)))
 
+abbrev pub decode_eor_shifted : Bool → ℕ → Option Instruction
+decode_eor_shifted wide body = do
+  let dest = body % 32
+  let left = body / 32 % 32
+  let right = body / 65536 % 32
+  let shift = body / 1024 % 64
+  let rightward = eqb (body / 2 ^ 22 % 4) 1
+  _ ← only_if (ltb dest 31 && ltb left 31 && ltb right 31
+    && ltb 0 shift && ltb shift (bits_of wide)) tt
+  word ← read_word (eor_shifted wide rightward dest left right shift)
+  only_if (eqb word (sf wide + body))
+    (write wide dest λ x. bit_xor (x left) (cond rightward (x right / 2 ^ shift)
+      (x right * 2 ^ shift % 2 ^ bits_of wide)))
+
 abbrev pub decode_data : Bool → ℕ → Option Instruction
 decode_data wide body =
     let dest = body % 32 in
@@ -684,7 +703,10 @@ decode_data wide body =
                                         | some imm ↦ some imm
                                         | none ↦ elim (decode_orr_shifted wide body) [
                                             | some shifted ↦ some shifted
-                                            | none ↦ decode_rotate_window wide body
+                                            | none ↦ elim (decode_eor_shifted wide body) [
+                                                | some shifted ↦ some shifted
+                                                | none ↦ decode_rotate_window wide body
+                                              ]
                                           ]
                                       ]
                                   ]
