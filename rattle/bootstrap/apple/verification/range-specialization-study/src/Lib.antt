@@ -1,0 +1,68 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ
+use RattleApple.Arm64 as A64
+use RattleApple.Range as R
+from std.Bool use false, true
+from std.List use List, ◌++◌
+from std.Path use ◌≡◌, refl
+
+abbrev narrowing : List ℕ
+narrowing = A64.low_bits true 2 3 32 ++ A64.move false 1 2 ++ A64.mul_op false 0 1 4 ++ A64.ret
+pub merge_narrowing : R.specialize 1 narrowing ≡ A64.move false 1 3 ++ A64.mul_op false 0 1 4 ++ A64.ret
+merge_narrowing = refl
+pub forward_narrowing : R.specialize 2 (R.specialize 1 narrowing) ≡ A64.mul_op false 0 3 4 ++ A64.ret
+forward_narrowing = refl
+pub forward_both_inputs : R.specialize 2
+    (A64.move false 1 2 ++ A64.add_op false 0 1 1 ++ A64.ret) ≡ A64.add_op false 0 2 2 ++ A64.ret
+forward_both_inputs = refl
+pub forward_self_word : R.specialize 2
+    (A64.move false 1 1 ++ A64.mul_op false 0 1 2 ++ A64.ret) ≡ A64.mul_op false 0 1 2 ++ A64.ret
+forward_self_word = refl
+pub overwritten_temp : R.specialize 2
+    (A64.move false 1 2 ++ A64.add_op false 1 1 3 ++ A64.move false 0 1 ++ A64.ret) ≡
+    A64.add_op false 1 2 3 ++ A64.move false 0 1 ++ A64.ret
+overwritten_temp = refl
+
+abbrev live_later : List ℕ
+live_later = A64.move false 1 2 ++ A64.add_op false 3 1 4 ++ A64.add_op false 0 1 3 ++ A64.ret
+pub live_later_kept : R.specialize 3 live_later ≡ live_later
+live_later_kept = refl
+abbrev return_live : List ℕ
+return_live = A64.move false 0 2 ++ A64.add_op false 1 0 3 ++ A64.ret
+pub return_register_kept : R.specialize 3 return_live ≡ return_live
+return_register_kept = refl
+abbrev unknown_wide : List ℕ
+unknown_wide = A64.move false 1 2 ++ A64.mul_op true 0 1 3 ++ A64.ret
+pub no_range_kept : R.specialize 3 unknown_wide ≡ unknown_wide
+no_range_kept = refl
+abbrev known_wide : List ℕ
+known_wide = A64.add_op false 2 0 1 ++ A64.move false 1 2 ++ A64.mul_op true 0 1 3 ++ A64.ret
+pub earlier_word_write : R.specialize 3 known_wide ≡ A64.add_op false 2 0 1 ++ A64.mul_op true 0 2 3 ++ A64.ret
+earlier_word_write = refl
+pub mode2_no_wide : R.specialize 2 known_wide ≡ known_wide
+mode2_no_wide = refl
+abbrev clobbered : List ℕ
+clobbered = A64.add_op false 2 0 1 ++ A64.add_op true 2 2 4 ++ A64.move false 1 2 ++ A64.mul_op true 0 1 3 ++ A64.ret
+pub wide_clobber_kept : R.specialize 3 clobbered ≡ clobbered
+wide_clobber_kept = refl
+abbrev other_written : List ℕ
+other_written = A64.add_op false 2 0 1 ++ A64.add_op true 4 2 5 ++ A64.move false 1 2 ++ A64.mul_op true 0 1 3 ++ A64.ret
+pub unrelated_write_preserves_range : R.specialize 3 other_written ≡ A64.add_op false 2 0 1 ++ A64.add_op true 4 2 5 ++ A64.mul_op true 0 2 3 ++ A64.ret
+unrelated_write_preserves_range = refl
+abbrev unknown_tail : List ℕ
+unknown_tail = A64.move false 1 2 ++ A64.mul_op false 3 1 4 ++ A64.mvn false 0 1 ++ A64.ret
+pub unknown_read_kept : R.specialize 3 unknown_tail ≡ unknown_tail
+unknown_read_kept = refl
+abbrev callee_saved : List ℕ
+callee_saved = A64.move false 16 2 ++ A64.mul_op false 0 16 4 ++ A64.ret
+pub callee_kept : R.specialize 3 callee_saved ≡ callee_saved
+callee_kept = refl
+abbrev nonwrite : List ℕ
+nonwrite = A64.move false 1 2 ++ A64.mul_op false 0 1 4 ++ A64.word_bytes 0x14000001 ++ A64.ret
+pub branch_kept : R.specialize 3 nonwrite ≡ nonwrite
+branch_kept = refl
+
+abbrev branch_after_overwrite : List ℕ
+branch_after_overwrite = A64.move false 1 2 ++ A64.add_op false 1 1 3 ++ A64.word_bytes 0x14000001 ++ A64.move false 0 1 ++ A64.ret
+pub branch_overwrite_kept : R.specialize 3 branch_after_overwrite ≡ branch_after_overwrite
+branch_overwrite_kept = refl

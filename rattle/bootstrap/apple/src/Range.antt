@@ -1,0 +1,139 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Straight-line leaf export copy/narrowing specialization. Each rewrite
+-- still passes exact object code generation and semantic verification.
+from Prim.Native.Nat use ℕ, suc, zero, ◌/◌, ◌%◌, ◌^◌
+use RattleApple.Arm64 as A64
+from RattleLanguage.Options use only_if, ◌>>=◌
+from native.Bool use eqb, leb, ltb
+from native.List use length
+from std.Bool use Bool, false, true, not, cond, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use Option, none, some
+
+-- Restrict the read set to these precisely encoded instructions.
+-- A64.MOV Wd,Ws and UBFX Xd,Xs,#0,#32 both zero-extend the low word.
+pub data Op : Type 0 where
+  word_copy : Op
+  wide_copy : Op
+  low_word : Op
+  add : Op
+  sub : Op
+  mul : Op
+
+pub record Decoded : Type 0 where
+  op : Op
+  wide : Bool
+  dest : ℕ
+  left : ℕ
+  right : ℕ
+
+abbrev matches : ℕ → List ℕ → Bool
+matches word bytes = elim (A64.read_word bytes) [ some x ↦ eqb x word | none ↦ false ]
+
+abbrev decode_exact : List ℕ → Option Decoded
+decode_exact bytes = do
+  word ← A64.read_word bytes
+  let dest = word % 32
+  let left = word / 32 % 32
+  let right = word / 65536 % 32
+  let wide = leb (2 ^ 31) word
+  _ ← only_if (ltb dest 16) tt
+  cond (matches word (A64.move false dest right))
+    (some record { op = word_copy; wide = false; dest = dest; left = right; right = right })
+    (cond (matches word (A64.move true dest right))
+      (some record { op = wide_copy; wide = true; dest = dest; left = right; right = right })
+      (cond (matches word (A64.low_bits true dest left 32))
+        (some record { op = low_word; wide = true; dest = dest; left = left; right = left })
+        (cond (matches word (A64.add_op wide dest left right))
+          (some record { op = add; wide = wide; dest = dest; left = left; right = right })
+          (cond (matches word (A64.sub_op wide dest left right))
+            (some record { op = sub; wide = wide; dest = dest; left = left; right = right })
+            (only_if (matches word (A64.mul_op wide dest left right))
+              record { op = mul; wide = wide; dest = dest; left = left; right = right })))))
+
+abbrev encode : Decoded → List ℕ
+encode inst = elim inst.op [
+  | word_copy ↦ A64.move false inst.dest inst.left
+  | wide_copy ↦ A64.move true inst.dest inst.left
+  | low_word ↦ A64.low_bits true inst.dest inst.left 32
+  | add ↦ A64.add_op inst.wide inst.dest inst.left inst.right
+  | sub ↦ A64.sub_op inst.wide inst.dest inst.left inst.right
+  | mul ↦ A64.mul_op inst.wide inst.dest inst.left inst.right
+]
+
+abbrev zero_word_copy : Decoded → Bool
+zero_word_copy inst = elim inst.op [ word_copy ↦ true | low_word ↦ true | _ ↦ false ]
+
+abbrev copy_op : Decoded → Bool
+copy_op inst = elim inst.op [ word_copy ↦ true | wide_copy ↦ true | low_word ↦ true | _ ↦ false ]
+
+abbrev reads : Decoded → ℕ → Bool
+reads inst reg = eqb inst.left reg || eqb inst.right reg
+
+abbrev dead : ℕ → List ℕ → Bool
+dead reg [ a, b, c, d ] =
+    cond (matches 0xd65f03c0 [ a, b, c, d ]) (not (eqb reg 0)) false
+dead reg (a ∷ b ∷ c ∷ d ∷ rest) = elim (decode_exact [ a, b, c, d ]) [
+  | some inst ↦ not (reads inst reg) && (eqb inst.dest reg || dead reg rest)
+  | none ↦ false
+]
+dead _ _ = false
+
+-- The whole function must be register writes then RET. Unknown or
+-- branch instructions refuse the optimization rather than guess liveness.
+abbrev straight : List ℕ → Bool
+straight [ a, b, c, d ] = matches 0xd65f03c0 [ a, b, c, d ]
+straight (a ∷ b ∷ c ∷ d ∷ rest) = elim (A64.decode_bytes [ a, b, c, d ]) [
+  | some (A64.write _ dest _) ↦ ltb dest 16 && straight rest
+  | _ ↦ false
+]
+straight _ = false
+
+-- Within straight code every 32-bit write establishes known-zero upper
+-- 32 bits. An unknown wide write loses that fact. ABI inputs start unknown.
+abbrev update_range : (ℕ → Bool) → List ℕ → ℕ → Bool
+update_range known bytes = elim (A64.decode_bytes bytes) [
+  | some (A64.write wide dest _) ↦ λ r. cond (eqb r dest)
+      (not wide || elim (decode_exact bytes) [
+        | some inst ↦ zero_word_copy inst || (copy_op inst && known inst.left)
+        | none ↦ false
+      ]) (known r)
+  | _ ↦ λ _. false
+]
+
+abbrev replace : ℕ → ℕ → ℕ → ℕ
+replace old new reg = cond (eqb old reg) new reg
+
+-- Mode 1: narrow-copy chains only. Mode 2 adds low-word ALU consumers.
+-- Mode 3 adds wide consumers only if source upper bits are proved zero.
+abbrev rewrite_pair : ℕ → (ℕ → Bool) → List ℕ → List ℕ → List ℕ → Option (List ℕ)
+rewrite_pair mode known first second tail = do
+  a ← decode_exact first
+  b ← decode_exact second
+  _ ← only_if (zero_word_copy a && ltb a.left 31 && (leb 2 mode || not (eqb a.left a.dest))
+     && reads b a.dest && (eqb b.dest a.dest || dead a.dest tail)) tt
+  let low_consumer = not b.wide || zero_word_copy b
+  _ ← only_if (low_consumer || (leb 3 mode && known a.left)) tt
+  _ ← only_if (leb 2 mode || copy_op b) tt
+  some (encode (record b {
+    left = replace a.dest a.left b.left;
+    right = replace a.dest a.left b.right;
+  }))
+
+abbrev scan : ℕ → ℕ → (ℕ → Bool) → List ℕ → List ℕ
+scan zero _ _ bytes = bytes
+scan (suc fuel) mode known (a ∷ b ∷ c ∷ d ∷ rest) =
+  let first = [ a, b, c, d ] in
+  elim rest [
+    | e ∷ f ∷ g ∷ h ∷ tail ↦
+      elim (rewrite_pair mode known first [ e, f, g, h ] tail) [
+        | some new ↦ new ++ scan fuel mode (update_range known new) tail
+        | none ↦ first ++ scan fuel mode (update_range known first) (e ∷ f ∷ g ∷ h ∷ tail)
+      ]
+    | other ↦ first ++ other
+  ]
+scan _ _ _ bytes = bytes
+
+abbrev pub specialize : ℕ → List ℕ → List ℕ
+specialize mode bytes = cond (straight bytes) (scan (length bytes) mode (λ _. false) bytes) bytes

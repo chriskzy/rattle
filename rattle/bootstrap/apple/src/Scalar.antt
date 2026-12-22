@@ -6,6 +6,7 @@ from Prim.Native.Nat use max, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌
 from Prim.Native.String use String, ◌++◌ as ◌+++◌
 use RattleApple.Arm64 as Arm64
 use RattleApple.Frame as Frame
+use RattleApple.Range as Range
 use RattleApple.Word as Word
 from RattleDenotation.Context use Context, concrete, type_layout
 from RattleDenotation.Expressions use update
@@ -2124,9 +2125,10 @@ compile_export_policy prefer_latency program depth entry = do
     | some (chunks, proof) ↦ some (record {
       params = params;
       result = result;
-      code = fuse_export_madd result (cond prefer_latency
-        (coalesce_latency_export_return result (flatten_chunks chunks))
-        (coalesce_export_return result (flatten_chunks chunks)));
+      code = let ranged = Range.specialize 3 (Range.specialize 2 (Range.specialize 1 (flatten_chunks chunks))) in
+        fuse_export_madd result (cond prefer_latency
+          (coalesce_latency_export_return result ranged)
+          (coalesce_export_return result ranged));
       hint = proof;
       exhaustive = false;
     })
