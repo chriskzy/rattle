@@ -444,6 +444,7 @@ mod _ (link : Loaded) where
       × (s.x 21 ≡ link.launch.envp_addr % 2 ^ 64)
       × (s.x 22 ≡ base link)
       × WordsWellFormed s
+      × (s.fpcr ≡ 0)
       × Reachable process (at_regs process s initialized)
 
   pub relocates : Table → Relocates
@@ -457,7 +458,7 @@ mod _ (link : Loaded) where
           placed = first_of {a = prefix} {b = relocation_loop ++ rest} entry.placed;
           aligned = entry.aligned;
         } in
-      let (size, r, here, has_base, cursor, limit, stack, argc, argv, envp, wf, begins) =
+      let (size, r, here, has_base, cursor, limit, stack, argc, argv, envp, wf, fpcr, begins) =
         setup link.dest (file link) link.launch link.valid refl sizes code (omega only room)
           (omega only low) in
       let (s, done, kept, steps) =
@@ -468,7 +469,7 @@ mod _ (link : Loaded) where
           has_base cursor (omega only limit) in
       (grind_qf only (size, link.valid), s, done, kept.0 ∙ stack, kept.1 ∙ argc ∙ (omega only),
         kept.2 ∙ argv ∙ (omega only), kept.3 ∙ envp ∙ (omega only), kept.4 ∙ has_base,
-        (λ i within. kept.5 i (wf.0 i within), rw kept.0 wf.1), continue_from begins steps)
+        (λ i within. kept.5 i (wf.0 i within), rw kept.0 wf.1), kept.6 ∙ fpcr, continue_from begins steps)
 
   abbrev input_offset : ℕ
   input_offset = loop_offset + 40 + 16
@@ -557,6 +558,7 @@ mod _ (link : Loaded) where
     pub tls : registers.x 28 ≡ 0
     pub link_register : registers.x 30 ≡ base link + input_offset + 148 + 124 + 28
     pub preserved : Intact link.launch process at_main
+    pub fpcr : registers.fpcr ≡ 0
     pub convention : (start : State (cpu link))
         → start.cpu.registers ≡ registers
         → IsAt (cpu link) (host link).setting (routine_of (main_site link)) start
@@ -594,7 +596,7 @@ mod _ (link : Loaded) where
 
   pub startup : Relocates → Starts
   unfolding start_code
-  startup (aligned, r, here, sp, argc, argv, envp, image, wf, begins) =
+  startup (aligned, r, here, sp, argc, argv, envp, image, wf, fpcr, begins) =
       let launch = link.launch in
       let f = file link in
       let first = start_placed link in
@@ -640,8 +642,8 @@ mod _ (link : Loaded) where
           (λ i inside. kept.5 i (grind_qf only (wf.0 i inside)), rw kept.0 wf.1) in
       elim checked [
         | inr (short, s, failure) ↦ inr (short, s, (continue_from before failure, accounted s true))
-        | inl (room, v, pos, saved, base_reg, bound, wf_v, passed) ↦
-            let (s, at, stack, has_base, limit, tls, lr, words, return_at, invoke_main) =
+        | inl (room, v, pos, saved, base_reg, bound, wf_v, fpcr_v, passed) ↦
+            let (s, at, stack, has_base, limit, tls, lr, words, fpcr_s, return_at, invoke_main) =
               invoke link.dest f launch link.valid refl sizes (core link).main (goal_pc + 148 + 124)
                 v at_main (λ a low. stable.0 a (omega only low))
                 (moved_arm64 (omega only (width, body_size, size)) call) pos saved base_reg bound
@@ -661,6 +663,7 @@ mod _ (link : Loaded) where
                 tls = tls;
                 link_register = lr;
                 preserved = stable;
+                fpcr = fpcr_s ∙ fpcr_v ∙ kept.6 ∙ fpcr;
                 convention = λ start same.
                     let align : launch.sp_init % 16 ≡ 0 = grind_qf only link.valid in
                     (rw same (main_address link ∙ ap some (sym at)),
@@ -677,6 +680,7 @@ mod _ (link : Loaded) where
                         has_thread_pointer = rw same tls;
                         has_limit = grind_qf only (same, limit, room);
                         is_above_limit = grind_qf only (same, limit, stack);
+                        default_fpcr = rw same (fpcr_s ∙ fpcr_v ∙ kept.6 ∙ fpcr);
                       });
                 on_return = complete link s stack has_base (
                     rw lr (

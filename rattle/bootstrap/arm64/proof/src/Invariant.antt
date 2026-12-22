@@ -215,6 +215,9 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
     pub tpidrro : cpu.registers.tpidrro ≡ entry_cpu.registers.tpidrro
     pub fpcr : cpu.registers.fpcr ≡ entry_cpu.registers.fpcr
 
+  pub default_fpcr_at : {cpu : Cpu Registers} → HasRegisters cpu → cpu.registers.fpcr ≡ 0
+  default_fpcr_at has = has.fpcr ∙ this.is_entry.is_call.passes.default_fpcr
+
   abbrev pub Scope : Type 0
   Scope = FrameScope this this.prepared.plan frame_pointer
 

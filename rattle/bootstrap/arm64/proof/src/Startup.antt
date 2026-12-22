@@ -240,6 +240,7 @@ mod _ (dest : Destination) (file : MachOFile) (launch : DarwinLaunch)
         × (s.x 20 ≡ saved.x 20)
         × (s.x 21 ≡ saved.x 21)
         × WordsWellFormed s
+        × (s.fpcr ≡ 0)
         × Reachable p (initial_state file launch s)
   unfolding image_base_at emit RattleMini.Code.◌++◌ RattleMini.Code.parts_of RattleMini.Code.before
   setup sizes code fits high =
@@ -303,7 +304,7 @@ mod _ (dest : Destination) (file : MachOFile) (launch : DarwinLaunch)
       let move = constant (boot p p.mem.ram) active goal in
       (total, r7, omega only (low, total), grind_qf only low, grind_qf only high,
         grind_qf only high, refl, refl, refl, refl,
-        (λ i _. grind_qf only (initial_words i), valid_inputs.3),
+        (λ i _. grind_qf only (initial_words i), valid_inputs.3), refl,
         continue_from begins (
           one (adr false 0 22) (pc + 12) saved r1 (moved_arm64 (omega only) a)
             (λ w enc. rw (← some-injective _ w enc) (omega, refl)) (omega only low)
@@ -338,6 +339,7 @@ mod _ (dest : Destination) (file : MachOFile) (launch : DarwinLaunch)
         × (s.x 28 ≡ 0)
         × (s.x 30 ≡ addr + 28)
         × WordsWellFormed s
+        × (s.fpcr ≡ r.fpcr)
         × placed (return_from_main sizes) (addr + 28)
         × Reachable (at_regs p r bytes) (at_regs p s bytes)
   unfolding emit RattleMini.Code.◌++◌ RattleMini.Code.parts_of RattleMini.Code.before
@@ -362,7 +364,7 @@ mod _ (dest : Destination) (file : MachOFile) (launch : DarwinLaunch)
       let active = starting p bytes refl same in
       let one = single (boot p bytes) active goal in
       (r4, refl, sp, has_base, limit, refl, grind_qf only low,
-        (λ i inside. grind_qf only (words.0 i inside), words.1),
+        (λ i inside. grind_qf only (words.0 i inside), words.1), refl,
         moved_arm64 (omega only used) exit_at,
         one zero_tls addr r r1 tls_at (λ w enc. rw (← some-injective _ w enc) (omega, refl)) here
           refl refl

@@ -36,7 +36,7 @@ from RattleLanguage.Syntax use Local, local_types
 from RattleLanguage.Value use Value
 from RattleMini.Frames use Home
 from RattleMini.Words use skip
-from RattleMiniArm64Proof.Invariant use HasValue, HoldsAt, IsFrame, Ready, Scope
+from RattleMiniArm64Proof.Invariant use HasValue, HoldsAt, IsFrame, Ready, Scope, default_fpcr_at
 from RattleMiniArm64Proof.Simple use address, after_assignment
 from RattleMiniProof.Invariant use Heap
 from native.List use get_elem?
@@ -387,7 +387,6 @@ mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} wher
       → BytesWellFormed now.cpu.bytes
       → plan.source_depth ≤ now.cpu.registers.x r_fp
       → plan.target_depth ≤ now.cpu.registers.x r_fp
-      → eqb now.cpu.registers.fpcr 0 ≡ true
       → all_read (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.source_depth) 16 ≡ true
       → all_write (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.target_depth) 16 ≡ true
       → AtArm64 setting.image (packed_code plan) from
@@ -399,7 +398,8 @@ mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} wher
       → Runs {setting = setting} {Goal = Goal} (packed_code plan) from now
         λ cpu. Ready this scope changed h.memory cpu × (eqb cpu.registers.fpcr 0 ≡ true)
   packed_ready_runs this plan from now {h = h} ready wf target home value changed
-      found depth size written bf src_ok dst_ok default readable writable placed result =
+      found depth size written bf src_ok dst_ok readable writable placed result =
+      let default : eqb now.cpu.registers.fpcr 0 ≡ true = rw (default_fpcr_at this ready.registers) refl in
       let dst_eq : now.cpu.registers.x r_fp - plan.target_depth ≡ address this home =
           rw (ready.registers.fp, depth) refl in
       runs_conseq (packed_code plan) from now _ _
@@ -474,7 +474,6 @@ mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} wher
       → BytesWellFormed now.cpu.bytes
       → plan.source_depth ≤ now.cpu.registers.x r_fp
       → plan.target_depth ≤ now.cpu.registers.x r_fp
-      → eqb now.cpu.registers.fpcr 0 ≡ true
       → all_read (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.source_depth) 16 ≡ true
       → all_write (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.target_depth) 16 ≡ true
       → AtArm64 setting.image (packed_code plan) from
@@ -490,7 +489,7 @@ mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} wher
         × Runs {setting = setting} {Goal = Goal} (packed_code plan) from now
               λ cpu. Ready this scope changed h.memory cpu × (eqb cpu.registers.fpcr 0 ≡ true)
   signed_packed_ready this plan from now {locals = locals} {h = h} ready wf src dst input output a b c e depth sized
-      in_home out_home in_depth out_depth size dest_type sign source bf src_ok dst_ok default readable writable placed =
+      in_home out_home in_depth out_depth size dest_type sign source bf src_ok dst_ok readable writable placed =
       let source_value = aggregate (simd_of (scalar (Ty.int i32)) 4) 0
           (to_values [ int i32 a, int i32 b, int i32 c, int i32 e ]) in
       let src_value = ready.frame.has_values src source_value source in
@@ -527,7 +526,7 @@ mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} wher
           ≡ pure (normally changed) = rw written refl in
       (fa, fb, fc, fe, ra, rb, rc, re, changed, semantic ∙ exact,
         packed_ready_runs this plan from now {h = h} ready wf dst output value changed
-          out_home out_depth size written bf src_ok dst_ok default readable writable placed
+          out_home out_depth size written bf src_ok dst_ok readable writable placed
           (subst (λ bytes. HoldsAt this h.memory bytes (address this output) value)
             (ap (λ at. stored 16 (address this output)
               (trunc 128 (cast_lanes true (trunc 128 (read_le 16 now.cpu.bytes at)))) now.cpu.bytes) src_eq
@@ -557,7 +556,6 @@ mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} wher
       → BytesWellFormed now.cpu.bytes
       → plan.source_depth ≤ now.cpu.registers.x r_fp
       → plan.target_depth ≤ now.cpu.registers.x r_fp
-      → eqb now.cpu.registers.fpcr 0 ≡ true
       → all_read (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.source_depth) 16 ≡ true
       → all_write (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.target_depth) 16 ≡ true
       → AtArm64 setting.image (packed_code plan) from
@@ -573,7 +571,7 @@ mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} wher
         × Runs {setting = setting} {Goal = Goal} (packed_code plan) from now
               λ cpu. Ready this scope changed h.memory cpu × (eqb cpu.registers.fpcr 0 ≡ true)
   unsigned_packed_ready this plan from now {locals = locals} {h = h} ready wf src dst input output a b c e depth sized
-      in_home out_home in_depth out_depth size dest_type sign source bf src_ok dst_ok default readable writable placed =
+      in_home out_home in_depth out_depth size dest_type sign source bf src_ok dst_ok readable writable placed =
       let source_value = aggregate (simd_of (scalar (Ty.int u32)) 4) 0
           (to_values [ int u32 a, int u32 b, int u32 c, int u32 e ]) in
       let src_value = ready.frame.has_values src source_value source in
@@ -610,7 +608,7 @@ mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} wher
           ≡ pure (normally changed) = rw written refl in
       (fa, fb, fc, fe, ra, rb, rc, re, changed, semantic ∙ exact,
         packed_ready_runs this plan from now {h = h} ready wf dst output value changed
-          out_home out_depth size written bf src_ok dst_ok default readable writable placed
+          out_home out_depth size written bf src_ok dst_ok readable writable placed
           (subst (λ bytes. HoldsAt this h.memory bytes (address this output) value)
             (ap (λ at. stored 16 (address this output)
               (trunc 128 (cast_lanes false (trunc 128 (read_le 16 now.cpu.bytes at)))) now.cpu.bytes) src_eq

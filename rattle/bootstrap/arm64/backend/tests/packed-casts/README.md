@@ -131,3 +131,18 @@ to stay unchanged. The full ARM64 proof library checked cold: 52 modules,
 1,550 declarations admitted, zero rejected, 52,274 kernel checks. This
 does not yet establish that program startup supplies FPCR zero; that is
 the next separately checked obligation.
+
+### Default FPCR from modeled Darwin startup
+
+The Darwin process model initializes FPCR to zero. The startup proof now
+tracks that value through register setup, relocation, input-bound writes,
+the three modeled pthread stack queries and invocation of main. The
+verified internal call convention admits this default and propagates it
+from the caller's activation; packed-ready lemmas derive it directly from
+the normal activation instead of requiring a separate caller assertion.
+The scope is this verified Darwin program and its modeled calls, not
+arbitrary foreign callers or FFI that can change FPCR.
+
+Cold full library: 52 modules, 1,551 declarations, zero rejected/holes,
+52,278 kernel checks. This is still proof integration, not an enabled
+source compiler path or an end-to-end runtime benchmark.

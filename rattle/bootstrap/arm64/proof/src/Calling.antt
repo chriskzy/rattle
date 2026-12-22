@@ -241,6 +241,7 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
               prepared.registers.saved_gpr r_tp omega omega ∙ first.has_thread_pointer;
           has_limit = omega only (limit, first.has_limit);
           is_above_limit = omega only (limit, prepared.stack, this.has_room, order.has_frame);
+          default_fpcr = prepared.registers.fpcr ∙ first.default_fpcr;
         }
 
     pub blocks_above : (id : BlockId) (block : Block)
