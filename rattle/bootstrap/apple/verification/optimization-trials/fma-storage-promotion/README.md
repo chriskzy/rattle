@@ -549,3 +549,27 @@ generated source candidate has 150 unread storage targets (92 in its
 hot loop). These are generator receipts ONLY; the actual typed Layout,
 Promotion, whole-program source transfer, signed native image and
 runtime regressions must be checked before any semantic or speed claim.
+
+### All-scalar candidate, default-off native proof
+
+The optional `auto-all-scalars` mode selects 150 of 171 storage bindings
+from the actual FMA source, vs 68 with FP-only selection. It extends
+finite scalar layout to u32/u64, preserving exact bits and typed operands.
+Python discovery controls: 12/12. Exact actual source bridge admitted
+3 declarations, 0 rejected, 0 holes (10,176 kernel items). A cold linked
+source image admitted 9/0/0 (57,269 kernel items), zero stubs, signed
+native exit 37. SHA256
+`ed97074f96539bb85451ba77d7021131bf58f9bd3ebf97e4909f539f4bdeb69e`.
+With the native dead-storage gate still off, disassembly comparison:
+
+| actual native image | nonpadding ops | LDR | STR | SUB | FMADD |
+|---|---:|---:|---:|---:|---:|
+| original c99 |2150|729|593|314|8|
+| FP-only whole optimizer, gate off |1801|505|495|300|8|
+| FP-only whole optimizer, gate on |1665|505|427|232|8|
+| all-scalar optimizer, gate off |1393|233|359|300|8|
+
+The all-scalar route has 22.7% fewer static nonpadding instructions and
+53.9% fewer LDRs than FP-only gate-off source, not a measured speedup.
+Configured-on all-scalar proof and timing remain pending; no default
+selection or source-wide inference follows from one successful fixture.
