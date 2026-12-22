@@ -23,13 +23,14 @@ matrix: [PORT-MATRIX](lean-arithmetic-study/PORT-MATRIX.md).
 | 3. v3 known-zero wide consumer | Final matched narrowed −16.8% time (still11% behind Rust), widened/sub −9.1% and near Rust; independent throughput noise | Retain range specialization before ABI/MADD rewrites; verify integrated output |
 | 4. Loop certificate, pass1 | Original simple63 machine+actual MIR symbolic step, compositional induction and exact Mach-O direct certificate; no increased evaluator cap | Experimental proof path; no automatic rewrite claim |
 | 4. Pass2 | Candidate fixed-count 1000 previously unsupported by parent; exact 40-byte emitted object verified under direct certificate | Extends certified feasibility, no parent throughput claim |
-| 4. Pass3 | Original 1000-loop MIR verified against 2-instruction affine machine bytes; ~503× faster than actual retained loop, ~0.5% slower than Rust (noise) | Direct checked certificate proof artifact, not automatic compiler recognizer; integrate only after finalized tests |
+| 4. Pass3 | Original 1000-loop MIR verified against 2-instruction affine machine bytes; ~503× faster than actual retained loop, ~0.5% slower than Rust (noise) | Opt-in compiler exact-MIR fallback verified; not general affine recognition |
 
 Raw study directories in this branch:
 [constant div32](constant-div32-study/README.md),
 [MADD](madd-fusion-study/README.md),
 [range](range-specialization-study/README.md),
 [Lean algebra](lean-arithmetic-study/README.md).
-Loop third-pass evidence is under active isolated review and not yet present
-in the shared branch. The 12-row investigation is scoped to these trials;
+Loop third-pass exact-MIR fallback and certificate are integrated; source and byte mutations refuse, default stays unchanged. The 12-row investigation is scoped to these trials;
 not 12 proven optimizations nor full production compiler feature parity.
+
+Integrated final source path includes range specialization, immediate/reciprocal policy, MADD/MSUB fusion, last ALU retarget. Matched integrated range rotation: affine 3.0942→2.8386ms vs Rust2.8389; narrowed3.0906→2.3213 vs Rust2.3211; widened2.8338→2.5814 vs Rust2.5823; widened_sub2.8327→2.5705 vs Rust2.5817. Independent throughput mostly unchanged. All six fixtures 1,311,325 oracle comparisons per mode, 7,867,950 per full mode. Generic reciprocal leaf and composed default/latency artifacts byte-identical to isolated measured objects. See `range-specialization-study/integrated-*.csv`; these are exact combined generated objects, not additive estimates.
