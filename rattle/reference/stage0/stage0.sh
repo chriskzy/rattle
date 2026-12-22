@@ -43,9 +43,21 @@ here=$(dirname "$(realpath "$0")") manifest=$(realpath "$1") output=$(realpath "
 source "$here/work-inputs.sh"
 if [[ $target != linux ]]; then
   mkdir -p "${WORK:=$(mktemp -d)}"
-  stage0_guard_work "$WORK" "$manifest" "$target"
+  WORK=$(realpath -e "$WORK")
+  if [[ $OSTYPE == darwin* ]]; then
+    stage0_lock_work "$WORK"
+  fi
+  repository=$(realpath "$here/../../..")
+  checker=$(command -v "${ANTT:-antt}")
+  ANTT=$(realpath -e -- "$checker")
+  export ANTT
+  model=$(cd "$repository/rattle" && realpath -e -- "${X86_MODEL:-../x86-model}")
+  export X86_MODEL=$model
+  toolchain=$(stage0_toolchain_identity "$repository" "$ANTT" "$model")
+  stage0_guard_work "$WORK" "$manifest" "$target" "$toolchain"
+else
+  rm -f "$output"
 fi
-rm -f "$output"
 for list in ${SKIPPED:-} ${UNCOMPILED:-}; do [ -f "$list" ] || { echo "error: there is no file $list" >&2; exit 2; }; done
 bash "$here/../mounts/generate.sh" --check
 bash "$here/../../bootstrap/mounts/generate.sh"
@@ -250,10 +262,15 @@ cut -d' ' -f3- skipped | awk '/: its header is refused$/ || !/::_*[a-z][A-Za-z0-
 missing=$(unlisted "${SKIPPED:-}" skipped.paths; unlisted "${UNCOMPILED:-}" uncompiled)
 [ -z "$missing" ] || { echo "$missing" >&2; exit 1; }
 if [[ $target != linux ]]; then
-  if ! stage0_guard_work "$PWD" "$manifest" "$target"; then
+  # Re-enumerate both producer and program inputs before publication. A
+  # failed or mixed run never replaces a previously proved image.
+  if ! toolchain=$(stage0_toolchain_identity "$repository" "$ANTT" "$model") ||
+    ! stage0_guard_work "$PWD" "$manifest" "$target" "$toolchain"; then
     # A build whose inputs changed can contain mixed intermediates.
     rm -f .stage0-sources
     exit 2
   fi
+  stage0_publish made "$output"
+else
+  mv made "$output"
 fi
-mv made "$output"
