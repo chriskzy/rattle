@@ -7,6 +7,8 @@ root=$(git -C "$here" rev-parse --show-toplevel)
 if [[ ! -x "${ANTT:-}" ]]; then echo 'Set ANTT to the built executable.' >&2; exit 2; fi
 "$ANTT" check --no-cache "$root/rattle/compiler/backend/refinement/darwin/src/FileBacked.antt"
 "$ANTT" check --no-cache "$root/rattle/compiler/backend/refinement/darwin/tests/src/FileBackedTests.antt"
+"$ANTT" check --no-cache "$root/rattle/compiler/backend/refinement/darwin/src/FileBackedProcess.antt"
+"$ANTT" check --no-cache "$root/rattle/compiler/backend/refinement/darwin/tests/src/Lib.antt"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 xcrun clang -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined "$here/lifecycle.c" -o "$out/lifecycle"
@@ -58,3 +60,41 @@ if "$ANTT" check --no-cache "$out/proof-mutant/src/FileBacked.antt" > "$out/proo
 fi
 grep -q 'no_release_during_loan' "$out/proof-mutant.log" || { cat "$out/proof-mutant.log" >&2; exit 1; }
 echo 'Rejected proof mutation: release during loan.'
+
+# Reject a host accounting mutation charging logical bytes instead of the
+# true rounded Darwin page extent. Restore the first mutant's dependency.
+cp "$root/rattle/compiler/backend/refinement/darwin/src/FileBacked.antt" "$out/proof-mutant/src/FileBacked.antt"
+python3 - "$out/proof-mutant/src/FileBackedProcess.antt" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+old = "ledger = charge_ledger s.process.ledger mapped_bytes (darwin_bytes_for req.length);"
+new = "ledger = charge_ledger s.process.ledger mapped_bytes req.length;"
+assert s.count(old) == 1
+p.write_text(s.replace(old, new))
+PY
+if "$ANTT" check --no-cache "$out/proof-mutant/src/FileBackedProcess.antt" > "$out/proof-mutant.log" 2>&1; then
+    echo "accepted incorrect proof mutation: logical instead of rounded charge" >&2; exit 1
+fi
+grep -q 'mapping_charges_actual_process_budget\|valid_mapping_updates_exact_rounded_budget' "$out/proof-mutant.log" ||
+    { cat "$out/proof-mutant.log" >&2; exit 1; }
+echo 'Rejected proof mutation: logical instead of rounded charge.'
+
+# Reject unrelated stale registry generation even when the fd and backing
+# identity match. The actual current descriptor epoch is required.
+cp "$root/rattle/compiler/backend/refinement/darwin/src/FileBackedProcess.antt" "$out/proof-mutant/src/FileBackedProcess.antt"
+python3 - "$out/proof-mutant/src/FileBackedProcess.antt" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+old = "only_if (eqb r.generation backing.generation && F.request_shape backing req) backing"
+new = "only_if (F.request_shape backing req) backing"
+assert s.count(old) == 1
+p.write_text(s.replace(old, new))
+PY
+if "$ANTT" check --no-cache "$out/proof-mutant/src/FileBackedProcess.antt" > "$out/proof-mutant.log" 2>&1; then
+    echo "accepted incorrect proof mutation: stale descriptor epoch" >&2; exit 1
+fi
+grep -q 'lookup_is_current_descriptor_epoch' "$out/proof-mutant.log" ||
+    { cat "$out/proof-mutant.log" >&2; exit 1; }
+echo 'Rejected proof mutation: stale descriptor epoch.'

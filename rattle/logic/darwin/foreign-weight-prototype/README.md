@@ -109,11 +109,11 @@ writer, truncated or replaced.
   must not rebind a live mapping to another generation. The native fixture's
   private unnamed file is one deliberately narrow construction; production
   mapped weights need an explicitly supported immutable backing mechanism.
-* DarwinProcess needs a new file-map transition and matching source event,
-  including VM accounting, W^X and preserved-image proofs, error/errno memory
-  permissions, and read-only ownership plus exact unmap obligations. It must
-  instantiate the FileMapSuccess/Refused and FileUnmapSuccess interfaces above.
-  The existing anonymous map transition is intentionally unchanged.
+* The extended host-process bridge below now supplies separate, typed
+  file-map success/refusal/unmap effects over the actual DarwinProcess record,
+  with accounting and W^X/image/trace invariants. It still needs integration
+  with ordinary DarwinStep and a matching source event. The existing anonymous
+  map transition is intentionally unchanged.
 * A source/MIR intrinsic and code generator must then produce the typed
   operation, transfer the resulting pointer provenance and prove its
   borrow/release contract. Synchronous FFI loans must either be separately
@@ -123,3 +123,52 @@ writer, truncated or replaced.
 The already working Apple bootstrap snapshot copy remains the safe source
 fallback. There is still no ordinary Rattle source zero-copy file map,
 compiler-emitted file-map syscall, or measured mmap-vs-copy throughput claim.
+
+
+## Extended host-process bridge
+
+`compiler/backend/refinement/darwin/src/FileBackedProcess.antt` adds a distinct
+extended state carrying the real DarwinProcess, a single pinned descriptor
+registry with retained generation, the typed mapping/loan ledger, and a
+separate file-operation trace. The registry rejects stale and inconsistent
+epochs, descriptor rebinding while mapped, and ticket retirement while a
+mapping/loan survives. Registration requires the process's descriptor to be
+open and an explicitly supplied immutable backing; the launch-time boolean
+`open_fds` is not a verified OS identity table. Arbitrary ordinary DarwinStep
+operations are not interleaved with this extended registry.
+
+The new `FileStep` relation has concrete map, refusal and unmap constructors
+requiring the actual thread's ready registers, public libSystem binding and
+callability, current registry ticket, and the FileBacked effect witnesses.
+Success registers the exact ownership generation, updates the real process's
+RAM/permissions/registers and charges the rounded Darwin page extent.
+Refusal writes only the modeled errno (with writable errno range required),
+charges the attempted map and refusal counter, and leaves the mapping ledger
+unchanged. Retirement requires a current matching backing and no active
+loan, and charges exactly one unmapping. Synchronous loan acquire/retire
+changes only ownership state, not the VM process or budget.
+
+General proofs establish W^X preservation, identical loaded image, original
+Darwin trace and descriptor flags, current registry generation, and exact
+page-rounded accounting. Concrete non-vacuous host fixtures map 128 logical
+bytes at an aligned nonzero file offset, charge 16 KiB, refuse a map with no
+installed allocation, retire a mapping exactly once, reject forged/stale
+descriptor generations and demonstrate active loan guards. The unmap fixture
+supplies the next host call's ready registers explicitly; it is not a
+compiled MIR execution or ordinary DarwinRun.
+
+The cold checks admitted all 36 FileBackedProcess declarations and all 253
+Darwin process test declarations, zero rejected/holes. The native C lifecycle
+fixture continues to pass 51,483 controlled cases (8,256 valid). Its three
+native negative mutations and the previous proof mutation still fail, as do
+new proof mutations charging logical instead of rounded bytes and accepting
+an inconsistent descriptor epoch. Run `check-lifecycle.sh` for all receipts.
+
+This removes the previously missing host accounting/permission relation,
+but not source/MIR mapping provenance. Remaining integration is explicit:
+a real immutable-file descriptor provider/registry that observes close/dup
+and invalidates tickets; a distinct typed MIR allocation/effect (nonzero
+backing content with read-only provenance); a matching source event for
+DarwinStep/DarwinRun trace and resource simulation; and verified compiler
+lowering/install/release of the resulting pointer. No ordinary Rattle source
+zero-copy mapping or measured end-to-end mmap speedup is yet claimed.

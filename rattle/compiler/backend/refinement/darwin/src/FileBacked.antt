@@ -37,14 +37,18 @@ pub record MapRequest : Type 0 where
   pub offset : ℕ
   pub length : ℕ
 
-abbrev pub map_shape : PinnedBacking → MapRequest → ℕ → Bool
-map_shape backing req base =
+abbrev pub request_shape : PinnedBacking → MapRequest → Bool
+request_shape backing req =
     eqb req.identity backing.identity && eqb req.generation backing.generation &&
     eqb req.fd backing.fd && ltb req.fd (2 ^ 31) &&
     ltb 0 req.length && ltb req.length (2 ^ 64) &&
     ltb req.offset (2 ^ 63) && ltb backing.extent (2 ^ 63) &&
     eqb (req.offset % darwin_page_size) 0 &&
-    leb req.offset backing.extent && leb req.length (backing.extent - req.offset) &&
+    leb req.offset backing.extent && leb req.length (backing.extent - req.offset)
+
+abbrev pub map_shape : PinnedBacking → MapRequest → ℕ → Bool
+map_shape backing req base =
+    request_shape backing req &&
     leb (2 ^ 32) base && eqb (base % darwin_page_size) 0 &&
     leb (base + align_up_16k req.length) (2 ^ 47 - darwin_page_size)
 
