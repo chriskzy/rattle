@@ -9,8 +9,8 @@ from RattleDarwin.Rows use
     DarwinRow, ParamKind, in_buf, in_fixed, in_iov, inout_fixed, out_buf, out_fixed, out_iov, path,
     pollfds
 from RattleDarwin.SystemCalls use
-    arg_nat_at, build_param, collect_params, darwin_calls, darwin_row, extract_nat, is_path,
-    max_iosize, to_system_call
+    allowed_arguments, arg_nat_at, build_param, collect_params, darwin_calls, darwin_row, extract_nat,
+    guard_footprint, is_path, max_iosize, to_system_call
 from RattleDenotation.Platform use Buffer, Event, Exchange, Footprint, SystemCall, calls_in
 from RattleLanguage.Bytes use Bytes
 from RattleLanguage.Options use only_if
@@ -491,6 +491,22 @@ darwin_list_ignores_block_ids name row h1 h2 ops1 ops2 found = go (darwin_row na
         let eq_row : to_system_call r ≡ row = grind_qf only (eq_opt, ok) in
         subst (λ (c : SystemCall). c.list h1 ops1 ≡ c.list h2 ops2) eq_row refl
 
+guard_preserves_same_addresses :
+    (r : DarwinRow) (a b : Option Footprint) → same_fp_addrs a b
+    → same_fp_addrs (guard_footprint r a) (guard_footprint r b)
+guard_preserves_same_addresses _ none none _ = tt
+guard_preserves_same_addresses _ none (some _) never = absurd never
+guard_preserves_same_addresses _ (some _) none never = absurd never
+guard_preserves_same_addresses r (some a) (some b) same =
+    let equal = ap (allowed_arguments r) same.0 in
+    subst (λ x. same_fp_addrs (only_if (allowed_arguments r a.arguments) a) (only_if x b))
+      equal (test_same (allowed_arguments r a.arguments) a b same)
+  where
+    test_same : (test : Bool) (a b : Footprint) → same_fp_addrs (some a) (some b)
+        → same_fp_addrs (only_if test a) (only_if test b)
+    test_same true _ _ same = same
+    test_same false _ _ _ = tt
+
 pub darwin_footprint_ignores_block_ids :
     (name : String) (row : SystemCall) (h1 h2 l1 l2 : Bytes) (ops1 ops2 : List Value)
     → darwin_calls name ≡ some row
@@ -507,4 +523,5 @@ darwin_footprint_ignores_block_ids name row h1 h2 l1 l2 ops1 ops2 found same =
     go (some r) eq_opt ok =
         let eq_row : to_system_call r ≡ row = grind_qf only (eq_opt, ok) in
         subst (λ (c : SystemCall). same_fp_addrs (c.footprint h1 l1 ops1) (c.footprint h2 l2 ops2))
-          eq_row (collect_params_ignores_block_ids ops1 ops2 0 (length r.params) r.params same)
+          eq_row (guard_preserves_same_addresses r _ _
+            (collect_params_ignores_block_ids ops1 ops2 0 (length r.params) r.params same))

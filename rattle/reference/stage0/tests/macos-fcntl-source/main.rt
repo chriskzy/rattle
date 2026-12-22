@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: Apache-2.0
+use core::{darwin, descriptors};
+
+fn main() -> u8 {
+    let mut ends = [0i32; 2];
+    if unsafe { darwin::pipe(&raw mut ends[0]) } != 0 { return 1; }
+    let rd = ends[0];
+    let wr = ends[1];
+    if descriptors::set_close_on_exec(rd, false) != 0 { return 2; }
+    let initial = descriptors::descriptor_flags(rd);
+    if initial < 0 || initial & 1 != 0 { return 3; }
+    if descriptors::set_close_on_exec(rd, true) != 0 { return 4; }
+    if descriptors::descriptor_flags(rd) != (initial | 1) { return 5; }
+    let new = descriptors::duplicate(rd, 20, true);
+    if new < 20 { return 6; }
+    let copied = new as i32;
+    if descriptors::descriptor_flags(copied) < 0 || descriptors::descriptor_flags(copied) & 1 == 0 { return 7; }
+    if descriptors::set_close_on_exec(rd, false) != 0 { return 8; }
+    // Descriptor flags are independent across duplicates.
+    if descriptors::descriptor_flags(rd) & 1 != 0 || descriptors::descriptor_flags(copied) & 1 == 0 { return 9; }
+    let plain = descriptors::duplicate(rd, 30, false);
+    if plain < 30 || descriptors::descriptor_flags(plain as i32) & 1 != 0 { return 10; }
+    if unsafe { darwin::close(plain as i32) } != 0 { return 11; }
+
+    let flags = descriptors::status_flags(rd);
+    if flags < 0 { return 12; }
+    if descriptors::set_nonblocking(copied, true) != 0 { return 13; }
+    // Status flags belong to the shared open file description.
+    if descriptors::status_flags(rd) != (flags | 4) { return 14; }
+    let mut byte = 0u8;
+    if unsafe { darwin::read(rd, &raw mut byte, 1) } != -35 { return 15; }
+    let x = 42u8;
+    if unsafe { darwin::write(wr, &raw const x, 1) } != 1 { return 16; }
+    if unsafe { darwin::read(copied, &raw mut byte, 1) } != 1 || byte != 42 { return 17; }
+    if descriptors::set_nonblocking(rd, false) != 0 { return 18; }
+    if descriptors::status_flags(copied) != (flags & 0x7ffffffb) { return 19; }
+    if descriptors::duplicate(rd, -1, true) != -22 { return 20; }
+    if unsafe { darwin::close(rd) } != 0 { return 21; }
+    if descriptors::descriptor_flags(rd) != -9 { return 22; }
+    if descriptors::descriptor_flags(copied) < 0 { return 23; }
+    if unsafe { darwin::close(wr) } != 0 { return 24; }
+    if unsafe { darwin::read(copied, &raw mut byte, 1) } != 0 { return 25; }
+    if unsafe { darwin::close(copied) } != 0 { return 26; }
+    37
+}

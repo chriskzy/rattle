@@ -6,14 +6,14 @@
 from Prim.Native.Nat use ℕ
 from Prim.Native.String use String
 from RattleDarwin.SystemCalls use darwin_calls
-from RattleDenotation.Platform use SystemCall, map_refused
+from RattleDenotation.Platform use Footprint, SystemCall, map_refused
 from RattleIntegers.Integer use negsuc, pos, ℤ
 from RattleLanguage.Options use bind, is_some
 from RattleLanguage.Syntax use u64
 from RattleLanguage.Value use Pointer, Value, no_provenance, ptr, uninit
 from std.Bool use false, true
 from std.List use List, [], ◌∷◌
-from std.Option use none, some
+from std.Option use Option, none, some
 from std.Path use refl, ◌≡◌
 
 abbrev has_call : String → Type 0
@@ -285,3 +285,32 @@ entropy_rejects_short_success = refl
 
 pub entropy_rejects_byte_count_return : entropy_result 3 [ [ 4, 5, 6 ] ] (pos 3)
 entropy_rejects_byte_count_return = refl
+
+abbrev fcntl_footprint : ℕ → ℕ → Option Footprint
+fcntl_footprint command value =
+    bind (darwin_calls "fcntl") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ Value.int u64 (pos 7), Value.int u64 (pos command), Value.int u64 (pos value) ])
+
+pub fcntl_getfd_scalar :
+    fcntl_footprint 1 0 ≡ some (record { arguments = [ 7, 1, 0 ]; sent = []; filled = [] })
+fcntl_getfd_scalar = refl
+
+pub fcntl_setfd_preserves_known_bits :
+    fcntl_footprint 2 3 ≡ some (record { arguments = [ 7, 2, 3 ]; sent = []; filled = [] })
+fcntl_setfd_preserves_known_bits = refl
+
+pub fcntl_dup_cloexec_scalar :
+    fcntl_footprint 67 20 ≡ some (record { arguments = [ 7, 67, 20 ]; sent = []; filled = [] })
+fcntl_dup_cloexec_scalar = refl
+
+pub fcntl_rejects_getlk_pointer_command : fcntl_footprint 7 4096 ≡ none
+fcntl_rejects_getlk_pointer_command = refl
+
+pub fcntl_rejects_setlk_pointer_command : fcntl_footprint 8 4096 ≡ none
+fcntl_rejects_setlk_pointer_command = refl
+
+pub fcntl_rejects_nonzero_getter_argument : fcntl_footprint 1 1 ≡ none
+fcntl_rejects_nonzero_getter_argument = refl
+
+pub fcntl_rejects_unknown_fd_bits : fcntl_footprint 2 4 ≡ none
+fcntl_rejects_unknown_fd_bits = refl

@@ -596,3 +596,47 @@ pub mod entropy {
         Result::Ok(output)
     }
 }
+
+/// Scalar-only Darwin file descriptor controls. No pointer-taking fcntl
+/// command is exposed or admitted by the current platform contract.
+pub mod descriptors {
+    #[system_call = "fcntl"]
+    unsafe fn fcntl(fd: i32, command: i32, value: u64) -> isize;
+
+    pub fn descriptor_flags(fd: i32) -> isize {
+        unsafe { fcntl(fd, 1, 0) }
+    }
+
+    pub fn set_close_on_exec(fd: i32, enabled: bool) -> isize {
+        let old = descriptor_flags(fd);
+        if old < 0 { return old; }
+        // FD_CLOEXEC and FD_CLOFORK are the modeled Darwin descriptor bits.
+        if old > 3 { return -22; }
+        let flags = old as u64;
+        let next = if enabled { flags | 1 } else { flags & 2 };
+        unsafe { fcntl(fd, 2, next) }
+    }
+
+    pub fn status_flags(fd: i32) -> isize {
+        unsafe { fcntl(fd, 3, 0) }
+    }
+
+    /// Changes the shared open-file description status. Like POSIX
+    /// F_GETFL/F_SETFL, this read-modify-write is not atomic with other
+    /// flag changes; callers must coordinate concurrent descriptor users.
+    pub fn set_nonblocking(fd: i32, enabled: bool) -> isize {
+        let old = status_flags(fd);
+        if old < 0 { return old; }
+        let flags = old as u64;
+        let next = if enabled { flags | 4 } else { flags & 0x7ffffffb };
+        unsafe { fcntl(fd, 4, next) }
+    }
+
+    /// Creates a new descriptor at or above minimum without replacing an
+    /// existing descriptor. The caller obtains ownership of the new fd.
+    pub fn duplicate(fd: i32, minimum: i32, close_on_exec: bool) -> isize {
+        if minimum < 0 { return -22; }
+        let command = if close_on_exec { 67 } else { 0 };
+        unsafe { fcntl(fd, command, minimum as u64) }
+    }
+}

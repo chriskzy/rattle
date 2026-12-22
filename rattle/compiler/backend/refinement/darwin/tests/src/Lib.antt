@@ -2127,3 +2127,32 @@ entropy_host_rejects_short_success = refl
 pub entropy_host_rejects_overlimit :
     entropy_host_reply 257 [ 90, 91, 92 ] ≡ none
 entropy_host_rejects_overlimit = refl
+
+-- fcntl stores the scalar variadic argument in Darwin's first stack slot;
+-- X2 is intentionally inconsistent to catch an incorrect register ABI.
+abbrev fcntl_spec : DarwinRow
+fcntl_spec = get (darwin_row "fcntl") tt
+
+pub fcntl_scalar_argument_from_stack :
+    let sp = test_launch.stack_top - 16 in
+    let r = record io_regs { sp = sp; x = λ i. cond (eqb i 0) 7 (cond (eqb i 1) 2 999) } in
+    let ram = write_le 8 1 sp io_process.mem.ram in
+    std.Option.map (λ c. c.request) (prepare_call fcntl_spec r io_rights ram)
+    ≡ some (record { name = "fcntl"; arguments = [ 7, 2, 1 ]; sent = [] })
+unfolding test_table
+fcntl_scalar_argument_from_stack = refl
+
+pub fcntl_pointer_command_has_no_host_transition :
+    let sp = test_launch.stack_top - 16 in
+    let r = record io_regs { sp = sp; x = λ i. cond (eqb i 0) 7 (cond (eqb i 1) 7 999) } in
+    let ram = write_le 8 data_base sp io_process.mem.ram in
+    prepare_call fcntl_spec r io_rights ram ≡ none
+unfolding test_table
+fcntl_pointer_command_has_no_host_transition = refl
+
+pub fcntl_setter_rejects_nonzero_success :
+    reply_memory fcntl_spec io_rights io_process.mem test_launch.errno_addr []
+      (record { request = record { name = "fcntl"; arguments = [ 7, 2, 1 ]; sent = [] };
+        result = pos 1; received = [] })
+    ≡ none
+fcntl_setter_rejects_nonzero_success = refl

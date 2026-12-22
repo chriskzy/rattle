@@ -3,7 +3,7 @@
 
 -- Translation of Darwin rows into `RattleDenotation.Platform.SystemCall`.
 
-from Prim.Native.Nat use eq, zero, ℕ, ◌*◌, ◌+◌, ◌^◌
+from Prim.Native.Nat use eq, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌^◌
 from Prim.Native.String use String, compare
 from RattleDarwin.Rows use
     DarwinRow, ParamKind, ResultKind, darwin_rows, exit_r, in_buf, in_fixed, in_iov, inout_fixed,
@@ -188,6 +188,23 @@ has_paths (path ∷ kinds) sent =
     ends_at_first_zero (get_or sent 0 []) && has_paths kinds (drop 1 sent)
 has_paths (kind ∷ kinds) sent = has_paths kinds (cond (sends kind) (drop 1 sent) sent)
 
+-- fcntl's variadic argument is a scalar for these commands only. Other
+-- commands (e.g. F_GETLK/F_SETLK) use pointers to platform-specific structures
+-- and need distinct memory footprints. Do not silently model those as scalars.
+abbrev pub allowed_arguments : DarwinRow → List ℕ → Bool
+allowed_arguments r args = cond (same_name r.name "fcntl")
+    (let command = get_or args 1 255 in
+     let arg = get_or args 2 (2 ^ 64 - 1) in
+     eqb (length args) 3 &&
+     ( (eqb command 1 || eqb command 3) && eqb arg 0
+       || eqb command 2 && leb arg 3
+       || (eqb command 0 || eqb command 4 || eqb command 67) && ltb arg (2 ^ 31)))
+    true
+
+abbrev pub guard_footprint : DarwinRow → Option Footprint → Option Footprint
+guard_footprint _ none = none
+guard_footprint r (some fp) = only_if (allowed_arguments r fp.arguments) fp
+
 -- getentropy returns zero on success, not a byte count. A successful
 -- operation fills the entire requested extent and Darwin limits one call to
 -- 256 bytes. Keep error replies independent of this success-only contract.
@@ -197,13 +214,18 @@ success_reply r ex = cond (same_name r.name "getentropy")
      leb size 256 &&
      (eqb (length ex.received) 1 && eqb (length (get_or ex.received 0 [])) size ||
       eqb size 0 && eqb (length ex.received) 0))
-    true
+    (cond (same_name r.name "fcntl")
+      (allowed_arguments r ex.request.arguments && eqb (length ex.received) 0 &&
+        (let command = get_or ex.request.arguments 1 255 in
+         cond (eqb command 2 || eqb command 4)
+           (elim ex.result [ pos n ↦ eqb n 0 | negsuc _ ↦ false ]) true))
+      true)
 
 abbrev pub to_system_call : DarwinRow → SystemCall
 to_system_call r = record {
   header = λ _. empty_buffer;
   list = λ _ _. empty_buffer;
-  footprint = λ _ _ ops. collect_params ops 0 (length r.params) r.params;
+  footprint = λ _ _ ops. guard_footprint r (collect_params ops 0 (length r.params) r.params);
   accepts = has_paths r.params;
   exits = r.exits;
   allows = λ _ ex.
