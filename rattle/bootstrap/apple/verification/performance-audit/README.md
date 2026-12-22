@@ -53,6 +53,20 @@ case was more repeatable. Original exploratory runs without the explicit
 FPCR check gave 2.01–2.70× across sizes. Use the checked large-array
 result (approximately 2.31×) as the more conservative control.
 
+## Actual source-generated loop comparison
+
+[Source-cast benchmark](../source-cast-benchmark/README.md), M4 Max,
+2026-12-22: one million four-lane casts plus equal checksum.
+Rattled reference packed 147.819 ms vs optimized Rust scalar 3.476 ms
+and Rust NEON 2.692 ms; 15 rotated launch timings per variant. Both Rust
+controls and Rattled passed the independently computed checksum.
+The Rattled static loop region has 1,286 instructions, including 669
+loads/stores, vs 15 instructions and 2 loads/stores in Rust NEON.
+This is an actual source-generated program, not just a hand-written
+kernel. The scalar Rattled conversion is unsupported and excluded.
+Priority: remove redundant frame-home copies and promote live values
+into registers, not further tune a single already-packed instruction.
+
 ## First-principles 2× target
 
 Runtime is bounded by arithmetic throughput, memory bandwidth and dependency
