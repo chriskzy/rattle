@@ -1,0 +1,66 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+mod _ {base : ℕ} (this : Activation base) (scope : Scope this) (goal : GoalArm64 this)
+    (locals : Locals) (h : Heap) (pc : ℕ) (cpu : Cpu Registers) where
+  -- This experiment omits the machine pointer-home store only. Allocation,
+  -- typed source binding validation and all free effects are unchanged.
+  -- The caller proves the straight body never reads target, and the full
+  -- continuation respects its projection. No source selection is assumed.
+  pub begin_dead :
+      (target : Local) (ty : Ty) (body : Body) (ignored_code : Code) (depth : ℕ) (rest : Flow → Computation)
+      → begin_storage (command_code this.host.places) this.prepared.context this.prepared.plan target ty scope.top
+          ≡ some (ignored_code,depth)
+      → NoDeadStraight target body
+      → ((flow : Flow) → rest flow ≡ rest (project_flow target flow))
+      → Ready this scope (forget target locals) h.memory cpu
+      → ((it : Inside this.prepared.context scope ty) (later : Heap)
+          → it.inner.top ≡ depth
+          → Ready this it.inner (forget target locals) later.memory cpu
+          → At this goal it.inner.frames
+              (run_body this.prepared.context (local_types this.prepared.f) body (forget target locals)
+                  >>= ending this.prepared.context it rest)
+              later pc cpu)
+      → At this goal scope.frames
+          (run_statement this.prepared.context (local_types this.prepared.f) (with_storage target ty body) locals >>= rest)
+          h pc cpu
+  begin_dead target ty body ignored_code depth rest compiled safe respects ready then =
+      let context = this.prepared.context in
+      let types = local_types this.prepared.f in
+      let plan = this.prepared.plan in
+      let order = is_ordered this in
+      let (home, word, layout, listed, is_code, typed, action, fits, place) =
+        storage_found (command_code this.host.places) context plan (the_frame this) target ty
+          scope.top depth ignored_code compiled
+          (omega only (order.has_frame, order.stack_aligned, this.prepared.is_planned.is_ordered))
+          (omega only order.is_low) (omega only (order.has_frame, order.has_plan)) in
+      let old = run_statement context types (with_storage target ty body) locals in
+      let next : Value → Computation = λ made.
+        (or_fault (write context types locals target made) >>= λ _.
+        run_body context types body (forget target locals) >>= frees_then_project context ty target made)
+        >>= rest in
+      let source_eq : (old >>= rest) ≡ (run_action (Mir.begin_storage context ty) >>= next) =
+        ap (λ k. old >>= k) (fun_ext λ flow. respects flow ∙ sym (pure-bind (project_flow target flow) rest))
+        ∙ sym (bind_assoc old (λ flow. pure (project_flow target flow)) rest)
+        ∙ ap (λ t. t >>= rest) (dead_storage_project context types target ty locals body safe)
+        ∙ bind_assoc (run_action (Mir.begin_storage context ty)) _ rest in
+      rw (source_eq, action, node-bind _ next)
+        (allocate this scope goal (forget target locals) h pc cpu ty layout place.address depth (λ p. pure (ptr p) >>= next) typed place.is_aligned
+          place.is_inside (place.is_deeper, fits) ready
+          λ it later top address public now.
+            let p = pointer_into it.id it.address in
+            let write_pointer = write context types locals target (ptr p) in
+            rw (pure-bind (ptr p) next, bind_assoc _ _ rest)
+              (by_option write_pointer
+                (λ missing. rw (missing, fault-bind _) (faulted this it.inner goal later pc cpu))
+                λ changed written.
+                  rw (written, pure-bind changed _,
+                    bind_assoc (run_body context types body (forget target locals)) _ rest)
+                    (let free_same : (flow : Flow) →
+                          (frees_then_project context ty target (ptr p) flow >>= rest)
+                            ≡ ending context it rest flow =
+                        λ flow.
+                          let freed = run_action (Mir.end_storage context ty (ptr p)) in
+                          rw (bind_assoc freed (λ _. pure (project_flow target flow)) rest,
+                              bind_assoc freed (λ _. pure flow) rest)
+                            (ap (λ k. freed >>= k) (fun_ext λ _.
+                              rw (pure-bind (project_flow target flow) rest, pure-bind flow rest, ← respects flow) refl)) in
+                     rw (fun_ext free_same) (then it later top now))))

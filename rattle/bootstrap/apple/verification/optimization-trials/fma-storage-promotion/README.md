@@ -307,3 +307,32 @@ Exact new image SHA256:
 narrow 9d12cba20fda0d79b8057f4a604e98ea5ae3c7606f94c9e86684932774cd3c33;
 sqrt f862d77546e1d11d23e3e380299c818202a8746b4ef40ff3144220a972e375ff.
 This remains a replay option; no generic/default compiler promotion.
+
+## Separate projected-dead-home proof (not compiler-selected)
+
+The next native barrier is the 171 retained with_storage lifetimes and
+their machine pointer-home writes. Removing the storage event would be
+unsound. The new DeadProjection study preserves allocation, original
+typed binding checks (and faults), and free action while projecting only
+one unread local out of Ready. Source operand, binary, fused, load,
+store, write and straight-body projection proofs are exact. Continuations
+must satisfy an explicit projection-respect condition; this is not inferred
+from a local observation alone.
+
+The isolated Storage proof-tail theorem begin_dead reuses the existing
+native allocation proof at the same PC, with no pointer-home store and
+unchanged live-byte/stack/register readiness. Its actual machine proof
+checked cold 4/0/0 (12,322 kernel items, including the existing three
+Storage proof declarations); exact ReadyDead binding transport checked
+cold 2/0/0 (9,555 kernel items). The source projection module has 23
+admitted declarations without holes. Eight extracted real compact source
+FMA inner scopes satisfy NoDeadStraight (cold 8/0/0), but these are only
+body witnesses; full continuation liveness and actual backend selection
+remain outstanding. A mutant attempting to omit an actually read local
+is rejected, rather than treating its value as unconstrained.
+
+check_dead_storage.py reconstructs an independent proof project by
+appending only the new theorem to the exact existing Storage proof
+(pinned backend source SHA), then checks projected storage and Ready
+cold and an expected-negative read control. It does not compile an
+experimental native executable or change any production compiler code.

@@ -1,0 +1,33 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- This is the actual backend Ready projection, not a weaker memory-rights
+-- proof: all live locals, stack frames and preserved registers remain exact.
+from Prim.Native.Nat use ℕ
+from RattleMiniArm64Proof.Invariant use Activation, Scope, Ready
+from RattleFunction.Processor use Cpu
+from RattleArm64.Step use Registers
+from RattleMemory.Memory use Memory
+from RattleDenotation.Expressions use Locals
+from RattleDenotation.Denotation use write
+from RattleLanguage.Syntax use Local, local_types
+from RattleLanguage.Value use Value
+from FmaStoragePromotion.DeadProjection use forget, write_dead_keeps
+from std.Option use some
+from std.Path use refl, subst, sym, ◌≡◌
+
+abbrev pub ReadyDead : {base : ℕ} → (this : Activation base) (scope : Scope this)
+    (dead : Local) (locals : Locals) (memory : Memory) (cpu : Cpu Registers) → Type 0
+ReadyDead this scope dead locals memory cpu = Ready this scope (forget dead locals) memory cpu
+
+-- A successful semantic binding of the dead local does not require a
+-- machine-byte change under projected readiness. This is precisely the
+-- state returned by the existing Storage.allocate proof, before it would
+-- normally store the new pointer. The caller must still prove that all
+-- continuations satisfy the dead-read condition.
+pub binding_preserves_ready : {base : ℕ} → (this : Activation base) (scope : Scope this)
+    (dead : Local) (old changed : Locals) (v : Value) (memory : Memory) (cpu : Cpu Registers)
+    → write this.prepared.context (local_types this.prepared.f) old dead v ≡ some changed
+    → ReadyDead this scope dead old memory cpu
+    → ReadyDead this scope dead changed memory cpu
+binding_preserves_ready this scope dead old changed v memory cpu accepted ready =
+    subst (λ xs. Ready this scope xs memory cpu)
+      (sym (write_dead_keeps this.prepared.context (local_types this.prepared.f) dead old changed v accepted)) ready
