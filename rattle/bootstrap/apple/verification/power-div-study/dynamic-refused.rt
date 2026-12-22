@@ -1,0 +1,3 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
+#[unsafe(no_mangle)] pub extern "C" fn rem_dynamic(x:u32,y:u32)->u32 { if y==0 {0} else {x%y} }

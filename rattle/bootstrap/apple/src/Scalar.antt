@@ -686,6 +686,12 @@ literal_binary state kind op left source = do
     | mul wrapping ↦ do
         shift ← find (λ k. ltb 0 k && eqb (2 ^ k) value) (count_from 0 (kind_width kind))
         some (Arm64.lsl_immediate wide dest left shift)
+    | div _ ↦ do
+        shift ← find (λ k. ltb 0 k && eqb (2 ^ k) value) (count_from 0 (kind_width kind))
+        some (Arm64.lsr_immediate wide dest left shift)
+    | rem _ ↦ do
+        shift ← find (λ k. ltb 0 k && eqb (2 ^ k) value) (count_from 0 (kind_width kind))
+        some (Arm64.low_bits wide dest left shift)
     | _ ↦ none
   ]
   hints ← elim after.hints [

@@ -112,6 +112,18 @@ lsl_immediate wide dest src shift =
     word_bytes (cond wide 0xd3400000 0x53000000
       + (bits - shift) * 65536 + (bits - 1 - shift) * 1024 + src * 32 + dest)
 
+-- UBFM aliases for unsigned division/remainder by an in-range power of two.
+-- LSR takes the upper bits; UBFX #0 retains the low `shift` bits.
+abbrev pub lsr_immediate : Bool → (dest src shift : ℕ) → List ℕ
+lsr_immediate wide dest src shift =
+    word_bytes (cond wide 0xd3400000 0x53000000
+      + shift * 65536 + (bits_of wide - 1) * 1024 + src * 32 + dest)
+
+abbrev pub low_bits : Bool → (dest src shift : ℕ) → List ℕ
+low_bits wide dest src shift =
+    word_bytes (cond wide 0xd3400000 0x53000000
+      + (shift - 1) * 1024 + src * 32 + dest)
+
 abbrev pub msub_op : Bool → (dest left right acc : ℕ) → List ℕ
 msub_op wide dest left right acc =
     word_bytes (sf wide + 0x1b008000 + right * 65536 + acc * 1024 + left * 32 + dest)
@@ -355,7 +367,7 @@ decode_ext word =
                 (only_if (eqb tag (0x93407c00 / 1024))
                   (write true dest λ x. sxt_val 32 64 (x src))))))))
 
--- Decode only the exact unshifted immediate and LSL aliases emitted above.
+-- Decode only the exact unshifted immediate and UBFM aliases emitted above.
 -- Out-of-range or SP operands fall back to the old decoder.
 abbrev pub decode_immediate : ℕ → Option Instruction
 decode_immediate word =
@@ -366,15 +378,23 @@ decode_immediate word =
     let imm = word / 1024 % 4096 in
     let shift = bits - 1 - word / 1024 % 64 in
     let size = 2 ^ bits in
+    let immr = word / 65536 % 64 in
+    let imms = word / 1024 % 64 in
+    let bitfield = cond wide 0xd3400000 0x53000000 in
     bind (only_if (ltb dest 31 && ltb src 31) tt) λ _.
       cond (eqb word (sf wide + 0x11000000 + imm * 1024 + src * 32 + dest))
         (some (write wide dest λ x. x src + imm)) (
         cond (eqb word (sf wide + 0x51000000 + imm * 1024 + src * 32 + dest))
           (some (write wide dest λ x. x src + size - imm))
-          (only_if (ltb 0 shift && ltb shift bits &&
-            eqb word (cond wide 0xd3400000 0x53000000
-              + (bits - shift) * 65536 + (bits - 1 - shift) * 1024 + src * 32 + dest))
-            (write wide dest λ x. x src * 2 ^ shift)))
+          (cond (ltb 0 shift && ltb shift bits &&
+            eqb word (bitfield + (bits - shift) * 65536 + (bits - 1 - shift) * 1024 + src * 32 + dest))
+            (some (write wide dest λ x. x src * 2 ^ shift)) (
+            cond (ltb 0 immr && ltb immr bits &&
+              eqb word (bitfield + immr * 65536 + (bits - 1) * 1024 + src * 32 + dest))
+              (some (write wide dest λ x. x src / 2 ^ immr))
+              (only_if (ltb (imms + 1) bits &&
+                eqb word (bitfield + imms * 1024 + src * 32 + dest))
+                (write wide dest λ x. x src % 2 ^ (imms + 1))))))
 
 -- Arithmetic decoder correctness for all admissible register indices and
 -- immediates, not only the selected test instructions.
@@ -399,6 +419,21 @@ pub decode_lsl_immediate_sound : (wide : Bool) (dest src shift : ℕ)
         ≡ some (write wide dest λ x. x src * 2 ^ shift)
 decode_lsl_immediate_sound false dest src shift d s lo hi = grind_qf only (d,s,lo,hi)
 decode_lsl_immediate_sound true dest src shift d s lo hi = grind_qf only (d,s,lo,hi)
+
+pub decode_lsr_immediate_sound : (wide : Bool) (dest src shift : ℕ)
+    → dest < 31 → src < 31 → 0 < shift → shift < bits_of wide
+    → decode_immediate (cond wide 0xd3400000 0x53000000 + shift * 65536
+        + (bits_of wide - 1) * 1024 + src * 32 + dest)
+        ≡ some (write wide dest λ x. x src / 2 ^ shift)
+decode_lsr_immediate_sound false dest src shift d s lo hi = grind_qf only (d,s,lo,hi)
+decode_lsr_immediate_sound true dest src shift d s lo hi = grind_qf only (d,s,lo,hi)
+
+pub decode_low_bits_sound : (wide : Bool) (dest src shift : ℕ)
+    → dest < 31 → src < 31 → 0 < shift → shift < bits_of wide
+    → decode_immediate (cond wide 0xd3400000 0x53000000 + (shift - 1) * 1024 + src * 32 + dest)
+        ≡ some (write wide dest λ x. x src % 2 ^ shift)
+decode_low_bits_sound false dest src shift d s lo hi = grind_qf only (d,s,lo,hi)
+decode_low_bits_sound true dest src shift d s lo hi = grind_qf only (d,s,lo,hi)
 
 abbrev pub decode_data : Bool → ℕ → Option Instruction
 decode_data wide body =

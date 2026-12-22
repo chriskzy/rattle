@@ -15,7 +15,7 @@ from RattleIntegers.Integer use
 from RattleIntegers.Proofs.Integer use eq_of_parts, integers, negative_part-mul, positive_part-mul
 from RattleIntegers.Proofs.Modulo use modulo-add, modulo-mul, modulo-sub
 from RattleLanguage.Bits use bit_at, from_places, rotated_right
-from RattleLanguage.Operators use exact, int_binary, wrap
+from RattleLanguage.Operators use exact, int_binary, quotient, wrap
 from RattleLanguage.Options use bind, is_some, only_if, ◌>>=◌
 from RattleLanguage.Syntax use
     BinaryOp, IntTy, Ty, UnaryOp, add, bool, div, eq, ge, gt, i128, i16, i32, i64, i8, int, isize,
@@ -207,6 +207,34 @@ udiv_reg_eq a b posb = grind_qf only posb
 
 pub urem_val_eq : (a b : ℕ) → 0 < b → pos a %ℤ pos b ≡ pos (a % b)
 urem_val_eq _ _ _ = refl
+
+-- The MIR remainder first requires a valid quotient, even though it
+-- discards that quotient. Prove that the unsigned quotient fits, rather
+-- than asking the remainder result's bound to establish it.
+pub uquotient_strict : (ty : IntTy) (a b : ℕ)
+    → is_apple_unsigned ty ≡ true → a < 2 ^ width ty → 0 < b
+    → quotient strict ty (pos a) (pos b) ≡ some (Value.int ty (pos (a / b)))
+uquotient_strict u8 a b _ ha hb = grind_qf only (ha,hb,div-le_self a b)
+uquotient_strict u16 a b _ ha hb = grind_qf only (ha,hb,div-le_self a b)
+uquotient_strict u32 a b _ ha hb = grind_qf only (ha,hb,div-le_self a b)
+uquotient_strict u64 a b _ ha hb = grind_qf only (ha,hb,div-le_self a b)
+uquotient_strict _ _ _ never _ _ = absurd (false≢true never)
+
+pub uquotient_wrapping : (ty : IntTy) (a b : ℕ)
+    → is_apple_unsigned ty ≡ true → a < 2 ^ width ty → 0 < b
+    → quotient wrapping ty (pos a) (pos b) ≡ some (Value.int ty (pos (a / b)))
+uquotient_wrapping u8 a b _ ha hb = grind_qf only (ha,hb,div-le_self a b)
+uquotient_wrapping u16 a b _ ha hb = grind_qf only (ha,hb,div-le_self a b)
+uquotient_wrapping u32 a b _ ha hb = grind_qf only (ha,hb,div-le_self a b)
+uquotient_wrapping u64 a b _ ha hb = grind_qf only (ha,hb,div-le_self a b)
+uquotient_wrapping _ _ _ never _ _ = absurd (false≢true never)
+
+pub urem_result_mod : (reg b : ℕ) → 0 < b → b ≤ reg → (a : ℕ)
+    → (a % b) % reg ≡ a % b
+urem_result_mod reg b hb fits_b a = mod-eq_of_lt (omega only (mod-lt a hb, fits_b))
+
+pub urem_quotient_mod : (reg a b : ℕ) → a < reg → (a / b) % reg ≡ a / b
+urem_quotient_mod reg a b ha = mod-eq_of_lt (omega only (ha, div-le_self a b))
 
 pub urem_reg_eq : (reg a b : ℕ) → a < reg → 0 < b → (a + reg - a / b * b % reg) % reg ≡ a % b
 urem_reg_eq reg a b ha posb =
@@ -3467,13 +3495,19 @@ binary hints (k_int ty) op dest left right =
           | rem strict ↦
               step ("N.◌%◌ " ++ pair) "omega" nz
                 (", RattleApple.Word.urem_reg_eq " ++ reg_size_s ++ " " ++ pair ++ " " ++ ba_reg
-                  ++ " nz" ++ i)
-                (", RattleApple.Word.urem_val_eq " ++ pair ++ " nz" ++ i)
+                  ++ " nz" ++ i ++ ", RattleApple.Word.urem_quotient_mod " ++ reg_size_s ++ " " ++ pair ++ " " ++ ba_reg
+                  ++ ", RattleApple.Word.urem_result_mod " ++ reg_size_s ++ " " ++ b
+                  ++ " nz" ++ i ++ " (omega only " ++ bb ++ ")")
+                (", RattleApple.Word.uquotient_strict " ++ name ++ " " ++ pair ++ " refl " ++ ba ++ " nz" ++ i
+                  ++ ", RattleApple.Word.urem_val_eq " ++ pair ++ " nz" ++ i)
           | rem wrapping ↦
               step ("N.◌%◌ " ++ pair) "omega" nz
                 (", RattleApple.Word.urem_reg_eq " ++ reg_size_s ++ " " ++ pair ++ " " ++ ba_reg
-                  ++ " nz" ++ i)
-                (", RattleApple.Word.urem_val_eq " ++ pair ++ " nz" ++ i)
+                  ++ " nz" ++ i ++ ", RattleApple.Word.urem_quotient_mod " ++ reg_size_s ++ " " ++ pair ++ " " ++ ba_reg
+                  ++ ", RattleApple.Word.urem_result_mod " ++ reg_size_s ++ " " ++ b
+                  ++ " nz" ++ i ++ " (omega only " ++ bb ++ ")")
+                (", RattleApple.Word.uquotient_wrapping " ++ name ++ " " ++ pair ++ " refl " ++ ba ++ " nz" ++ i
+                  ++ ", RattleApple.Word.urem_val_eq " ++ pair ++ " nz" ++ i)
           | BinaryOp.min strict ↦
               step ("N.min " ++ pair) "omega" "" (", RattleApple.Word.umin_raw_eq " ++ pair)
                 (", RattleApple.Word.umin_eq " ++ pair)
