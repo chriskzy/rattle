@@ -14,7 +14,7 @@ from std.Path use ◌∙◌
 from std.Option use some
 from std.Path use ◌≡◌, refl
 
-pub direct : A.DirectExportCheck mac Mir.mir 48 [ Wd.k_int u32 ] (some (Wd.k_int u32)) Machine.simple1000_text
+pub direct : A.DirectExportCheck mac Mir.mir Mir.entry_id [ Wd.k_int u32 ] (some (Wd.k_int u32)) Machine.simple1000_text
 direct initial _ =
     let x = initial.x 0 % 2 ^ 32 in
     let n = (x + 3000) % 2 ^ 32 in
@@ -24,4 +24,4 @@ direct initial _ =
     (n, omega, end.x 0 % 2 ^ 64, fin, same, Mir.mir_compositional_end x omega _ refl)
 
 abbrev pub candidate : std.Option.Option (List ℕ)
-candidate = Sc.emit_leaf_candidate Mir.program (length Mir.mir.1) 48
+candidate = Sc.emit_leaf_candidate Mir.program (length Mir.mir.1) Mir.entry_id

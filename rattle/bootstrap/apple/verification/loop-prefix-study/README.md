@@ -6,9 +6,10 @@ and Scalar's 64-iteration proof unroller. This study does not change them.
 It connects exact emitted machine instructions and the actual lowered MIR
 through independently checked induction, then accepts exact Mach-O bytes
 through a separate DirectExportCheck / verified_export_direct constructor.
-The original export proof path stays unchanged. The expanded Darwin core
-adds ten intrinsics and shifts this fixture's entry ID from 38 to 48; the
-whole lowered MIR equality is still checked (no entry-name shortcut). The direct constructor is
+The original export proof path stays unchanged. The expanded Darwin core and anonymous allocation intrinsics
+shift this fixture's entry ID from 38 to 48 to 51. Each MIR module
+now declares its entry_id once; the full lowered MIR equality is still
+checked (no entry-name shortcut). The direct constructor is
 not selected by default; the opt-in exact-MIR CLI is described below.
 
 ## Three refinement passes
@@ -16,7 +17,7 @@ not selected by default; the opt-in exact-MIR CLI is described below.
 1. Machine63 proves the actual 40-byte stock candidate's header, body and
    exit invariant including preserved registers/stack/memory. Its induction
    uses the real Arm64.Runs relation and same-image fetch requirements.
-   Mir63 proves the actual frontend function 48's loop step, exit, entry,
+   Mir63 proves the actual frontend function 51's loop step, exit, entry,
    silent step composition and resulting MayEnd. Certificate63 and
    Object63 prove ImplementsExports for the original exact Mach-O.
 2. Machine1000 / Mir1000 specialize the count to 1000 and recheck the full

@@ -17,7 +17,7 @@ file = [
 pub compiled : A.ImplementsExports mac Mir.mir relocatable file
 compiled = A.verified_exports mac Mir.mir relocatable file omega
   (A.cons_export
-    (A.verified_export_direct mac Mir.mir relocatable 48 [ 114, 97, 119, 95, 108, 111, 111, 112 ]
+    (A.verified_export_direct mac Mir.mir relocatable Mir.entry_id [ 114, 97, 119, 95, 108, 111, 111, 112 ]
       file [ Wd.k_int u32 ] (some (Wd.k_int u32)) Machine.simple1000_text
       refl refl refl refl _ refl refl Cert.direct)
     A.no_exports) refl
