@@ -3,7 +3,7 @@
 @@ -824,6 +824,51 @@
      consts = λ r. cond (eqb r dest) none (after.consts r);
    })
- 
+
 +-- Full-width unsigned shifts can use the existing UBFM-immediate proof
 +-- model. Strict out-of-range counts retain the prior refusal path; wrapping
 +-- counts are reduced exactly as the variable instruction would do.
