@@ -1,0 +1,9 @@
+syntax: 2 batches
+names: core
+names: app
+MIR: 2 batches
+survey: 1 items
+survey: 1 items
+survey: 1 items
+0 functions aren't compiled, and overflow if they are called; /private/var/folders/0k/5l7z5gj107gfrbd_5hhmd7n80000gn/T/tmp.RdFivCZ0uz/work/macos/stubs lists them
+code: 13 pieces

@@ -56,7 +56,9 @@ check_operands items (apply τ how operands) = do
       require (all is_place (take 1 (from_many operands))) "not a place"
   let is_not_drop = λ (id : Id).
       require {S = Unit}
-        ((item items id).is_final || not ((item items id).parent == lang items "drop"))
+        -- Core root functions have parent zero; missing Drop is not a trait.
+        ((item items id).is_final || lang items "drop" == 0 ||
+          not ((item items id).parent == lang items "drop"))
         "`drop` is named"
   elim how [
     | unary Mir.neg ↦ all_are is_signed
