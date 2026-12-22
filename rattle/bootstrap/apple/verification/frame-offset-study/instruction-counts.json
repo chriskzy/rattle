@@ -1,0 +1,32 @@
+{
+  "raw": {
+    "frame_distance": 1472,
+    "body_instructions": 874,
+    "subs_eliminated": 300,
+    "memory_readdressed": 300,
+    "compacted": 300,
+    "relocated_branches": 23,
+    "leaf_body_before": 874,
+    "leaf_body_after": 574
+  },
+  "identity": {
+    "frame_distance": 1984,
+    "body_instructions": 1279,
+    "subs_eliminated": 438,
+    "memory_readdressed": 451,
+    "compacted": 438,
+    "relocated_branches": 25,
+    "leaf_body_before": 1279,
+    "leaf_body_after": 841
+  },
+  "cast": {
+    "frame_distance": 2224,
+    "body_instructions": 1436,
+    "subs_eliminated": 492,
+    "memory_readdressed": 510,
+    "compacted": 492,
+    "relocated_branches": 26,
+    "leaf_body_before": 1436,
+    "leaf_body_after": 944
+  }
+}

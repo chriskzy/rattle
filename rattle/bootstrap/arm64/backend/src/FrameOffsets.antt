@@ -1,0 +1,30 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
+-- Restricted building block for a future frame-aware command lowering.
+-- Caller must establish the ordinary frame continuation invariant; do not
+-- select these encodings while the call stack pointer is temporarily raised.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌
+from Rattle.assembler.specs.Instructions use Width
+from Rattle.assembler.specs.Machine use byte_count
+from RattleArm64.Syntax use load_store, load_u, store_m, unsigned_off
+from RattleMini.Frames use temporary_bytes
+from RattleMiniArm64.A64 use r_sp
+from RattleMiniArm64.Code use Code, emit, width_size
+from RattleLanguage.Options use only_if
+from native.Bool use eqb, leb, ltb
+from std.Bool use ◌&&◌
+from std.Option use Option
+
+unfoldable pub offset_for : (size depth : ℕ) → Width → Option ℕ
+offset_for size depth w =
+    let frame = size + temporary_bytes in
+    let offset = frame - depth in
+    let bytes = byte_count w in
+    only_if (leb bytes depth && (leb depth frame &&
+        (eqb (offset % bytes) 0 && ltb (offset / bytes) 4096))) offset
+
+abbrev pub direct_load : (w : Width) (offset rd : ℕ) → Code
+direct_load w offset rd = emit (load_store (width_size w) load_u (unsigned_off (offset / byte_count w)) r_sp rd)
+
+abbrev pub direct_store : (w : Width) (offset rs : ℕ) → Code
+direct_store w offset rs = emit (load_store (width_size w) store_m (unsigned_off (offset / byte_count w)) r_sp rs)

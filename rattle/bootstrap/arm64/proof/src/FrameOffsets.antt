@@ -1,0 +1,182 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
+-- Address equivalence for a future frame-aware ARM64 lowering. The current
+-- backend still uses FP-relative addressing; this proves the arithmetic, not
+-- the replacement's liveness, placement, or memory-access obligations.
+from Prim.Native.Nat use ℕ, ◌*◌, ◌%◌, ◌/◌, ◌+◌, ◌-◌, ◌≤◌, ◌<◌, ◌^◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from native.Nat use mod-eq_of_lt
+from Rattle.assembler.specs.Instructions use Bits8, Bits16, Bits32, Bits64, Width
+from Rattle.assembler.specs.Machine use byte_count, load, stored
+from RattleMiniArm64.Code use load_at, store_at, scratch0
+from RattleMiniArm64.FrameOffsets use offset_for, direct_load, direct_store
+from std.Bool use true, false
+from std.Option use none, some
+from RattleArm64.Step use Registers, all_read, all_write, read_sp
+from RattleArm64.Words use trunc
+from RattleFunction.Processor use Cpu, Setting
+from RattleFunction.Simulation use State, plain_rights
+from RattleArm64.Processor use Abi, arm64
+from RattleMiniArm64.A64 use r_fp, r_sp
+from RattleMiniArm64Proof.Invariant use Activation, HasRegisters, IsOrdered
+from RattleMiniArm64Proof.Placed use AtArm64
+from RattleMiniArm64Proof.Step use Runs, SetsSpAllowing, SameGprBase, load_at_runs, store_at_runs
+from std.Logic use ◌≢◌
+from RattleMini.Frames use temporary_bytes
+
+pub frame_address : (sp size depth : ℕ)
+    → depth ≤ size + temporary_bytes
+    → (sp + size + temporary_bytes) - depth ≡ sp + (size + temporary_bytes - depth)
+frame_address sp size depth within = omega
+
+pub frame_address_with_offset : (sp size depth extra : ℕ)
+    → depth ≤ size + temporary_bytes
+    → ((sp + size + temporary_bytes) - depth) + extra
+        ≡ sp + ((size + temporary_bytes - depth) + extra)
+frame_address_with_offset sp size depth extra within = omega
+
+pub frame_address_bounded : (sp size depth bytes : ℕ)
+    → bytes ≤ depth
+    → depth ≤ size + temporary_bytes
+    → sp + (size + temporary_bytes - depth) + bytes ≤ sp + size + temporary_bytes
+frame_address_bounded sp size depth bytes inside within = omega
+
+-- Use the real continuation invariant rather than an assumed SP/FP relation.
+pub continuation_address : {image_base : ℕ} (this : Activation image_base)
+    (cpu : Cpu Registers) (ordered : IsOrdered this) (regs : HasRegisters this cpu)
+    (depth extra : ℕ)
+    → depth ≤ this.prepared.plan.size + temporary_bytes
+    → trunc 64 (read_sp cpu.registers r_sp +
+            (this.prepared.plan.size + temporary_bytes - depth) + extra)
+        ≡ trunc 64 ((read_sp cpu.registers r_fp - depth) + extra)
+continuation_address this cpu ordered regs depth extra within =
+    let sp_mod : read_sp cpu.registers r_sp ≡ cpu.registers.sp = mod-eq_of_lt regs.words.1 in
+    let fp_mod : read_sp cpu.registers r_fp ≡ cpu.registers.x r_fp = mod-eq_of_lt (regs.words.0 r_fp omega) in
+    let equal : cpu.registers.sp + (this.prepared.plan.size + temporary_bytes - depth) + extra
+                   ≡ cpu.registers.x r_fp - depth + extra =
+        omega only (ordered.has_frame, regs.sp, regs.fp, within) in
+    rw (sp_mod, fp_mod) (ap (trunc 64) equal)
+
+-- Equality with the *existing* modular SUB address, for the supported frame
+-- slice and in-bounds extra displacement. The placement and alias proof of a
+-- complete command remains a separate obligation.
+pub old_address : (fp depth : ℕ)
+    → fp < 2 ^ 64
+    → depth ≤ fp
+    → trunc 64 (fp + (2 ^ 64 - depth % 2 ^ 64)) ≡ fp - depth
+old_address fp depth fit inside = omega
+
+pub continuation_old_address : {image_base : ℕ} (this : Activation image_base)
+    (cpu : Cpu Registers) (ordered : IsOrdered this) (regs : HasRegisters this cpu)
+    (depth : ℕ)
+    → depth ≤ this.prepared.plan.size + temporary_bytes
+    → trunc 64 (read_sp cpu.registers r_sp + (this.prepared.plan.size + temporary_bytes - depth))
+        ≡ trunc 64 (read_sp cpu.registers r_fp + (2 ^ 64 - depth % 2 ^ 64))
+continuation_old_address this cpu ordered regs depth within =
+    let fp_mod : read_sp cpu.registers r_fp ≡ cpu.registers.x r_fp = mod-eq_of_lt (regs.words.0 r_fp omega) in
+    let inside : depth ≤ cpu.registers.x r_fp = omega only (ordered.has_frame, regs.fp, within) in
+    let fp_fit = regs.words.0 r_fp omega in
+    let old = old_address (cpu.registers.x r_fp) depth fp_fit inside in
+    let new = continuation_address this cpu ordered regs depth 0 within in
+    let no_trunc : trunc 64 (cpu.registers.x r_fp - depth) ≡ cpu.registers.x r_fp - depth =
+        mod-eq_of_lt (omega only fp_fit) in
+    let same : trunc 64 (read_sp cpu.registers r_fp - depth) ≡
+        trunc 64 (read_sp cpu.registers r_fp + (2 ^ 64 - depth % 2 ^ 64)) =
+        rw fp_mod (no_trunc ∙ sym old) in
+    let a0 : read_sp cpu.registers r_sp + (this.prepared.plan.size + temporary_bytes - depth) ≡
+        read_sp cpu.registers r_sp + (this.prepared.plan.size + temporary_bytes - depth) + 0 = omega in
+    let b0 : read_sp cpu.registers r_fp - depth + 0 ≡ read_sp cpu.registers r_fp - depth = omega in
+    ap (trunc 64) a0 ∙ new ∙ ap (trunc 64) b0 ∙ same
+
+-- An accepted offset has the same home address, lies in the frame, and is
+-- exactly encodable by the unsigned scaled instruction.
+pub accepted_offset : (size depth : ℕ) (w : Width) (offset : ℕ)
+    → offset_for size depth w ≡ some offset
+    → (offset ≡ size + temporary_bytes - depth) × (byte_count w ≤ depth)
+       × (depth ≤ size + temporary_bytes) × (offset % byte_count w ≡ 0)
+       × (offset / byte_count w < 4096)
+unfolding offset_for
+accepted_offset size depth w offset ok = grind_qf only ok
+
+pub load_choice : (size depth : ℕ) (w : Width) (offset rd : ℕ)
+    → offset_for size depth w ≡ some offset
+    → load_at w false r_sp offset rd ≡ direct_load w offset rd
+unfolding load_at
+load_choice size depth w offset rd ok = let accepted = accepted_offset size depth w offset ok in grind_qf only accepted
+
+pub store_choice : (size depth : ℕ) (w : Width) (offset rs : ℕ)
+    → offset_for size depth w ≡ some offset
+    → store_at w r_sp offset rs ≡ direct_store w offset rs
+unfolding store_at
+store_choice size depth w offset rs ok = let accepted = accepted_offset size depth w offset ok in grind_qf only accepted
+
+-- Exact guard boundaries: full byte range must be inside the frame,
+-- byte alignment must match the access width, and imm12 must not truncate.
+pub reject_over_frame : offset_for 64 321 Bits8 ≡ none
+unfolding offset_for
+reject_over_frame = refl
+
+pub reject_over_access : offset_for 65 1 Bits64 ≡ none
+unfolding offset_for
+reject_over_access = refl
+
+pub reject_misaligned : offset_for 64 9 Bits64 ≡ none
+unfolding offset_for
+reject_misaligned = refl
+
+pub max_scaled8 : offset_for 32512 8 Bits64 ≡ some 32760
+unfolding offset_for
+max_scaled8 = refl
+
+pub reject_scaled8_overflow : offset_for 32520 8 Bits64 ≡ none
+unfolding offset_for
+reject_scaled8_overflow = refl
+
+pub lower_boundary : offset_for 64 320 Bits32 ≡ some 0
+unfolding offset_for
+lower_boundary = refl
+
+pub halfword_alignment : offset_for 64 4 Bits16 ≡ some 316
+unfolding offset_for
+halfword_alignment = refl
+
+-- Reuse the existing instruction execution theorem after choosing the same
+-- emitted code. These wrappers do not remove memory rights or SP alignment.
+mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} where
+  pub direct_load_runs : (size depth : ℕ) (w : Width) (offset rd from : ℕ)
+      (now : State (arm64 abi))
+      → offset_for size depth w ≡ some offset
+      → rd < 31
+      → now.cpu.registers.sp % 16 ≡ 0
+      → all_read (plain_rights (arm64 abi) setting now)
+            (trunc 64 (read_sp now.cpu.registers r_sp + offset)) (byte_count w) ≡ true
+      → AtArm64 setting.image (direct_load w offset rd) from
+      → Runs {setting = setting} {Goal = Goal} (direct_load w offset rd) from now λ cpu.
+          (cpu.bytes ≡ now.cpu.bytes) × SetsSpAllowing rd scratch0
+            (load (byte_count w) (trunc 64 (read_sp now.cpu.registers r_sp + offset)) now.cpu.bytes)
+            now.cpu.registers cpu.registers
+  direct_load_runs size depth w offset rd from now accepted rd_lt aligned readable placed =
+      let eq_code = load_choice size depth w offset rd accepted in
+      rw (← eq_code) (load_at_runs w r_sp offset rd from now omega rd_lt (omega only) (λ _. aligned) readable
+        (subst (λ code. AtArm64 setting.image code from) (sym eq_code) placed))
+
+  pub direct_store_runs : (size depth : ℕ) (w : Width) (offset rs from : ℕ)
+      (now : State (arm64 abi))
+      → offset_for size depth w ≡ some offset
+      → rs < 31
+      → rs ≢ scratch0
+      → now.cpu.registers.sp % 16 ≡ 0
+      → all_write (plain_rights (arm64 abi) setting now)
+            (trunc 64 (read_sp now.cpu.registers r_sp + offset)) (byte_count w) ≡ true
+      → AtArm64 setting.image (direct_store w offset rs) from
+      → Runs {setting = setting} {Goal = Goal} (direct_store w offset rs) from now λ cpu.
+          (cpu.bytes ≡ stored (byte_count w) (trunc 64 (read_sp now.cpu.registers r_sp + offset))
+            (trunc (8 * byte_count w) (now.cpu.registers.x rs)) now.cpu.bytes)
+          × (cpu.registers.sp ≡ now.cpu.registers.sp)
+          × ((i : ℕ) → i ≢ scratch0 → cpu.registers.x i ≡ now.cpu.registers.x i)
+          × (now.cpu.registers.x scratch0 < 2 ^ 64 → cpu.registers.x scratch0 < 2 ^ 64)
+          × SameGprBase now.cpu.registers cpu.registers
+  direct_store_runs size depth w offset rs from now accepted rs_lt ne_s aligned writable placed =
+      let eq_code = store_choice size depth w offset rs accepted in
+      rw (← eq_code) (store_at_runs w r_sp offset rs from now omega rs_lt (omega only) ne_s
+        (λ _. aligned) writable (subst (λ code. AtArm64 setting.image code from) (sym eq_code) placed))
