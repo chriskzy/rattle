@@ -1,0 +1,83 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Concrete, non-vacuous paired source-world / Arm64 memory transitions.
+from Prim.Native.Nat use ℕ, ◌+◌
+from RattleArm64.Memory use acquire_load, empty_arm64_memory, release_store, plain_store, flush_unordered
+from RattleDenotation.Operations use atomic, atomic_load, atomic_store
+from RattleLanguage.Bytes use number_bytes, read_number
+from RattleLanguage.MemoryOp use map_pages
+from RattleLanguage.Syntax use acquire_release
+from RattleLanguage.Target use apple_arm64, little_endian
+from RattleLanguage.Value use no_provenance
+from RattleMachine.History use empty_history
+from RattleMachine.World use World, perform
+from RattleMemory.Memory use perform_memory
+from RattleMemory.Result use done
+from std.List use []
+from std.Option use none, some
+from std.Path use refl, ◌≡◌
+
+abbrev cell : ℕ
+cell = 65536
+
+-- Both source-world and architecture start with a zeroed aligned cell.
+-- Producer's store at age 0 publishes to a distinct thread's acquire.
+-- A failed mapping or transition makes this proposition false, never true.
+abbrev paired : (size value : ℕ) → Type 0
+paired size value =
+    elim (perform_memory apple_arm64 (map_pages 16384) (some cell) []) [
+      | done (some pointer, memory) ↦
+          let initial : World = record { memory = memory; history = empty_history; sleepers = []; trace = [] } in
+          let mem = empty_arm64_memory λ _. 0 in
+          elim (perform apple_arm64 0
+             (atomic acquire_release (atomic_store (number_bytes little_endian size value no_provenance)) pointer size) 0 initial) [
+            | done (_, next) ↦
+              elim (perform apple_arm64 1 (atomic acquire_release atomic_load pointer size) 0 next) [
+                | done (got, _) ↦
+                   elim (release_store mem 0 cell size value) [
+                     | some next_mem ↦
+                       (read_number little_endian size got ≡ some value)
+                       × (acquire_load next_mem 1 cell size ≡ some value)
+                     | none ↦ ⊥
+                   ]
+                | _ ↦ ⊥
+              ]
+            | _ ↦ ⊥
+          ]
+      | _ ↦ ⊥
+    ]
+
+pub cross_width8 : paired 1 239
+cross_width8 = (refl, refl)
+pub cross_width16 : paired 2 48879
+cross_width16 = (refl, refl)
+pub cross_width32 : paired 4 3735928559
+cross_width32 = (refl, refl)
+pub cross_width64 : paired 8 18364758544493064720
+cross_width64 = (refl, refl)
+
+-- The bridge must not pretend that STLR is a plain store; pending
+-- earlier writes prevent release until the architecture flushes them.
+pub pending_release_must_wait :
+    let m = plain_store (empty_arm64_memory λ _. 0) 0 cell 8 42 in
+    release_store m 0 (cell + 8) 8 1 ≡ none
+pending_release_must_wait = refl
+
+pub pending_release_can_continue :
+    let m = plain_store (empty_arm64_memory λ _. 0) 0 cell 8 42 in
+    elim (flush_unordered m 0 0) [
+      | none ↦ ⊥
+      | some drained ↦
+         elim (release_store drained 0 (cell + 8) 8 1) [
+           | none ↦ ⊥
+           | some released ↦
+             (acquire_load released 1 (cell + 8) 8 ≡ some 1)
+             × (acquire_load released 1 cell 8 ≡ some 42)
+         ]
+    ]
+pending_release_can_continue = (refl, refl)
+
+pub misaligned_refused :
+    let m = empty_arm64_memory λ _. 0 in
+    (release_store m 0 (cell + 1) 8 1 ≡ none)
+    × (acquire_load m 1 (cell + 1) 8 ≡ none)
+misaligned_refused = (refl, refl)

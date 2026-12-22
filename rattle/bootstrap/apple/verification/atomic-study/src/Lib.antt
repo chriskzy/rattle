@@ -1,3 +1,4 @@
+pub mod Bridge
 from std.Bool use true
 from RattleArm64.Decode use encode, decode
 from RattleArm64.Syntax use a1, a2, a4, a8, atomic_cas, atomic_rmw, load_acquire, store_release, ldadd, swp, dmb, ish
@@ -87,3 +88,4 @@ pub barrier_encode : encode (dmb ish) ≡ some 3573758911
 barrier_encode = refl
 pub barrier_decode : decode 3573758911 ≡ some (dmb ish)
 barrier_decode = refl
+

@@ -54,3 +54,25 @@ non-owned/unshared misuse, or unsupported target profiles. Only then
 expose swap/CAS/fetch-add and build sharing, thread creation, scheduling,
 TLS and wait/wake on top. This study alone proves neither that bridge nor
 thread safety, and changes no source compiler behavior.
+
+## First source-world bridge receipt
+
+`Bridge.antt` is a separate 9-declaration proof fixture. It couples a
+concrete age-zero source-world release/acquire across two thread IDs
+to the existing ARM64 memory model at each of 8, 16, 32 and 64 bits.
+A failed mapping or either failed transition has type bottom, so the
+positive checks cannot pass vacuously. It also checks that release
+waits for an earlier buffered store, succeeds after flushing, and
+rejects misaligned memory. A mismatched source-only stored value is
+deliberately refused in all four widths.
+
+This does not establish a general invariant over arbitrary message
+ages, world-view changes, and processor states. The existing
+`refinement/arm64/src/Memory.antt` contains
+`acquire_load_refines_world` (latest-value equivalence subject to its
+coupling invariant) and `release_store_commits` (memory update and
+outside-byte preservation). A general bridge still needs to preserve
+the source history/ownership/thread views: source `World.perform_atomic`
+updates them, while Apple Stage 0's deterministic runner only handles
+ordinary memory. Thus the source compiler must continue to reject
+atomic intrinsics until the actual shared-memory simulation is wired.

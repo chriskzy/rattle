@@ -7,9 +7,11 @@ checker=${ANTT:-"$here/../../../../../antt/target/release/antt"}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 "$checker" check --no-cache "$here/src/Lib.antt"
+"$checker" check --no-cache "$here/src/Bridge.antt"
 # Keep relative mount resolution intact by writing absolute paths only into
 # this temporary project. Deliberately flip the acquire/release bit.
 mkdir "$work/src"
+cp "$here/src/Bridge.antt" "$work/src/"
 python3 - "$here" "$work" <<'PY'
 import json,sys,re
 from pathlib import Path
@@ -28,6 +30,22 @@ fi
 grep -q 'TypeMismatch.*store64_encode' "$work/mutation.log"
 grep -q '41 declaration(s) admitted, 1 rejected, 0 with holes' "$work/mutation.log"
 echo "Mutant rejected as expected."
+# Restore opcode fixture, corrupt only the source world's published value,
+# and ensure the four independent source-vs-machine receipts refuse.
+cp "$here/src/Lib.antt" "$work/src/"
+python3 - "$work/src/Bridge.antt" <<'PY_MUTANT'
+from pathlib import Path
+import sys
+p=Path(sys.argv[1]);s=p.read_text()
+old="number_bytes little_endian size value no_provenance"
+assert s.count(old)==1
+p.write_text(s.replace(old,"number_bytes little_endian size 0 no_provenance"))
+PY_MUTANT
+if "$checker" check --no-cache "$work/src/Bridge.antt" > "$work/bridge-mutation.log" 2>&1; then
+  echo "Wrong source value accepted" >&2; exit 1
+fi
+grep -q '5 declaration(s) admitted, 4 rejected, 0 with holes' "$work/bridge-mutation.log"
+echo "Source-world mutation rejected as expected."
 clang -arch arm64 -c "$here/raw.S" -o "$work/raw.o"
 clang -arch arm64 -c "$here/mnem.S" -o "$work/mnem.o"
 cmp "$work/raw.o" "$work/mnem.o"
