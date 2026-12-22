@@ -53,7 +53,7 @@ Next development:
 ## Exact source fixture, first argument group
 
 The generated whole-function certificate is bound to the original emitted
-Mir125 SHA256 2de1441304199a2425e7e16d3ee43612511425f567c0117d49aa9c8428d3e4fb.
+Mir125 SHA256 6f2fe10ebffc10d9435c0213fafa8f72af41d318b3c37a6ac5ff0b9307c6e93b.
 It covers the three private FP32 homes 22,24,26 in the actual 490-local
 source function, not merely an invented subexpression. The declaration
 context, source function identity and derived-function witness are checked

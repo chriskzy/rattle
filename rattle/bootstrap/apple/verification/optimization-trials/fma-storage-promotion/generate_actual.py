@@ -10,7 +10,7 @@ import hashlib
 import sys
 
 ROOT = Path(__file__).resolve().parent
-EXPECTED = "2de1441304199a2425e7e16d3ee43612511425f567c0117d49aa9c8428d3e4fb"
+EXPECTED = "6f2fe10ebffc10d9435c0213fafa8f72af41d318b3c37a6ac5ff0b9307c6e93b"
 raw = Path(sys.argv[1]).read_text()
 assert hashlib.sha256(raw.encode()).hexdigest() == EXPECTED, "unexpected original MIR snapshot"
 
