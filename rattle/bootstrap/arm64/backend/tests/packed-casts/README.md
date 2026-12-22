@@ -68,3 +68,17 @@ rounded MIR result encoding; construct the new float aggregate's
 default FPCR across call entry/return before activating Control's new
 statement case. The unchanged ordinary compiler still rejects the
 unsupported source path.
+
+### Typed input and output bridge
+
+The signed and unsigned input lemmas now compose the typed frame values
+with the actual 128-bit little-endian load and each of the four strict
+MIR rounding operations. The output lemmas prove that writing a packed
+word yields exactly the four float lane words and re-establish the typed
+destination aggregate Holds relation, given the result's lane bounds,
+typing and positive layout depth. This is the data/representation bridge,
+not an enabled Control statement. The remaining obligations are obtaining
+the result typing and bounds from the MIR execution itself, lifting the
+result into the enclosing local/heap/frame agreement, and establishing
+default FPCR along reachable call entry/return paths before selecting
+ordinary source code.
