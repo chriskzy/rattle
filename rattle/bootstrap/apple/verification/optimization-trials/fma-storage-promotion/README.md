@@ -621,3 +621,64 @@ configured-on `d370fc4ba6a51efa7dc8f724eb07e1b89786ad9e90f0ec15d89c5304386af216`
 The configured-on isolated wrapper changed only its gate; tracked default
 remains false. The exact source and object proofs do not relax full source
 contract or provide a compiler-wide speed claim.
+### Stable literal and structured control-flow propagation (exact actual source)
+
+Two optional candidate modes preserve the previous modes unchanged:
+`auto-const-scalars` substitutes stable literals only into supported
+integer operations (never materializes floating constants into native
+FMA recognizer operands); pure dead literal assignments can be swept by
+the existing copying proof. It rewrites 17 constant operands, 20 more
+copy operands, sweeps 150 rather than 116 dead assignments, compacts
+to 344 rather than 378 homes (original 640).
+
+`auto-control-scalars` additionally retains exact equality facts through
+storage bindings, local assignments and stores, intersects all actual
+normal/exit paths at structured branches/blocks, and resets facts at loop
+headers. Every candidate fact has a typed AnTT witness. No pointer or
+allocation/free effects are erased by this pass; unreachable suffixes
+are removed only via existing semantic `cut_short`. The eight-fact
+selection window is a search heuristic, not an execution constraint.
+136 copy rewrites, 15 store operand rewrites, 17 literal operands,
+225 swept assignments and 256 remaining homes. 22/22 discovery controls
+(incl. divergent branch, agreed branch, nested exit1, overwritten
+dependency, loop reset, storage binding, FP operand and division fault
+preservation); exact copied source module/bridge proof, separate cold
+native image. Previous candidate output bodies verified byte-identical
+when constant propagation disabled.
+
+Both configured-on replays used exact parent
+`81e5a625cfacb7465f76d29ef84418ae46cef2fa`, changing only the existing
+dead-storage gate in separate shadows. SP gate not enabled (SP FMA
+candidate previously lost). Constant source bridge 3/0/0 (10,175
+kernel items), image9/0/0 (57,268), SHA256
+`75a9a0c5f0affa9e520c4f46e3062003019722509795107b686dc46636c78c45`.
+Control source bridge3/0/0 (10,167), image9/0/0 (57,260), SHA256
+`2e0273bc7d00f34d6694585cc46426e0602e46b38833d6d67b4344e08b470b3b`.
+Both signed exit37, zero stubs. Static disassembly:
+
+| native source route | nonpadding | LDR | STR | SUB | FMADD | B |
+|---|---:|---:|---:|---:|---:|---:|
+| c99 original |2150|729|593|314|8|80|
+| all-scalar opt-in |1093|233|209|150|8|80|
+| constant |1024|199|175|150|8|80|
+| structured control |811|121|112|86|8|74|
+
+Two randomized balanced 30-block rotations (all five exact executable
+arms once per block; five warmups each; all exit37). Same actual FMA
+source and strongest matching Rust (524,288 output checksum checks plus
+alias controls), launch-inclusive wall and child user+system CPU:
+
+| native executable | wall ms first / second | child CPU ms first / second |
+|---|---:|---:|
+| original current c99 |18.399 / 19.439|17.411 / 18.286|
+| all-scalar enabled |6.857 / 7.142|5.807 / 6.107|
+| constant enabled |5.985 / 6.384|5.029 / 5.286|
+| control enabled |3.901 / 4.239|2.872 / 3.090|
+| strongest matched Rust |2.369 / 2.627|1.364 / 1.502|
+
+Structured control reduces original source wall 78.8/78.2% (4.72/4.59x)
+and CPU83.5/83.1% (6.06/5.92x). Constant-only wall improves12.7/10.6%
+over all-scalar; control further34.8/33.6% over constant. Still 1.65/1.61x
+slower than Rust wall and2.11/2.06x child CPU. Exact opt-in source
+fixture, not generalized compiler speed or default selection claim.
+Raw randomized timing/load/hash records in `fma-control-timings.json`.
