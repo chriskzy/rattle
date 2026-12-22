@@ -5,7 +5,7 @@
 # are changed. Build only into a fresh isolated output directory.
 set -euo pipefail
 if [[ $# != 4 ]]; then
-  echo 'usage: replay.sh <original generated WORK/macos> <fresh output directory> <first|hot|all|joined|baseline> <antt checker executable>' >&2
+  echo 'usage: replay.sh <original generated WORK/macos> <fresh output directory> <first|hot|all|joined|swept|compact|baseline> <antt checker executable>' >&2
   exit 2
 fi
 here=$(cd "$(dirname "$0")" && pwd -P)
@@ -14,7 +14,7 @@ original=$(cd "$1" && pwd -P)
 out="$2"
 variant="$3"
 checker="$4"
-case "$variant" in first|hot|all|joined|baseline) ;; *) exit 2 ;; esac
+case "$variant" in first|hot|all|joined|swept|compact|baseline) ;; *) exit 2 ;; esac
 test -f "$original/src/Mir125.antt"
 test ! -e "$out"
 mkdir -p "$out/src"
@@ -59,6 +59,8 @@ if [[ "$variant" != baseline ]]; then
     hot) cp "$here/bridge/HotBridge.antt" src/ActualBridge.antt ;;
     all) cp "$here/bridge/AllBridge.antt" src/ActualBridge.antt ;;
     joined) cp "$here/bridge/JoinedBridge.antt" src/ActualBridge.antt ;;
+    swept) cp "$here/bridge/SweptBridge.antt" src/ActualBridge.antt ;;
+    compact) cp "$here/bridge/CompactBridge.antt" src/ActualBridge.antt ;;
   esac
   cp "$here/bridge/ActualDarwinTransfer.antt" src/
   printf '\npub mod ActualBridge\npub mod OriginalWhole\npub mod ActualDarwinTransfer\n' >> src/Lib.antt

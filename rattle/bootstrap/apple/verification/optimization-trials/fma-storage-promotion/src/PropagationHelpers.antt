@@ -1,0 +1,41 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ, zero, suc
+from RattleDenotation.Context use Context
+from RattleLanguage.Syntax use Local, Operand, Rvalue, operand
+from RattleLanguage.Proofs.Options use all_at, All
+from RattleMirOptimizer.Propagate use Fact, Facts, Knows, Implies, Assigned, Yields, yields_equal, ignores, equals, Covers, Ending
+from native.List use get_elem?
+from std.Bool use true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Option use some, none, none-ne-some, some-injective
+from std.Path use refl, subst, sym, ◌≡◌
+
+pub empty_implies : (before : Facts) → Implies before []
+empty_implies _ = record {has = λ y fact known. absurd (none-ne-some _ known.found)}
+
+pub empty_assignment : (x : Local) (New : Fact → Type 0) (before : Facts) → Assigned x New before []
+empty_assignment _ _ _ = record {each = λ y fact known. absurd (none-ne-some _ known.found)}
+
+abbrev pub Stable : Local → (Local × Fact) → Type 0
+Stable x entry = (entry.0 ≢ x) × (ignores x entry.1 ≡ true)
+
+pub add_copy : (ctx : Context) (x : Local) (a : Operand) (before : Facts)
+    → ignores x (equals a) ≡ true
+    → All (Stable x) before
+    → Assigned x (Yields ctx before (operand a)) before ((x,equals a) ∷ before)
+add_copy ctx x a before own other = record {each = λ y fact known. check y fact known.position known.found}
+  where
+    check : (y : Local) (fact : Fact) (i : ℕ)
+      → get_elem? ((x,equals a) ∷ before) i ≡ some (y,fact)
+      → (ignores x fact ≡ true) × (((y ≢ x) × Knows before y fact) ⊎ ((y ≡ x) × Yields ctx before (operand a) fact))
+    check y fact zero found =
+      let same : (x,equals a) ≡ (y,fact) = some-injective _ _ found in
+      subst (λ p. (ignores x p.1 ≡ true) × (((p.0 ≢ x) × Knows before p.0 p.1) ⊎ ((p.0 ≡ x) × Yields ctx before (operand a) p.1))) same
+        (own, inr (refl,yields_equal a))
+    check y fact (suc i) found =
+      let (distinct, stable) = all_at (Stable x) before i (y,fact) other found in
+      (stable, inl (distinct,record {position = i; found = found}))
+
+pub exit_covers : (wanted : Ending) → some [] ≡ wanted → Covers (some []) wanted
+exit_covers wanted same = rw (← same) (empty_implies [])

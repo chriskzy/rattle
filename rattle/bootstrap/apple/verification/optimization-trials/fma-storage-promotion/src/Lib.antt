@@ -2,6 +2,11 @@
 pub mod AllLayout
 pub mod AllWhole
 pub mod JoinedWhole
+pub mod PropagationHelpers
+pub mod PropagatedWhole
+pub mod SweptWhole
+pub mod CompactLayout
+pub mod CompactWhole
 pub mod HotLayout
 pub mod HotWhole
 pub mod ActualMir

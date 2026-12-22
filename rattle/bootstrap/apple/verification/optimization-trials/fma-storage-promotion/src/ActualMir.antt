@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: LicenseRef-MITNC-1.0
 -- Extracted directly from Stage0 Mir125 for source fixture main.rt.
--- Raw MIR SHA256 2de1441304199a2425e7e16d3ee43612511425f567c0117d49aa9c8428d3e4fb
+-- Raw MIR SHA256 6f2fe10ebffc10d9435c0213fafa8f72af41d318b3c37a6ac5ff0b9307c6e93b
 -- First FP32 argument subtree SHA256 148a5fbbcd7df4f9375331c3dbfcaac8699ed187d8dbf0fca6541ae9c705c88a
 from Prim.Native.Nat use ℕ
 from RattleIeee.Float use binary32, binary64

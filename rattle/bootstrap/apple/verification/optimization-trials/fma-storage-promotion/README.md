@@ -131,3 +131,40 @@ with its independent cold image verification, requires no stubs and the
 native signed source test's exit37, and exports its disassembly. Never use
 the transformed MIR as a production compiler default without the full
 compiler-selection proof and independent evaluation.
+
+## Further source copy propagation, dead-copy sweep, and live-home compaction
+
+The fifth variant propagates the operand-equality facts across all eight
+actual strict fused operations. The exact whole-body checked pass rewrites
+24 intermediate copies, and each of the mathematical operations' 24
+operands to the original live source value. Its proof uses the existing
+Propagated and Assigned witnesses and preserves evaluation and fault edges.
+A subsequent checked CopiesAt sweep removes the 48 now-unread copy
+assignments. The actual promoted body had 372 assignments, the joined
+body 309, and the swept body 261. All eight fused instructions remain
+strict; no reassociation, contraction or fast-math.
+
+A sixth variant removes 126 absent local homes by an injective type-
+preserving remapping of every read, assignment target and storage binding.
+The promoted 558 local types become 432, compared with 490 in the original.
+Layout and renaming proof 45/0/0, source copy witness 6/0/0; the complete
+actual Darwin source safety transfer checked cold 3/0/0 (10,212 kernel
+items). The individual propagation and sweep certificates checked 3/0/0
+and 7/0/0. All 171 with_storage scopes remain, including their allocation
+and free semantics; this is not an unsound liveness omission of pointer
+writes. Native A/B timing is pending.
+
+Native newer-backend baseline/all/joined images each independently cold
+checked 9/0/0, no stubs, native signature verification and exit37.
+SHA256 baseline 6910f1a11913552082c5b4137175d5313dcc139e34373cb5b71133f5c65a869f;
+all 68 homes d64706b7d888e3c445951acc9f39b8e331b0e231b0982ac729a7ea3c7e238207;
+joined 453738f451f41b840ebbc1ba94c689f66a585f4c1e468a956f5f326110731b63.
+The same newer backend emits 2392 non-padding section instructions for
+baseline, 2423 for all homes (larger frame introduces address materialization),
+2295 for joined. This is a static difference, not measured runtime.
+
+The extra reproducible certificate generators consume the preceding
+checked source body, and the final actual source bridge proves the complete
+sequence of promotions, copy joins, propagation, dead-copy sweep and
+compact renaming. Replay the swept or compact variant in independent
+fresh WORK directories using the same source, checker and backend.
