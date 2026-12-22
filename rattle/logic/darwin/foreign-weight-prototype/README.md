@@ -50,3 +50,76 @@ The full positive and negative replay is:
 ANTT="$PWD/antt/target/release/antt" \
   bash rattle/logic/darwin/foreign-weight-prototype/check.sh "$PWD"
 \`\`\`
+
+## Typed Darwin file-map lifecycle (separate from anonymous mmap)
+
+`compiler/backend/refinement/darwin/src/FileBacked.antt` now defines a
+distinct host-effect interface for a read-only private mapping of an immutable,
+pinned backing. Its descriptor ticket consists of an identity, generation, fd
+and immutable extent. A map request must match the ticket, have a positive
+length and 16 KiB-aligned file offset, stay inside the immutable file, and map
+to a fresh aligned user address range. The success effect fixes the real
+x0–x5 ABI, read-only page protection, logical file bytes, and framing of all
+unrelated pages/RAM. Its refusal effect has MAP_FAILED, bounded errno and
+unchanged permissions. The anonymous MmapOutcome cannot be used to establish
+this effect.
+
+The executable abstract ledger permits one active mapping and one synchronous
+loan at a time. Mapping and loan generations are independent and monotone at
+acquisition. The loan's logical interval must fit the requested bytes, not
+the rounded physical mapping; a loan can neither survive retirement nor
+authorize unmap while borrowed. Formal typed install/retire adapters consume
+the corresponding host-effect witness, and retirement requires that the
+ledger has the exact mapping and no active borrow. Proofs connect each loan
+byte to its frozen file byte, establish allocation/offset bounds, exclude
+physical tail access and stale tokens, and preserve state on failed unmap.
+
+Run the cold AnTT checks and native ASan/UBSan fixture:
+
+```sh
+ANTT="$PWD/antt/target/release/antt" \
+    bash rattle/logic/darwin/foreign-weight-prototype/check-lifecycle.sh
+```
+
+On Apple Silicon the host-effect module checked 35 declarations and its test
+module 38 declarations, with zero rejected declarations or holes. The native
+fixture passed 51,483 controlled offset/length/token cases, 8,256 valid.
+It creates a private file, opens a read-only descriptor, unlinks the name and
+closes the only writer before mapping at a nonzero page-aligned offset.
+Darwin's public mach_vm_region confirms the actual mapped region is readable,
+not writable or executable. The fixture also verifies lease/lifetime
+behavior across descriptor close, exact release, and rejects page-padding
+reads. Three intentionally broken native variants (release during loan,
+padding accepted, stale loan accepted) and a broken proof variant (release
+during loan) were rejected. Neither the native fixture nor these formal
+contracts assert that an arbitrary named file cannot be changed by another
+writer, truncated or replaced.
+
+### Remaining integration bridge, not a performance claim
+
+* The current MIR/denotation allocation operation returns **fresh zero** bytes
+  and is tied to that ownership rule. Named POSIX system calls return scalar
+  results; reinterpreting a returned address as an owned pointer would discard
+  the required freshness/provenance proof. A distinct typed file-map operation
+  must mint a read-only mapped allocation with the exact backing bytes,
+  logical extent and page extent, not reuse anonymous map_pages.
+* A concrete host descriptor registry must establish and retain a truly
+  immutable backing ticket. Inode/fd identity at a single observation,
+  MAP_PRIVATE or O_RDONLY are insufficient. Closing/reusing a descriptor
+  must not rebind a live mapping to another generation. The native fixture's
+  private unnamed file is one deliberately narrow construction; production
+  mapped weights need an explicitly supported immutable backing mechanism.
+* DarwinProcess needs a new file-map transition and matching source event,
+  including VM accounting, W^X and preserved-image proofs, error/errno memory
+  permissions, and read-only ownership plus exact unmap obligations. It must
+  instantiate the FileMapSuccess/Refused and FileUnmapSuccess interfaces above.
+  The existing anonymous map transition is intentionally unchanged.
+* A source/MIR intrinsic and code generator must then produce the typed
+  operation, transfer the resulting pointer provenance and prove its
+  borrow/release contract. Synchronous FFI loans must either be separately
+  proved or explicitly trusted within a bounded contract; arbitrary GPU/FFI
+  calls, retained pointers and overlapping asynchronous loans are not covered.
+
+The already working Apple bootstrap snapshot copy remains the safe source
+fallback. There is still no ordinary Rattle source zero-copy file map,
+compiler-emitted file-map syscall, or measured mmap-vs-copy throughput claim.

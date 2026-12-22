@@ -1,0 +1,309 @@
+-- SPDX-License-Identifier: Apache-2.0
+--
+-- Typed immutable file mapping boundary. Deliberately not a DarwinStep or
+-- MIR intrinsic yet: the caller/host must establish a pinned immutable
+-- backing identity, not just an O_RDONLY descriptor or MAP_PRIVATE.
+--
+-- The state machine owns one mapping at a time and permits a single
+-- synchronous loan. General concurrent borrowers, arbitrary named-file
+-- mutation, descriptor rebinding, and executable/writeable mappings are
+-- outside this contract.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌%◌, ◌<◌, ◌≤◌, ◌^◌
+from RattleArm64.Step use Registers
+from RattleDarwinProcess.Dyld use PageProt, prot_none, prot_ro
+from RattleDarwinProcess.LibSystem use anonymous_mmap_shape, map_failed, map_private, preserves_aapcs64, write_errno
+from RattleDarwinProcess.MachO use align_up_16k, darwin_page_size, vm_prot_read
+from RattleLanguage.Bytes use in_range, range
+from native.Bool use eqb, leb, ltb
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, ◌≡◌
+
+-- This is the immutable byte view that a future host adapter has to pin.
+-- Identity + generation prevent reuse of a numerical fd as another file.
+pub record PinnedBacking : Type 0 where
+  pub identity : ℕ
+  pub generation : ℕ
+  pub fd : ℕ
+  pub extent : ℕ
+  pub bytes : ℕ → ℕ
+  pub byte_values : (i : ℕ) → i < extent → bytes i < 256
+
+pub record MapRequest : Type 0 where
+  pub identity : ℕ
+  pub generation : ℕ
+  pub fd : ℕ
+  pub offset : ℕ
+  pub length : ℕ
+
+abbrev pub map_shape : PinnedBacking → MapRequest → ℕ → Bool
+map_shape backing req base =
+    eqb req.identity backing.identity && eqb req.generation backing.generation &&
+    eqb req.fd backing.fd && ltb req.fd (2 ^ 31) &&
+    ltb 0 req.length && ltb req.length (2 ^ 64) &&
+    ltb req.offset (2 ^ 63) && ltb backing.extent (2 ^ 63) &&
+    eqb (req.offset % darwin_page_size) 0 &&
+    leb req.offset backing.extent && leb req.length (backing.extent - req.offset) &&
+    leb (2 ^ 32) base && eqb (base % darwin_page_size) 0 &&
+    leb (base + align_up_16k req.length) (2 ^ 47 - darwin_page_size)
+
+pub map_within_immutable_extent : (backing : PinnedBacking) (req : MapRequest) (base : ℕ)
+    → map_shape backing req base ≡ true
+    → req.offset + req.length ≤ backing.extent
+map_within_immutable_extent backing req base valid = grind_qf only valid
+
+pub map_matches_descriptor_generation : (backing : PinnedBacking) (req : MapRequest) (base : ℕ)
+    → map_shape backing req base ≡ true
+    → (req.identity ≡ backing.identity) × (req.generation ≡ backing.generation) × (req.fd ≡ backing.fd)
+map_matches_descriptor_generation backing req base valid = grind_qf only valid
+
+pub map_aligned_limited_pages : (backing : PinnedBacking) (req : MapRequest) (base : ℕ)
+    → map_shape backing req base ≡ true
+    → (base % darwin_page_size ≡ 0) ×
+      (base + align_up_16k req.length ≤ 2 ^ 47 - darwin_page_size)
+map_aligned_limited_pages backing req base valid = grind_qf only valid
+
+pub record Mapping : Type 0 where
+  pub generation : ℕ
+  pub identity : ℕ
+  pub backing_generation : ℕ
+  pub file_offset : ℕ
+  pub logical_length : ℕ
+  pub file_extent : ℕ
+  pub base : ℕ
+  pub rounded_length : ℕ
+
+abbrev pub mapping_of : PinnedBacking → MapRequest → ℕ → ℕ → Mapping
+mapping_of backing req base generation = record {
+  generation = generation; identity = backing.identity;
+  backing_generation = backing.generation; file_offset = req.offset;
+  logical_length = req.length; file_extent = backing.extent;
+  base = base; rounded_length = align_up_16k req.length;
+}
+
+pub record Loan : Type 0 where
+  pub map_generation : ℕ
+  pub generation : ℕ
+  pub offset : ℕ
+  pub length : ℕ
+
+pub data Phase : Type 0 where
+  vacant : Phase
+  mapped : Mapping → Phase
+  lent : Mapping → Loan → Phase
+
+pub record Ledger : Type 0 where
+  pub map_generation : ℕ
+  pub loan_generation : ℕ
+  pub releases : ℕ
+  pub phase : Phase
+
+abbrev pub initial : Ledger
+initial = record { map_generation = 0; loan_generation = 0; releases = 0; phase = vacant }
+
+-- fresh is a host observation; the actual proof obligation is no_replacement
+-- in FileMapSuccess below. A boolean is not a proof of kernel page ownership.
+abbrev pub map_new : Ledger → PinnedBacking → MapRequest → ℕ → Bool → Option Ledger
+map_new s backing req base fresh = elim s.phase [
+  | vacant ↦ cond (fresh && map_shape backing req base)
+      (let next = s.map_generation + 1 in
+       some (record s { map_generation = next; phase = mapped (mapping_of backing req base next) })) none
+  | _ ↦ none
+]
+
+abbrev pub loan_allowed : Mapping → (token off len : ℕ) → Bool
+loan_allowed m token off len =
+    eqb token m.generation && ltb 0 len && leb off m.logical_length &&
+    leb len (m.logical_length - off)
+
+abbrev pub acquire : Ledger → (token off len : ℕ) → Option Ledger
+acquire s token off len = elim s.phase [
+  | mapped m ↦ cond (loan_allowed m token off len)
+      (let next = s.loan_generation + 1 in
+       some (record s { loan_generation = next;
+          phase = lent m (record {
+            map_generation = m.generation; generation = next; offset = off; length = len
+          }) })) none
+  | _ ↦ none
+]
+
+abbrev pub retire_loan : Ledger → (map_token loan_token : ℕ) → Option Ledger
+retire_loan s map_token loan_token = elim s.phase [
+  | lent m loan ↦ cond (eqb map_token m.generation && eqb loan_token loan.generation)
+      (some (record s { phase = mapped m })) none
+  | _ ↦ none
+]
+
+abbrev pub unmap : Ledger → (token : ℕ) → Bool → Option Ledger
+unmap s token host_success = elim s.phase [
+  | mapped m ↦ cond (eqb token m.generation && host_success)
+      (some (record s { phase = vacant; releases = s.releases + 1 })) none
+  | _ ↦ none
+]
+
+abbrev pub commit : Ledger → Option Ledger → Ledger
+commit old none = old
+commit _ (some next) = next
+
+pub loan_within_logical_extent : (m : Mapping) (token off len : ℕ)
+    → loan_allowed m token off len ≡ true
+    → off + len ≤ m.logical_length
+loan_within_logical_extent m token off len allowed = grind_qf only allowed
+
+pub loan_byte_within_backing : (m : Mapping) (token off len i : ℕ)
+    → m.file_offset + m.logical_length ≤ m.file_extent
+    → loan_allowed m token off len ≡ true
+    → i < len
+    → m.file_offset + (off + i) < m.file_extent
+loan_byte_within_backing m token off len i extent allowed index =
+    let bounded = loan_within_logical_extent m token off len allowed in
+    omega only (extent, bounded, index)
+
+pub no_release_during_loan : (s : Ledger) (m : Mapping) (loan : Loan) (t : ℕ) (ok : Bool)
+    → unmap (record s { phase = lent m loan }) t ok ≡ none
+no_release_during_loan s m loan t ok = refl
+
+pub no_second_loan : (s : Ledger) (m : Mapping) (loan : Loan) (t off len : ℕ)
+    → acquire (record s { phase = lent m loan }) t off len ≡ none
+no_second_loan s m loan t off len = refl
+
+pub failed_unmap_keeps_ledger :
+    (s : Ledger) (token : ℕ) → commit s (unmap s token false) ≡ s
+failed_unmap_keeps_ledger s token = elim s.phase as (λ phase.
+    commit (record s { phase = phase }) (unmap (record s { phase = phase }) token false)
+      ≡ record s { phase = phase }) [
+  | vacant ↦ refl
+  | mapped m ↦ elim (eqb token m.generation) as (λ test.
+      commit (record s { phase = mapped m })
+        (cond (test && false) (some (record s { phase = vacant; releases = s.releases + 1 })) none)
+      ≡ record s { phase = mapped m }) [ true ↦ refl | false ↦ refl ]
+  | lent _ _ ↦ refl
+]
+
+-- Distinct host-level success effect. There is no arbitrary file-backed
+-- transition yet. Anonymous MmapOutcome remains strictly zero/ANON.
+pub record FileMapSuccess (backing : PinnedBacking) (req : MapRequest) (base : ℕ)
+    (before after : Registers) (ram_old ram_new : ℕ → ℕ)
+    (perms_old perms_new : ℕ → PageProt) : Type 0 where
+  pub shape : map_shape backing req base ≡ true
+  pub hint : before.x 0 ≡ 0
+  pub size : before.x 1 ≡ req.length
+  pub prot : before.x 2 ≡ vm_prot_read
+  pub flags : before.x 3 ≡ map_private
+  pub descriptor : before.x 4 ≡ backing.fd
+  pub offset : before.x 5 ≡ req.offset
+  pub abi : preserves_aapcs64 before after ≡ true
+  pub result : after.x 0 ≡ base
+  pub no_replacement : (addr : ℕ)
+    → in_range (range base (align_up_16k req.length)) addr ≡ true → perms_old addr ≡ prot_none
+  pub read_only : (addr : ℕ)
+    → in_range (range base (align_up_16k req.length)) addr ≡ true → perms_new addr ≡ prot_ro
+  -- Do not claim a logical slice includes mapped page padding.
+  pub source_bytes : (i : ℕ) → i < req.length → ram_new (base + i) ≡ backing.bytes (req.offset + i)
+  pub frame_ram : (addr : ℕ)
+    → in_range (range base (align_up_16k req.length)) addr ≡ false → ram_new addr ≡ ram_old addr
+  pub frame_permissions : (addr : ℕ)
+    → in_range (range base (align_up_16k req.length)) addr ≡ false → perms_new addr ≡ perms_old addr
+
+pub record FileMapRefused (before after : Registers) (errno_addr error : ℕ)
+    (ram_old ram_new : ℕ → ℕ) (perms_old perms_new : ℕ → PageProt) : Type 0 where
+  pub abi : preserves_aapcs64 before after ≡ true
+  pub sentinel : after.x 0 ≡ map_failed
+  pub valid_errno : (0 < error) × (error ≤ 4095)
+  pub only_errno : ram_new ≡ write_errno errno_addr error ram_old
+  pub unchanged_permissions : perms_new ≡ perms_old
+
+pub record FileUnmapSuccess (m : Mapping) (before after : Registers)
+    (ram_old ram_new : ℕ → ℕ) (perms_old perms_new : ℕ → PageProt) : Type 0 where
+  pub start : before.x 0 ≡ m.base
+  pub length : before.x 1 ≡ m.rounded_length
+  pub abi : preserves_aapcs64 before after ≡ true
+  pub success : after.x 0 ≡ 0
+  pub released : (addr : ℕ)
+    → in_range (range m.base m.rounded_length) addr ≡ true → perms_new addr ≡ prot_none
+  pub frame_permissions : (addr : ℕ)
+    → in_range (range m.base m.rounded_length) addr ≡ false → perms_new addr ≡ perms_old addr
+  pub frame_ram : ram_new ≡ ram_old
+
+pub mapped_pages_not_writable :
+    {backing : PinnedBacking} {req : MapRequest} {base : ℕ}
+    {before after : Registers} {ram_old ram_new : ℕ → ℕ}
+    {perms_old perms_new : ℕ → PageProt}
+    (mapped_ok : FileMapSuccess backing req base before after ram_old ram_new perms_old perms_new)
+    (addr : ℕ) → in_range (range base (align_up_16k req.length)) addr ≡ true
+    → (perms_new addr).writable ≡ false
+mapped_pages_not_writable mapped_ok addr inside =
+    ap (λ (p : PageProt). p.writable) (mapped_ok.read_only addr inside)
+
+pub loan_byte_matches_frozen_backing :
+    {backing : PinnedBacking} {req : MapRequest} {base : ℕ}
+    {before after : Registers} {ram_old ram_new : ℕ → ℕ}
+    {perms_old perms_new : ℕ → PageProt}
+    (mapped_ok : FileMapSuccess backing req base before after ram_old ram_new perms_old perms_new)
+    (generation token off len i : ℕ)
+    → loan_allowed (mapping_of backing req base generation) token off len ≡ true
+    → i < len
+    → ram_new (base + (off + i)) ≡ backing.bytes (req.offset + (off + i))
+loan_byte_matches_frozen_backing {backing} {req} {base} mapped_ok generation token off len i allowed index =
+    let bound = loan_within_logical_extent (mapping_of backing req base generation) token off len allowed in
+    mapped_ok.source_bytes (off + i) (omega only (bound, index))
+
+-- These typed adapters can only be called with a host-effect witness, unlike
+-- the abstract map_new/unmap simulation. They are not installed in Process.
+abbrev pub install_with_proof :
+    (s : Ledger) (backing : PinnedBacking) (req : MapRequest) (base : ℕ)
+    {before after : Registers} {ram_old ram_new : ℕ → ℕ}
+    {perms_old perms_new : ℕ → PageProt}
+    → FileMapSuccess backing req base before after ram_old ram_new perms_old perms_new
+    → Option Ledger
+install_with_proof s backing req base _ = map_new s backing req base true
+
+pub installed_generation_increases :
+    (s : Ledger) (backing : PinnedBacking) (req : MapRequest) (base : ℕ)
+    {before after : Registers} {ram_old ram_new : ℕ → ℕ}
+    {perms_old perms_new : ℕ → PageProt}
+    (ok : FileMapSuccess backing req base before after ram_old ram_new perms_old perms_new)
+    → s.phase ≡ vacant
+    → install_with_proof s backing req base ok
+      ≡ some (record s { map_generation = s.map_generation + 1;
+          phase = mapped (mapping_of backing req base (s.map_generation + 1)) })
+installed_generation_increases s backing req base ok ready =
+    grind_qf only (ready, ok.shape)
+
+abbrev pub retire_with_proof :
+    (s : Ledger) (m : Mapping) → s.phase ≡ mapped m
+    → {before after : Registers} {ram_old ram_new : ℕ → ℕ}
+      {perms_old perms_new : ℕ → PageProt}
+    → FileUnmapSuccess m before after ram_old ram_new perms_old perms_new
+    → Option Ledger
+retire_with_proof s m _ _ = unmap s m.generation true
+
+pub retired_with_exact_ownership :
+    (s : Ledger) (m : Mapping) (owns : s.phase ≡ mapped m)
+    {before after : Registers} {ram_old ram_new : ℕ → ℕ}
+    {perms_old perms_new : ℕ → PageProt}
+    (ok : FileUnmapSuccess m before after ram_old ram_new perms_old perms_new)
+    → retire_with_proof s m owns ok
+      ≡ some (record s { phase = vacant; releases = s.releases + 1 })
+retired_with_exact_ownership s m owns ok = grind_qf only owns
+
+pub file_success_not_anonymous :
+    {backing : PinnedBacking} {req : MapRequest} {base : ℕ}
+    {before after : Registers} {ram_old ram_new : ℕ → ℕ}
+    {perms_old perms_new : ℕ → PageProt}
+    (ok : FileMapSuccess backing req base before after ram_old ram_new perms_old perms_new)
+    → anonymous_mmap_shape before ≡ false
+file_success_not_anonymous ok = grind_qf only ok.flags
+
+pub stale_map_token_refuses_loan :
+    (s : Ledger) (m : Mapping) (token off len : ℕ)
+    → eqb token m.generation ≡ false
+    → acquire (record s { phase = mapped m }) token off len ≡ none
+stale_map_token_refuses_loan s m token off len stale = grind_qf only stale
+
+pub stale_loan_token_refuses_retirement :
+    (s : Ledger) (m : Mapping) (loan : Loan) (map_token loan_token : ℕ)
+    → eqb loan_token loan.generation ≡ false
+    → retire_loan (record s { phase = lent m loan }) map_token loan_token ≡ none
+stale_loan_token_refuses_retirement s m loan map_token loan_token stale = grind_qf only stale
