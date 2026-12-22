@@ -1775,6 +1775,10 @@ signed_mod_reg i32 x _ = native.Nat.mod-mod x (2 ^ 32)
 signed_mod_reg i64 x _ = native.Nat.mod-mod x (2 ^ 64)
 signed_mod_reg _ _ never = absurd (false≢true never)
 
+-- A zero-extended computed W value is already in the X-register range.
+pub mod32_mod64 : (x : ℕ) → x % 2 ^ 32 % 2 ^ 64 ≡ x % 2 ^ 32
+mod32_mod64 x = mod-eq_of_lt (omega only (mod-lt x {m = 2 ^ 32} omega))
+
 pub mod64_mod32 : (x : ℕ) → x % 2 ^ 64 % 2 ^ 32 ≡ x % 2 ^ 32
 mod64_mod32 x =
     let dm : x / 2 ^ 64 * 2 ^ 64 + x % 2 ^ 64 ≡ x = div-add-mod' x (2 ^ 64) in
@@ -4256,7 +4260,10 @@ cast hints from to dest src =
                       lets = hints.lets ++ binding (k_int d) i a "omega";
                       machine =
                           cond (is_some kv) hints.machine
-                            (hints.machine ++ machine_facts (k_int d) i);
+                            (hints.machine
+                              ++ cond (eqb (width s) 32 && eqb (width d) 64)
+                                ", RattleApple.Word.mod32_mod64" ""
+                              ++ machine_facts (k_int d) i);
                       mir = cond (is_some kv) hints.mir (hints.mir ++ mir_facts (k_int d) i);
                     }))
                   (cond (not ss && ds)
