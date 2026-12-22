@@ -96,3 +96,26 @@ optimized Rust 3.8688ns; independent best Rust PMULL 1.0682ns vs Rattled
 The experimental FMA source promotion proves actual whole-body derivation
 and current Darwin fcntl footprint equivalence (cold 12/0/0), but is
 not wired into default and has no measured speed gain yet.
+
+## 21:36 UTC checkpoint: source dot schedule and bounded Adler
+
+Scalar wrapping dot4 source u32/u64: three refinements, default 7→5
+instructions; opt-in late multiply-add schedule reduces dependent time
+1.585–1.587→1.069–1.0715ns (32.5–32.6%, roughly 48% greater call rate).
+Unchanged native Rust -O3 1.586–1.589ns also loses to this schedule;
+explicit strongest scheduled Rust 1.0687–1.0723ns is parity, not beaten.
+Independent throughput neutral. Two 36-round eight-arm matched rotations,
+6.4M arithmetic oracle comparisons, four guard mutants detected. Current
+root ordinary/opt-in exact dot objects match measured bytes (SHA prefix
+72c0e2a8… / f91c6b13…); exact source proof3/0/0 each, cold guard43/0/0.
+Root earlier Gray and Morton opt-in objects also byte-identical after
+integration. No broad signed-int8 SDOT source support.
+
+Representative Adler-32 source with proven 5552-byte bound and same
+1.421M-byte input/checksum: bounded modulo deferral 84.00→46.11ms,
+repeat84.711→46.754ms (45.1%/44.8% less elapsed including launch),
+optimized Rust4.375/4.581ms, still 10.54×/10.21× faster. Four-way unrolling
+and weighted folding regressed under the Rattled source compiler. Both
+native and Lean proof of limit and grouped arithmetic are retained; real
+register-residency compiler optimization remains the next blocking step.
+See [dot scheduling](madd-chain-study/README.md) and [Adler batching](adler-block-study/README.md).
