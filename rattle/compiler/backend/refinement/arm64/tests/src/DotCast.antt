@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: Apache-2.0
 from RattleArm64.Decode use decode, encode
-from RattleArm64.Syntax use vec_dot8, vec_icvtf32
+from RattleArm64.Syntax use vec_dot8, vec_icvtf32, vec_zero128
 use RattleArm64.Simd as Sm
 from std.Bool use false, true
 from std.List use [], ◌∷◌
@@ -32,3 +32,13 @@ pub unsigned_edges :
     Sm.vec_icvtf32 false (Sm.pack_lanes 32 [ 0, 1, 0x80000000, 0xffffffff ])
     ≡ Sm.pack_lanes 32 [ 0, 0x3f800000, 0x4f000000, 0x4f800000 ]
 unsigned_edges = refl
+
+
+pub movi_zero_encode : encode (vec_zero128 16) ≡ some 0x6f00e410
+movi_zero_encode = refl
+pub movi_zero_decode : decode 0x6f00e41f ≡ some (vec_zero128 31)
+movi_zero_decode = refl
+pub movi_zero_bad_register : encode (vec_zero128 32) ≡ none
+movi_zero_bad_register = refl
+pub movi_nonzero_unsupported : decode 0x6f00e420 ≡ none
+movi_nonzero_unsupported = refl

@@ -138,6 +138,7 @@ pub data Instr : Type 0 where
   vec_int_neg : (elem_bits rn rd : ℕ) → Instr
   vec_bit : (op : VecBitOp) (rm rn rd : ℕ) → Instr
   vec_mvn : (rn rd : ℕ) → Instr
+  vec_zero128 : (rd : ℕ) → Instr
   vec_shift : (elem_bits : ℕ) (op : VecShiftOp) (amount rn rd : ℕ) → Instr
   vec_dup_gpr : (elem_bits rn rd : ℕ) → Instr
   vec_ins_gpr : (elem_bits lane rn rd : ℕ) → Instr
