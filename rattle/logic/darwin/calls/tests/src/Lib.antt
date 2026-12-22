@@ -154,3 +154,37 @@ open_accepts_a_path_ending_in_zero = refl
 pub open_refuses_a_path_without_its_zero :
     elim (darwin_calls "open") [ some call ↦ call.accepts [ [ 47, 116, 109, 112 ] ] | none ↦ true ] ≡ false
 open_refuses_a_path_without_its_zero = refl
+
+-- Source Apple core exposes these Stage 0 calls. The runtime must preserve
+-- positioned-I/O arguments and distinguish read vs write buffer footprints.
+abbrev positioned_ops : List Value
+positioned_ops = [ Value.int u64 (pos 7), ptr path_at, Value.int u64 (pos 4), Value.int u64 (pos 12345) ]
+
+pub pread_fills_the_requested_range :
+    bind (darwin_calls "pread") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit) positioned_ops)
+    ≡ some (record { arguments = [ 7, 4096, 4, 12345 ]; sent = []; filled = [ record { start = path_at; size = 4 } ] })
+pread_fills_the_requested_range = refl
+
+pub pwrite_sends_the_requested_range :
+    bind (darwin_calls "pwrite") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit) positioned_ops)
+    ≡ some (record { arguments = [ 7, 4096, 4, 12345 ]; sent = [ record { start = path_at; size = 4 } ]; filled = [] })
+pwrite_sends_the_requested_range = refl
+
+pub pipe_fills_two_darwin_ints :
+    bind (darwin_calls "pipe") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit) [ ptr path_at ])
+    ≡ some (record { arguments = [ 4096 ]; sent = []; filled = [ record { start = path_at; size = 8 } ] })
+pipe_fills_two_darwin_ints = refl
+
+-- The path's byte count is a MIR-only operand; the mode is the final
+-- positional argument and enters the Darwin variadic stack separately.
+pub openat_uses_four_posix_arguments :
+    bind (darwin_calls "openat") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ Value.int u64 (pos 4294967294), ptr path_at, Value.int u64 (pos 0xa02), Value.int u64 (pos 0x180), Value.int u64 (pos 16) ])
+    ≡ some (record { arguments = [ 4294967294, 4096, 0xa02, 0x180 ]; sent = [ record { start = path_at; size = 16 } ]; filled = [] })
+openat_uses_four_posix_arguments = refl
+
+pub oversized_pread_has_no_footprint :
+    bind (darwin_calls "pread") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ Value.int u64 (pos 7), ptr path_at, Value.int u64 (pos 67108865), Value.int u64 (pos 0) ])
+    ≡ none
+oversized_pread_has_no_footprint = refl

@@ -111,4 +111,37 @@ pub mod darwin {
 
     #[system_call = "close"]
     pub unsafe fn close(fd: i32) -> isize;
+
+    // These named Darwin calls are consumed by the Stage 0 runtime's
+    // existing Darwin rows. The experimental scalar export compiler
+    // deliberately does not support calling them.
+    #[system_call = "open"]
+    pub unsafe fn open(path: *const u8, flags: i32, mode: u32, path_size: usize) -> isize;
+
+    #[system_call = "openat"]
+    pub unsafe fn openat(directory: i32, path: *const u8, flags: i32, mode: u32, path_size: usize) -> isize;
+
+    #[system_call = "read"]
+    pub unsafe fn read(fd: i32, buffer: *mut u8, count: usize) -> isize;
+
+    #[system_call = "pread"]
+    pub unsafe fn pread(fd: i32, buffer: *mut u8, count: usize, offset: i64) -> isize;
+
+    #[system_call = "pwrite"]
+    pub unsafe fn pwrite(fd: i32, buffer: *const u8, count: usize, offset: i64) -> isize;
+
+    #[system_call = "lseek"]
+    pub unsafe fn lseek(fd: i32, offset: i64, whence: i32) -> isize;
+
+    #[system_call = "ftruncate"]
+    pub unsafe fn ftruncate(fd: i32, length: i64) -> isize;
+
+    #[system_call = "fsync"]
+    pub unsafe fn fsync(fd: i32) -> isize;
+
+    #[system_call = "dup"]
+    pub unsafe fn dup(fd: i32) -> isize;
+
+    #[system_call = "pipe"]
+    pub unsafe fn pipe(fds: *mut i32) -> isize;
 }

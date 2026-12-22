@@ -109,10 +109,14 @@ intrinsics =
 abbrev pub intrinsic_of : Item → Option Intrinsic
 intrinsic_of it =
     let names = filter_map (attribute it) [ "intrinsic", "system_call" ] in
-    -- Only the Apple core declares getpid here. Linux declares it in std.
-    if it.crate == 0 && any (spells "getpid") names
-    then some (of_mir (Mir.system_call "getpid"))
-    else get_elem? (filter_map (λ row. only_if (any (spells row.0) names) row.1) intrinsics) 0
+    -- These names are declared by the Apple bootstrap core, not Linux std.
+    -- Keep the extra source intrinsics scoped to explicit system_call attributes
+    -- on that core; the target's SystemCall table still checks every operand.
+    let apple_calls = [ "getpid", "pread", "pwrite", "ftruncate", "fsync", "dup", "pipe" ] in
+    let apple = filter_map (λ name. only_if
+      (it.crate == 0 && any (spells name) (filter_map (attribute it) [ "system_call" ]))
+      (of_mir (Mir.system_call name))) apple_calls in
+    get_elem? (apple ++ filter_map (λ row. only_if (any (spells row.0) names) row.1) intrinsics) 0
 
 abbrev pub lang_items : Items → LangItems
 lang_items items = record {
