@@ -168,3 +168,43 @@ checked source body, and the final actual source bridge proves the complete
 sequence of promotions, copy joins, propagation, dead-copy sweep and
 compact renaming. Replay the swept or compact variant in independent
 fresh WORK directories using the same source, checker and backend.
+
+## Final matched native source results
+
+All five independent fresh images (identical newer backend, exact original
+source fixture, controlled MIR transformation) passed the ordinary cold
+linked-image gate 9/0/0, no stubs, valid native signatures and exit37.
+All source assertions include 524,288 individual strict fused-operation
+results and alias cases. Swept SHA256
+e9a4e7791dff9d24fab908e6de52e6b2ee3e994f6ac1a59258000d3ccf823645;
+compact SHA256
+f9404dee30105b575ba0e85c3f2cf4118637d4bf06ff5fd4c27dc8772932acab.
+The exact linked backend base is 326a5c93a601dc4041a5b22f0598afbb77e9a60b
+with the guarded-Darwin proof and isolated study-only commits; no compiler
+production code change between these five arms.
+
+Two independent balanced rotating six-arm orders, 36 rounds each,
+discarding six warm-up rounds and retaining 30 measurements per arm.
+Launch-inclusive wall-clock medians in milliseconds, on the same Mac:
+
+| source image | rotation 1 | rotation 2 | nonpadding text instructions |
+|---|---:|---:|---:|
+| baseline | 22.8760 | 22.9392 | 2392 |
+| all 68 promoted homes | 21.9024 | 21.9541 | 2423 |
+| 63 assignment joins | 19.9351 | 20.1366 | 2295 |
+| propagation and dead-copy sweep | 18.1388 | 18.4265 | 2199 |
+| compact 432-live-home renaming | 18.0518 | 18.2464 | 2019 |
+| matched optimised Rust | 3.2200 | 3.3613 | not compared |
+
+End-to-end compact improvement: 1.267x and 1.257x speedup (21.1% and
+20.5% less elapsed wall time), with 15.6% fewer nonpadding static text
+instructions, 31.0% fewer LDR and 16.5% fewer STR. All eight strict
+FMADD remain. Compact remains 5.61x and 5.43x slower than matched Rust;
+this is meaningful actual source progress, not native Rust parity.
+Complete per-run samples and mnemonic counts are in final-timings.json.
+The earlier independent preliminary rotation is also retained.
+
+These results apply only to the exact generated source fixture. The
+offline checked rewrite is not a compiler default or a generic selector.
+No change to allocation/free semantics, FP rounding, NaN handling or
+sticky exception behavior is implied.
