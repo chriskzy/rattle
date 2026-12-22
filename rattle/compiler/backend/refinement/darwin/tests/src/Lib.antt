@@ -36,6 +36,7 @@ from RattleDarwinProcess.Dyld use
 from RattleDarwinProcess.Executable use IsCompiledFrom, LoadedSlicesPreserved, darwin_launched
 from RattleDarwinProcess.Instructions use Action, RunsInstruction, action, cpu_at, instruction_step
 from RattleDarwinProcess.LibSystem use
+    anonymous_mmap_shape,
     MmapOutcome, PosixCallEffect, accepts_thread, can_call_libsystem, is_valid_darwin_prot,
     posix_key_of, prepare_call, preserves_aapcs64, prot_of_darwin_flags, reply_memory, result_value,
     returned_bits, thread_value
@@ -376,12 +377,8 @@ mod _ (p : DarwinProcess) (r : Registers) (live : p.ended ≡ none) (task : p.ta
     (callable : can_call_libsystem r p.mem 0 (p.envs 0).stack ≡ true) where
   abbrev service : (s : LibSysSym) → p.loaded.table.resolve r.pc ≡ some s → Option (Reached p)
   service sym_mmap resolved = do
-    _ ← checked (
-        eqb (r.x 0) 0
-        && eqb (r.x 2) 3
-        && eqb (r.x 3) 0x1002
-        && eqb (r.x 4) (2 ^ 64 - 1)
-        && eqb (r.x 5) 0)
+    shape ← checked (anonymous_mmap_shape r)
+    _ ← checked (eqb (r.x 2) 3)
     size ← checked (eqb (r.x 1) darwin_page_size)
     valid ← checked (is_valid_darwin_prot (r.x 2))
     free ← checked (all_below darwin_page_size (free_byte p.perms))
@@ -393,7 +390,7 @@ mod _ (p : DarwinProcess) (r : Registers) (live : p.ended ≡ none) (task : p.ta
     some (_,
         step_then
           (DarwinStep.call_mmap 0 r after ram perms [] live task resolved callable (
-            MmapOutcome.mmap_ok test_page darwin_page_size (grind_qf only size) (grind_qf only size)
+            MmapOutcome.mmap_ok test_page darwin_page_size shape (grind_qf only size) (grind_qf only size)
               refl omega omega valid (page_free p.perms free) refl abi (λ _ eq. rw eq refl)
               (λ _ eq. rw eq refl) (λ _ eq. rw eq refl) (λ _ eq. rw eq refl) refl))
           stays)
@@ -2056,3 +2053,20 @@ pub signed_copy_library_compiled :
 signed_copy_library_compiled =
     codesign_preserves_library test_sig signed_obj_bytes omega (λ off lt. grind_qf only lt)
       copy_library_compiled
+
+-- The zero-fill contract must not accept file-backed, fixed-address or
+-- nonzero-offset requests, regardless of the kernel's eventual reply.
+pub file_mapping_is_not_anonymous : (before : Registers)
+    → before.x 3 ≡ 2
+    → anonymous_mmap_shape before ≡ false
+file_mapping_is_not_anonymous before flags = grind_qf only flags
+
+pub fixed_address_not_anonymous : (before : Registers)
+    → 0 < before.x 0
+    → anonymous_mmap_shape before ≡ false
+fixed_address_not_anonymous before nonzero = grind_qf only nonzero
+
+pub offset_not_anonymous : (before : Registers)
+    → 0 < before.x 5
+    → anonymous_mmap_shape before ≡ false
+offset_not_anonymous before nonzero = grind_qf only nonzero

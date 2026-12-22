@@ -158,10 +158,23 @@ pub record TlvCallEffect (before after : Registers) (tls_offset : ℕ) : Type 0 
   pub abi : preserves_tlv_abi before after
   pub returns_addr : after.x 0 ≡ trunc 64 (before.tpidrro + tls_offset)
 
+-- This outcome models anonymous-zero memory only. A named/file-descriptor
+-- mapping has neither this zero-fill guarantee nor immutable backing.
+-- Fail closed for any other shape until the separate file-map effect and
+-- its descriptor lifecycle have been integrated.
+abbrev pub anonymous_mmap_shape : Registers → Bool
+anonymous_mmap_shape before =
+    eqb (before.x 0) 0
+    && ltb 0 (before.x 1)
+    && eqb (before.x 3) (map_private + map_anon)
+    && eqb (before.x 4) map_failed
+    && eqb (before.x 5) 0
+
 -- `_mmap(0, len, prot, MAP_PRIVATE|MAP_ANON, -1, 0)` at 16 KiB page granularity with W^X.
 pub data MmapOutcome (before after : Registers) (ram_before ram_after : ℕ → ℕ)
     (perms_before perms_after : ℕ → PageProt) (errno_addr : ℕ) (events : List Event) : Type 0 where
   mmap_ok : (base aligned_len : ℕ)
+      → (anonymous_mmap_shape before ≡ true)
       → (0 < before.x 1)
       → (aligned_len ≡ align_up_16k (before.x 1))
       → (base % darwin_page_size ≡ 0)
@@ -180,14 +193,16 @@ pub data MmapOutcome (before after : Registers) (ram_before ram_after : ℕ → 
       → (events ≡ [])
       → MmapOutcome before after ram_before ram_after perms_before perms_after errno_addr events
   mmap_refused :
-      (after.x 0 ≡ map_failed)
+      (anonymous_mmap_shape before ≡ true)
+      → (after.x 0 ≡ map_failed)
       → (preserves_aapcs64 before after ≡ true)
       → (ram_after ≡ write_errno errno_addr enomem ram_before)
       → (perms_after ≡ perms_before)
       → (events ≡ [ map_refused (before.x 1) ])
       → MmapOutcome before after ram_before ram_after perms_before perms_after errno_addr events
   mmap_invalid_wx :
-      (is_valid_darwin_prot (before.x 2) ≡ false)
+      (anonymous_mmap_shape before ≡ true)
+      → (is_valid_darwin_prot (before.x 2) ≡ false)
       → (after.x 0 ≡ map_failed)
       → (preserves_aapcs64 before after ≡ true)
       → (ram_after ≡ write_errno errno_addr eacces ram_before)

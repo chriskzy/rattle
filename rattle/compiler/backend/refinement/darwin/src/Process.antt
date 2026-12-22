@@ -964,15 +964,15 @@ step_preserves_wx : {a b : DarwinProcess} {lbl : DarwinLabel}
     → HasWxFreePerms b
 step_preserves_wx
       (call_mmap _ before _ _ next_perms _ _ _ _ _
-        (MmapOutcome.mmap_ok base aligned_len _ _ _ _ _ valid_prot _ _ _ _ _ in_p out_p _))
+        (MmapOutcome.mmap_ok base aligned_len _ _ _ _ _ _ valid_prot _ _ _ _ _ in_p out_p _))
       wx =
     λ addr.
       wx_bool_split (in_range (range base aligned_len) addr) (next_perms addr)
         (λ eq. subst (λ pr. is_wx_prot pr ≡ false) (sym (in_p addr eq)) (grind_qf only valid_prot))
         λ eq. subst (λ pr. is_wx_prot pr ≡ false) (sym (out_p addr eq)) (wx addr)
-step_preserves_wx (call_mmap _ _ _ _ _ _ _ _ _ _ (MmapOutcome.mmap_refused _ _ _ keep _)) wx =
+step_preserves_wx (call_mmap _ _ _ _ _ _ _ _ _ _ (MmapOutcome.mmap_refused _ _ _ _ keep _)) wx =
     λ addr. subst (λ fn. is_wx_prot (fn addr) ≡ false) (sym keep) (wx addr)
-step_preserves_wx (call_mmap _ _ _ _ _ _ _ _ _ _ (MmapOutcome.mmap_invalid_wx _ _ _ _ keep _)) wx =
+step_preserves_wx (call_mmap _ _ _ _ _ _ _ _ _ _ (MmapOutcome.mmap_invalid_wx _ _ _ _ _ keep _)) wx =
     λ addr. subst (λ fn. is_wx_prot (fn addr) ≡ false) (sym keep) (wx addr)
 step_preserves_wx (call_munmap _ before _ _ next_perms _ _ _ _ eff) wx = λ addr.
     wx_bool_split (in_range (range (before.x 0) (align_up_16k (before.x 1))) addr) (next_perms addr)
