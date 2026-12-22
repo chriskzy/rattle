@@ -1,0 +1,802 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use RattleArm64.Step as S
+use RattleArm64.Simd as Sm
+use AdlerMirStudy.PackedFour as F
+use AdlerMirStudy.LaneFour as L
+use AdlerMirStudy.Lane32 as N
+use AdlerMirStudy.Dot32Math as D
+use AdlerMirStudy.VectorHot as H
+use AdlerMirStudy.VectorExport as E
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌%◌, ◌^◌, ◌<◌
+from RattleFunction.Processor use Cpu
+from native.Nat use mod-mod
+from std.Bool use false
+from std.Path use refl, ap, sym, ◌∙◌, ◌≡◌
+
+abbrev v : Cpu S.Registers → ℕ → ℕ
+v c = c.registers.v
+abbrev pub updated : F.Four → F.Four
+updated x = F.map (λ t. N.jumpinc + t * N.jumpmul) x
+pub updated_bound : (x : F.Four) → F.bound (updated x)
+updated_bound x = F.map_bound (λ t. N.jumpinc + t * N.jumpmul) x
+pub add_mul_exact : (x : F.Four) →
+ F.add (F.dup N.jumpinc) (F.zip (λ t k. t * k) x (F.dup N.jumpmul)) ≡ updated x
+add_mul_exact x = grind_qf only
+pub packed_update : (x : F.Four) → F.bound x →
+ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc))
+    (Sm.vec_mul 32 4 (F.pack x) (F.pack (F.dup N.jumpmul))) ≡ F.pack (updated x)
+packed_update x bx =
+ let product = F.zip (λ t k. t * k) x (F.dup N.jumpmul) in
+ let pe : Sm.vec_mul 32 4 (F.pack x) (F.pack (F.dup N.jumpmul)) ≡ F.pack product =
+   F.zip4 (λ t k. (t * k) % 2 ^ 32) x (F.dup N.jumpmul) bx (F.dup_bound N.jumpmul)
+    ∙ simp (native.Nat.mod-mod) refl in
+ ap (Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc))) pe
+ ∙ F.zip4 (λ a b. (a + b) % 2 ^ 32) (F.dup N.jumpinc) product (F.dup_bound N.jumpinc)
+      (F.zip_bound (λ t k. t * k) x (F.dup N.jumpmul))
+ ∙ simp (native.Nat.mod-mod) refl
+ ∙ ap F.pack (add_mul_exact x)
+
+pub record Layout : Type 0 where
+ pub g0 : ℕ
+ pub g1 : ℕ
+ pub g2 : ℕ
+ pub g3 : ℕ
+ pub g4 : ℕ
+ pub g5 : ℕ
+ pub g6 : ℕ
+ pub g7 : ℕ
+abbrev pub normal : Layout
+normal = record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}
+pub record Acc : Type 0 where
+ pub t0 : F.Four
+ pub t1 : F.Four
+ pub p0 : F.Four
+ pub p1 : F.Four
+ pub w0 : F.Four
+ pub w1 : F.Four
+abbrev pub acc_bound : Acc → Type 0
+acc_bound a = F.bound a.t0 × F.bound a.t1 × F.bound a.p0 × F.bound a.p1 × F.bound a.w0 × F.bound a.w1
+abbrev pub accum : N.Delay → Acc
+accum d = record {t0 = D.total0 d.sums;t1 = D.total1 d.sums;p0 = D.total0 d.priors;p1 = D.total1 d.priors;w0 = D.weight0 d.sums;w1 = D.weight1 d.sums}
+pub acc_bounds : (d : N.Delay) → acc_bound (accum d)
+acc_bounds d = (D.total0_bound d.sums,D.total1_bound d.sums,D.total0_bound d.priors,D.total1_bound d.priors,D.weight0_bound d.sums,D.weight1_bound d.sums)
+pub record Vectors (c : Cpu S.Registers) (l : Layout) (x : N.Eight) (a : Acc) : Type 0 where
+ pub x0 : v c l.g0 ≡ F.pack x.f0
+ pub x1 : v c l.g1 ≡ F.pack x.f1
+ pub x2 : v c l.g2 ≡ F.pack x.f2
+ pub x3 : v c l.g3 ≡ F.pack x.f3
+ pub x4 : v c l.g4 ≡ F.pack x.f4
+ pub x5 : v c l.g5 ≡ F.pack x.f5
+ pub x6 : v c l.g6 ≡ F.pack x.f6
+ pub x7 : v c l.g7 ≡ F.pack x.f7
+ pub t0 : v c 24 ≡ F.pack a.t0
+ pub t1 : v c 25 ≡ F.pack a.t1
+ pub p0 : v c 26 ≡ F.pack a.p0
+ pub p1 : v c 27 ≡ F.pack a.p1
+ pub w0 : v c 28 ≡ F.pack a.w0
+ pub w1 : v c 29 ≡ F.pack a.w1
+ pub mul : v c 20 ≡ F.pack (F.dup N.jumpmul)
+ pub inc : v c 21 ≡ F.pack (F.dup N.jumpinc)
+ pub ones : v c 23 ≡ D.ones
+ pub weights0 : v c 30 ≡ D.weights 32
+ pub weights1 : v c 31 ≡ D.weights 16
+ pub xb : N.bound x
+ pub ab : acc_bound a
+abbrev pub State : Cpu S.Registers → Layout → N.Delay → Type 0
+State c l d = Vectors c l (N.window d.seed) (accum d)
+abbrev pub rotated : Layout
+rotated = record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 0;g5 = 1;g6 = 2;g7 = 3}
+abbrev pub f01 : Cpu S.Registers → Cpu S.Registers
+f01 c = H.act 0x4eb51eb0 c
+abbrev pub f02 : Cpu S.Registers → Cpu S.Registers
+f02 c = H.act 0x4eb51eb1 (f01 c)
+abbrev pub f03 : Cpu S.Registers → Cpu S.Registers
+f03 c = H.act 0x4eb51eb2 (f02 c)
+abbrev pub f04 : Cpu S.Registers → Cpu S.Registers
+f04 c = H.act 0x4eb51eb3 (f03 c)
+abbrev pub f05 : Cpu S.Registers → Cpu S.Registers
+f05 c = H.act 0x4eb49410 (f04 c)
+abbrev pub f06 : Cpu S.Registers → Cpu S.Registers
+f06 c = H.act 0x4eb49431 (f05 c)
+abbrev pub f07 : Cpu S.Registers → Cpu S.Registers
+f07 c = H.act 0x4eb49452 (f06 c)
+abbrev pub f08 : Cpu S.Registers → Cpu S.Registers
+f08 c = H.act 0x4eb49473 (f07 c)
+abbrev pub f09 : Cpu S.Registers → Cpu S.Registers
+f09 c = H.act 0x4e115a00 (f08 c)
+abbrev pub f010 : Cpu S.Registers → Cpu S.Registers
+f010 c = H.act 0x4e135a41 (f09 c)
+abbrev pub f011 : Cpu S.Registers → Cpu S.Registers
+f011 c = H.act 0x4e015800 (f010 c)
+abbrev pub f012 : Cpu S.Registers → Cpu S.Registers
+f012 c = H.act 0x6e979418 (f011 c)
+abbrev pub f013 : Cpu S.Registers → Cpu S.Registers
+f013 c = H.act 0x6e9e941c (f012 c)
+abbrev pub f0_run : Cpu S.Registers → Cpu S.Registers
+f0_run = f013
+
+pub f0_gen0 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (f08 c) 16 ≡ F.pack (updated x.f0)
+f0_gen0 c x a h =
+ let res : v (f08 c) 16 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f0) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x0,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f0 h.xb.0) ∙ F.packed_mod (updated x.f0)
+
+pub f0_gen1 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (f08 c) 17 ≡ F.pack (updated x.f1)
+f0_gen1 c x a h =
+ let res : v (f08 c) 17 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f1) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x1,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f1 h.xb.1) ∙ F.packed_mod (updated x.f1)
+
+pub f0_gen2 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (f08 c) 18 ≡ F.pack (updated x.f2)
+f0_gen2 c x a h =
+ let res : v (f08 c) 18 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f2) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x2,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f2 h.xb.2) ∙ F.packed_mod (updated x.f2)
+
+pub f0_gen3 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (f08 c) 19 ≡ F.pack (updated x.f3)
+f0_gen3 c x a h =
+ let res : v (f08 c) 19 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f3) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x3,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f3 h.xb.3) ∙ F.packed_mod (updated x.f3)
+
+pub f0_packed : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (f011 c) 0 ≡ D.high_pack (updated x.f0) (updated x.f1) (updated x.f2) (updated x.f3)
+f0_packed c x a h =
+ let u0 = updated x.f0 in let u1 = updated x.f1 in let u2 = updated x.f2 in let u3 = updated x.f3 in
+ let g0 = f0_gen0 c x a h in let g1 = f0_gen1 c x a h in let g2 = f0_gen2 c x a h in let g3 = f0_gen3 c x a h in
+ let eq : v (f011 c) 0 ≡ D.uzp_high u0 u1 u2 u3 =
+   rw (g0,g1,g2,g3) (grind_qf only) in
+ eq ∙ D.uzp_exact u0 u1 u2 u3 (updated_bound x.f0) (updated_bound x.f1) (updated_bound x.f2) (updated_bound x.f3)
+abbrev pub f11 : Cpu S.Registers → Cpu S.Registers
+f11 c = H.act 0x4eb51ea0 c
+abbrev pub f12 : Cpu S.Registers → Cpu S.Registers
+f12 c = H.act 0x4eb51ea1 (f11 c)
+abbrev pub f13 : Cpu S.Registers → Cpu S.Registers
+f13 c = H.act 0x4eb51ea2 (f12 c)
+abbrev pub f14 : Cpu S.Registers → Cpu S.Registers
+f14 c = H.act 0x4eb51ea3 (f13 c)
+abbrev pub f15 : Cpu S.Registers → Cpu S.Registers
+f15 c = H.act 0x4eb49480 (f14 c)
+abbrev pub f16 : Cpu S.Registers → Cpu S.Registers
+f16 c = H.act 0x4eb494a1 (f15 c)
+abbrev pub f17 : Cpu S.Registers → Cpu S.Registers
+f17 c = H.act 0x4eb494c2 (f16 c)
+abbrev pub f18 : Cpu S.Registers → Cpu S.Registers
+f18 c = H.act 0x4eb494e3 (f17 c)
+abbrev pub f19 : Cpu S.Registers → Cpu S.Registers
+f19 c = H.act 0x4e015804 (f18 c)
+abbrev pub f110 : Cpu S.Registers → Cpu S.Registers
+f110 c = H.act 0x4e035845 (f19 c)
+abbrev pub f111 : Cpu S.Registers → Cpu S.Registers
+f111 c = H.act 0x4e055884 (f110 c)
+abbrev pub f112 : Cpu S.Registers → Cpu S.Registers
+f112 c = H.act 0x6e979499 (f111 c)
+abbrev pub f113 : Cpu S.Registers → Cpu S.Registers
+f113 c = H.act 0x6e9f949d (f112 c)
+abbrev pub f1_run : Cpu S.Registers → Cpu S.Registers
+f1_run = f113
+
+pub f1_gen0 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (f18 c) 0 ≡ F.pack (updated x.f4)
+f1_gen0 c x a h =
+ let res : v (f18 c) 0 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f4) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x4,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f4 h.xb.4) ∙ F.packed_mod (updated x.f4)
+
+pub f1_gen1 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (f18 c) 1 ≡ F.pack (updated x.f5)
+f1_gen1 c x a h =
+ let res : v (f18 c) 1 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f5) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x5,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f5 h.xb.5) ∙ F.packed_mod (updated x.f5)
+
+pub f1_gen2 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (f18 c) 2 ≡ F.pack (updated x.f6)
+f1_gen2 c x a h =
+ let res : v (f18 c) 2 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f6) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x6,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f6 h.xb.6) ∙ F.packed_mod (updated x.f6)
+
+pub f1_gen3 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (f18 c) 3 ≡ F.pack (updated x.f7)
+f1_gen3 c x a h =
+ let res : v (f18 c) 3 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f7) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x7,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f7 h.xb.7) ∙ F.packed_mod (updated x.f7)
+
+pub f1_packed : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (f111 c) 4 ≡ D.high_pack (updated x.f4) (updated x.f5) (updated x.f6) (updated x.f7)
+f1_packed c x a h =
+ let u0 = updated x.f4 in let u1 = updated x.f5 in let u2 = updated x.f6 in let u3 = updated x.f7 in
+ let g0 = f1_gen0 c x a h in let g1 = f1_gen1 c x a h in let g2 = f1_gen2 c x a h in let g3 = f1_gen3 c x a h in
+ let eq : v (f111 c) 4 ≡ D.uzp_high u0 u1 u2 u3 =
+   rw (g0,g1,g2,g3) (grind_qf only) in
+ eq ∙ D.uzp_exact u0 u1 u2 u3 (updated_bound x.f4) (updated_bound x.f5) (updated_bound x.f6) (updated_bound x.f7)
+abbrev pub r11 : Cpu S.Registers → Cpu S.Registers
+r11 c = H.act 0x4eb51ea4 c
+abbrev pub r12 : Cpu S.Registers → Cpu S.Registers
+r12 c = H.act 0x4eb51ea5 (r11 c)
+abbrev pub r13 : Cpu S.Registers → Cpu S.Registers
+r13 c = H.act 0x4eb51ea6 (r12 c)
+abbrev pub r14 : Cpu S.Registers → Cpu S.Registers
+r14 c = H.act 0x4eb51ea7 (r13 c)
+abbrev pub r15 : Cpu S.Registers → Cpu S.Registers
+r15 c = H.act 0x4eb49404 (r14 c)
+abbrev pub r16 : Cpu S.Registers → Cpu S.Registers
+r16 c = H.act 0x4eb49425 (r15 c)
+abbrev pub r17 : Cpu S.Registers → Cpu S.Registers
+r17 c = H.act 0x4eb49446 (r16 c)
+abbrev pub r18 : Cpu S.Registers → Cpu S.Registers
+r18 c = H.act 0x4eb49467 (r17 c)
+abbrev pub r19 : Cpu S.Registers → Cpu S.Registers
+r19 c = H.act 0x4e055880 (r18 c)
+abbrev pub r110 : Cpu S.Registers → Cpu S.Registers
+r110 c = H.act 0x4e0758c1 (r19 c)
+abbrev pub r111 : Cpu S.Registers → Cpu S.Registers
+r111 c = H.act 0x4e015800 (r110 c)
+abbrev pub r112 : Cpu S.Registers → Cpu S.Registers
+r112 c = H.act 0x6e979419 (r111 c)
+abbrev pub r113 : Cpu S.Registers → Cpu S.Registers
+r113 c = H.act 0x6e9f941d (r112 c)
+abbrev pub r1_run : Cpu S.Registers → Cpu S.Registers
+r1_run = r113
+
+pub r1_gen0 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 0;g5 = 1;g6 = 2;g7 = 3}) x a →
+ v (r18 c) 4 ≡ F.pack (updated x.f4)
+r1_gen0 c x a h =
+ let res : v (r18 c) 4 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f4) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x4,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f4 h.xb.4) ∙ F.packed_mod (updated x.f4)
+
+pub r1_gen1 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 0;g5 = 1;g6 = 2;g7 = 3}) x a →
+ v (r18 c) 5 ≡ F.pack (updated x.f5)
+r1_gen1 c x a h =
+ let res : v (r18 c) 5 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f5) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x5,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f5 h.xb.5) ∙ F.packed_mod (updated x.f5)
+
+pub r1_gen2 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 0;g5 = 1;g6 = 2;g7 = 3}) x a →
+ v (r18 c) 6 ≡ F.pack (updated x.f6)
+r1_gen2 c x a h =
+ let res : v (r18 c) 6 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f6) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x6,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f6 h.xb.6) ∙ F.packed_mod (updated x.f6)
+
+pub r1_gen3 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 0;g5 = 1;g6 = 2;g7 = 3}) x a →
+ v (r18 c) 7 ≡ F.pack (updated x.f7)
+r1_gen3 c x a h =
+ let res : v (r18 c) 7 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f7) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x7,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f7 h.xb.7) ∙ F.packed_mod (updated x.f7)
+
+pub r1_packed : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 0;g5 = 1;g6 = 2;g7 = 3}) x a →
+ v (r111 c) 0 ≡ D.high_pack (updated x.f4) (updated x.f5) (updated x.f6) (updated x.f7)
+r1_packed c x a h =
+ let u0 = updated x.f4 in let u1 = updated x.f5 in let u2 = updated x.f6 in let u3 = updated x.f7 in
+ let g0 = r1_gen0 c x a h in let g1 = r1_gen1 c x a h in let g2 = r1_gen2 c x a h in let g3 = r1_gen3 c x a h in
+ let eq : v (r111 c) 0 ≡ D.uzp_high u0 u1 u2 u3 =
+   rw (g0,g1,g2,g3) (grind_qf only) in
+ eq ∙ D.uzp_exact u0 u1 u2 u3 (updated_bound x.f4) (updated_bound x.f5) (updated_bound x.f6) (updated_bound x.f7)
+abbrev pub r01 : Cpu S.Registers → Cpu S.Registers
+r01 c = H.act 0x4eb51ea0 c
+abbrev pub r02 : Cpu S.Registers → Cpu S.Registers
+r02 c = H.act 0x4eb51ea1 (r01 c)
+abbrev pub r03 : Cpu S.Registers → Cpu S.Registers
+r03 c = H.act 0x4eb51ea2 (r02 c)
+abbrev pub r04 : Cpu S.Registers → Cpu S.Registers
+r04 c = H.act 0x4eb51ea3 (r03 c)
+abbrev pub r05 : Cpu S.Registers → Cpu S.Registers
+r05 c = H.act 0x4eb49600 (r04 c)
+abbrev pub r06 : Cpu S.Registers → Cpu S.Registers
+r06 c = H.act 0x4eb49621 (r05 c)
+abbrev pub r07 : Cpu S.Registers → Cpu S.Registers
+r07 c = H.act 0x4eb49642 (r06 c)
+abbrev pub r08 : Cpu S.Registers → Cpu S.Registers
+r08 c = H.act 0x4eb49663 (r07 c)
+abbrev pub r09 : Cpu S.Registers → Cpu S.Registers
+r09 c = H.act 0x4e015810 (r08 c)
+abbrev pub r010 : Cpu S.Registers → Cpu S.Registers
+r010 c = H.act 0x4e035851 (r09 c)
+abbrev pub r011 : Cpu S.Registers → Cpu S.Registers
+r011 c = H.act 0x4e115a10 (r010 c)
+abbrev pub r012 : Cpu S.Registers → Cpu S.Registers
+r012 c = H.act 0x6e979618 (r011 c)
+abbrev pub r013 : Cpu S.Registers → Cpu S.Registers
+r013 c = H.act 0x6e9e961c (r012 c)
+abbrev pub r0_run : Cpu S.Registers → Cpu S.Registers
+r0_run = r013
+
+pub r0_gen0 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (r08 c) 0 ≡ F.pack (updated x.f0)
+r0_gen0 c x a h =
+ let res : v (r08 c) 0 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f0) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x0,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f0 h.xb.0) ∙ F.packed_mod (updated x.f0)
+
+pub r0_gen1 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (r08 c) 1 ≡ F.pack (updated x.f1)
+r0_gen1 c x a h =
+ let res : v (r08 c) 1 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f1) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x1,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f1 h.xb.1) ∙ F.packed_mod (updated x.f1)
+
+pub r0_gen2 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (r08 c) 2 ≡ F.pack (updated x.f2)
+r0_gen2 c x a h =
+ let res : v (r08 c) 2 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f2) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x2,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f2 h.xb.2) ∙ F.packed_mod (updated x.f2)
+
+pub r0_gen3 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (r08 c) 3 ≡ F.pack (updated x.f3)
+r0_gen3 c x a h =
+ let res : v (r08 c) 3 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f3) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x3,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f3 h.xb.3) ∙ F.packed_mod (updated x.f3)
+
+pub r0_packed : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (r011 c) 16 ≡ D.high_pack (updated x.f0) (updated x.f1) (updated x.f2) (updated x.f3)
+r0_packed c x a h =
+ let u0 = updated x.f0 in let u1 = updated x.f1 in let u2 = updated x.f2 in let u3 = updated x.f3 in
+ let g0 = r0_gen0 c x a h in let g1 = r0_gen1 c x a h in let g2 = r0_gen2 c x a h in let g3 = r0_gen3 c x a h in
+ let eq : v (r011 c) 16 ≡ D.uzp_high u0 u1 u2 u3 =
+   rw (g0,g1,g2,g3) (grind_qf only) in
+ eq ∙ D.uzp_exact u0 u1 u2 u3 (updated_bound x.f0) (updated_bound x.f1) (updated_bound x.f2) (updated_bound x.f3)
+abbrev pub s01 : Cpu S.Registers → Cpu S.Registers
+s01 c = H.act 0x4eb49c00 c
+abbrev pub s02 : Cpu S.Registers → Cpu S.Registers
+s02 c = H.act 0x4eb58400 (s01 c)
+abbrev pub s03 : Cpu S.Registers → Cpu S.Registers
+s03 c = H.act 0x4eb49c21 (s02 c)
+abbrev pub s04 : Cpu S.Registers → Cpu S.Registers
+s04 c = H.act 0x4eb58421 (s03 c)
+abbrev pub s05 : Cpu S.Registers → Cpu S.Registers
+s05 c = H.act 0x4eb49c42 (s04 c)
+abbrev pub s06 : Cpu S.Registers → Cpu S.Registers
+s06 c = H.act 0x4eb58442 (s05 c)
+abbrev pub s07 : Cpu S.Registers → Cpu S.Registers
+s07 c = H.act 0x4eb49c63 (s06 c)
+abbrev pub s08 : Cpu S.Registers → Cpu S.Registers
+s08 c = H.act 0x4eb58463 (s07 c)
+abbrev pub s09 : Cpu S.Registers → Cpu S.Registers
+s09 c = H.act 0x4e015810 (s08 c)
+abbrev pub s010 : Cpu S.Registers → Cpu S.Registers
+s010 c = H.act 0x4e035851 (s09 c)
+abbrev pub s011 : Cpu S.Registers → Cpu S.Registers
+s011 c = H.act 0x4e115a10 (s010 c)
+abbrev pub s012 : Cpu S.Registers → Cpu S.Registers
+s012 c = H.act 0x6e979618 (s011 c)
+abbrev pub s013 : Cpu S.Registers → Cpu S.Registers
+s013 c = H.act 0x6e9e961c (s012 c)
+abbrev pub s0_run : Cpu S.Registers → Cpu S.Registers
+s0_run = s013
+
+pub s0_gen0 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (s08 c) 0 ≡ F.pack (updated x.f0)
+s0_gen0 c x a h =
+ let res : v (s08 c) 0 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f0) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x0,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f0 h.xb.0) ∙ F.packed_mod (updated x.f0)
+
+pub s0_gen1 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (s08 c) 1 ≡ F.pack (updated x.f1)
+s0_gen1 c x a h =
+ let res : v (s08 c) 1 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f1) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x1,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f1 h.xb.1) ∙ F.packed_mod (updated x.f1)
+
+pub s0_gen2 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (s08 c) 2 ≡ F.pack (updated x.f2)
+s0_gen2 c x a h =
+ let res : v (s08 c) 2 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f2) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x2,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f2 h.xb.2) ∙ F.packed_mod (updated x.f2)
+
+pub s0_gen3 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (s08 c) 3 ≡ F.pack (updated x.f3)
+s0_gen3 c x a h =
+ let res : v (s08 c) 3 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f3) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x3,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f3 h.xb.3) ∙ F.packed_mod (updated x.f3)
+
+pub s0_packed : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (s011 c) 16 ≡ D.high_pack (updated x.f0) (updated x.f1) (updated x.f2) (updated x.f3)
+s0_packed c x a h =
+ let u0 = updated x.f0 in let u1 = updated x.f1 in let u2 = updated x.f2 in let u3 = updated x.f3 in
+ let g0 = s0_gen0 c x a h in let g1 = s0_gen1 c x a h in let g2 = s0_gen2 c x a h in let g3 = s0_gen3 c x a h in
+ let eq : v (s011 c) 16 ≡ D.uzp_high u0 u1 u2 u3 =
+   rw (g0,g1,g2,g3) (grind_qf only) in
+ eq ∙ D.uzp_exact u0 u1 u2 u3 (updated_bound x.f0) (updated_bound x.f1) (updated_bound x.f2) (updated_bound x.f3)
+abbrev pub s11 : Cpu S.Registers → Cpu S.Registers
+s11 c = H.act 0x4eb49c84 c
+abbrev pub s12 : Cpu S.Registers → Cpu S.Registers
+s12 c = H.act 0x4eb58484 (s11 c)
+abbrev pub s13 : Cpu S.Registers → Cpu S.Registers
+s13 c = H.act 0x4eb49ca5 (s12 c)
+abbrev pub s14 : Cpu S.Registers → Cpu S.Registers
+s14 c = H.act 0x4eb584a5 (s13 c)
+abbrev pub s15 : Cpu S.Registers → Cpu S.Registers
+s15 c = H.act 0x4eb49cc6 (s14 c)
+abbrev pub s16 : Cpu S.Registers → Cpu S.Registers
+s16 c = H.act 0x4eb584c6 (s15 c)
+abbrev pub s17 : Cpu S.Registers → Cpu S.Registers
+s17 c = H.act 0x4eb49ce7 (s16 c)
+abbrev pub s18 : Cpu S.Registers → Cpu S.Registers
+s18 c = H.act 0x4eb584e7 (s17 c)
+abbrev pub s19 : Cpu S.Registers → Cpu S.Registers
+s19 c = H.act 0x4e055890 (s18 c)
+abbrev pub s110 : Cpu S.Registers → Cpu S.Registers
+s110 c = H.act 0x4e0758d1 (s19 c)
+abbrev pub s111 : Cpu S.Registers → Cpu S.Registers
+s111 c = H.act 0x4e115a10 (s110 c)
+abbrev pub s112 : Cpu S.Registers → Cpu S.Registers
+s112 c = H.act 0x6e979619 (s111 c)
+abbrev pub s113 : Cpu S.Registers → Cpu S.Registers
+s113 c = H.act 0x6e9f961d (s112 c)
+abbrev pub s1_run : Cpu S.Registers → Cpu S.Registers
+s1_run = s113
+
+pub s1_gen0 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (s18 c) 4 ≡ F.pack (updated x.f4)
+s1_gen0 c x a h =
+ let res : v (s18 c) 4 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f4) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x4,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f4 h.xb.4) ∙ F.packed_mod (updated x.f4)
+
+pub s1_gen1 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (s18 c) 5 ≡ F.pack (updated x.f5)
+s1_gen1 c x a h =
+ let res : v (s18 c) 5 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f5) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x5,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f5 h.xb.5) ∙ F.packed_mod (updated x.f5)
+
+pub s1_gen2 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (s18 c) 6 ≡ F.pack (updated x.f6)
+s1_gen2 c x a h =
+ let res : v (s18 c) 6 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f6) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x6,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f6 h.xb.6) ∙ F.packed_mod (updated x.f6)
+
+pub s1_gen3 : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (s18 c) 7 ≡ F.pack (updated x.f7)
+s1_gen3 c x a h =
+ let res : v (s18 c) 7 ≡ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc)) (Sm.vec_mul 32 4 (F.pack x.f7) (F.pack (F.dup N.jumpmul))) % 2 ^ 128 =
+   rw (h.x7,h.mul,h.inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (packed_update x.f7 h.xb.7) ∙ F.packed_mod (updated x.f7)
+
+pub s1_packed : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (s111 c) 16 ≡ D.high_pack (updated x.f4) (updated x.f5) (updated x.f6) (updated x.f7)
+s1_packed c x a h =
+ let u0 = updated x.f4 in let u1 = updated x.f5 in let u2 = updated x.f6 in let u3 = updated x.f7 in
+ let g0 = s1_gen0 c x a h in let g1 = s1_gen1 c x a h in let g2 = s1_gen2 c x a h in let g3 = s1_gen3 c x a h in
+ let eq : v (s111 c) 16 ≡ D.uzp_high u0 u1 u2 u3 =
+   rw (g0,g1,g2,g3) (grind_qf only) in
+ eq ∙ D.uzp_exact u0 u1 u2 u3 (updated_bound x.f4) (updated_bound x.f5) (updated_bound x.f6) (updated_bound x.f7)
+abbrev pub prior_acc : Acc → Acc
+prior_acc a = record a {p0 = F.add a.p0 a.t0;p1 = F.add a.p1 a.t1}
+abbrev pub update_x0 : N.Eight → N.Eight
+update_x0 x = record x {f0 = updated x.f0;f1 = updated x.f1;f2 = updated x.f2;f3 = updated x.f3}
+abbrev pub update_a0 : N.Eight → Acc → Acc
+update_a0 x a = record a {t0 = F.add a.t0 (D.total4 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3)));w0 = F.add a.w0 (D.weight4 32 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3)))}
+abbrev pub update_x1 : N.Eight → N.Eight
+update_x1 x = record x {f4 = updated x.f4;f5 = updated x.f5;f6 = updated x.f6;f7 = updated x.f7}
+abbrev pub update_a1 : N.Eight → Acc → Acc
+update_a1 x a = record a {t1 = F.add a.t1 (D.total4 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7)));w1 = F.add a.w1 (D.weight4 16 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7)))}
+abbrev pub prior1 : Cpu S.Registers → Cpu S.Registers
+prior1 = H.act 0x4eb8875a
+abbrev pub prior_run : Cpu S.Registers → Cpu S.Registers
+prior_run c = H.act 0x4eb9877b (prior1 c)
+
+pub prior_normal : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a → Vectors (prior_run c) (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x (prior_acc a)
+prior_normal c x a h =
+ record {
+  x0 = h.x0;
+  x1 = h.x1;
+  x2 = h.x2;
+  x3 = h.x3;
+  x4 = h.x4;
+  x5 = h.x5;
+  x6 = h.x6;
+  x7 = h.x7;
+  t0 = h.t0;w0 = h.w0;
+  p0 = rw (h.p0,h.t0) (ap (λ t. t % 2 ^ 128) (F.zip4 (λ u v. (u + v) % 2 ^ 32) a.p0 a.t0 h.ab.2 h.ab.0 ∙ simp (mod-mod) refl) ∙ F.packed_mod (F.add a.p0 a.t0));
+  t1 = h.t1;w1 = h.w1;
+  p1 = rw (h.p1,h.t1) (ap (λ t. t % 2 ^ 128) (F.zip4 (λ u v. (u + v) % 2 ^ 32) a.p1 a.t1 h.ab.3 h.ab.1 ∙ simp (mod-mod) refl) ∙ F.packed_mod (F.add a.p1 a.t1));
+  mul = h.mul;inc = h.inc;ones = h.ones;weights0 = h.weights0;weights1 = h.weights1;xb = h.xb;
+  ab = (h.ab.0,h.ab.1,F.zip_bound (λ u v. u + v) a.p0 a.t0,F.zip_bound (λ u v. u + v) a.p1 a.t1,h.ab.4,h.ab.5);
+ }
+pub prior_rotated : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 0;g5 = 1;g6 = 2;g7 = 3}) x a → Vectors (prior_run c) (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 0;g5 = 1;g6 = 2;g7 = 3}) x (prior_acc a)
+prior_rotated c x a h =
+ record {
+  x0 = h.x0;
+  x1 = h.x1;
+  x2 = h.x2;
+  x3 = h.x3;
+  x4 = h.x4;
+  x5 = h.x5;
+  x6 = h.x6;
+  x7 = h.x7;
+  t0 = h.t0;w0 = h.w0;
+  p0 = rw (h.p0,h.t0) (ap (λ t. t % 2 ^ 128) (F.zip4 (λ u v. (u + v) % 2 ^ 32) a.p0 a.t0 h.ab.2 h.ab.0 ∙ simp (mod-mod) refl) ∙ F.packed_mod (F.add a.p0 a.t0));
+  t1 = h.t1;w1 = h.w1;
+  p1 = rw (h.p1,h.t1) (ap (λ t. t % 2 ^ 128) (F.zip4 (λ u v. (u + v) % 2 ^ 32) a.p1 a.t1 h.ab.3 h.ab.1 ∙ simp (mod-mod) refl) ∙ F.packed_mod (F.add a.p1 a.t1));
+  mul = h.mul;inc = h.inc;ones = h.ones;weights0 = h.weights0;weights1 = h.weights1;xb = h.xb;
+  ab = (h.ab.0,h.ab.1,F.zip_bound (λ u v. u + v) a.p0 a.t0,F.zip_bound (λ u v. u + v) a.p1 a.t1,h.ab.4,h.ab.5);
+ }
+
+pub f0_t : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (f0_run c) 24 ≡ F.pack (F.add a.t0 (D.total4 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3))))
+f0_t c x a h =
+ let b = f0_packed c x a h in
+ rw (b,h.ones,h.t0) (ap (λ t. t % 2 ^ 128) (D.dot_total (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3)) a.t0 (D.high_bound (updated x.f0) (updated_bound x.f0)) (D.high_bound (updated x.f1) (updated_bound x.f1)) (D.high_bound (updated x.f2) (updated_bound x.f2)) (D.high_bound (updated x.f3) (updated_bound x.f3)) h.ab.0)
+ ∙ F.packed_mod (F.add a.t0 (D.total4 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3)))))
+
+pub f0_w : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (f0_run c) 28 ≡ F.pack (F.add a.w0 (D.weight4 32 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3))))
+f0_w c x a h =
+ let b = f0_packed c x a h in
+ rw (b,h.weights0,h.w0) (ap (λ t. t % 2 ^ 128) (D.dot_weight32 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3)) a.w0 (D.high_bound (updated x.f0) (updated_bound x.f0)) (D.high_bound (updated x.f1) (updated_bound x.f1)) (D.high_bound (updated x.f2) (updated_bound x.f2)) (D.high_bound (updated x.f3) (updated_bound x.f3)) h.ab.4)
+ ∙ F.packed_mod (F.add a.w0 (D.weight4 32 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3)))))
+pub f0_step : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a → Vectors (f0_run c) (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) (update_x0 x) (update_a0 x a)
+f0_step c x a h = record {
+ x0 = f0_gen0 c x a h;
+ x1 = f0_gen1 c x a h;
+ x2 = f0_gen2 c x a h;
+ x3 = f0_gen3 c x a h;
+ x4 = h.x4;
+ x5 = h.x5;
+ x6 = h.x6;
+ x7 = h.x7;
+ t0 = f0_t c x a h;
+ t1 = h.t1;
+ p0 = h.p0;
+ p1 = h.p1;
+ w0 = f0_w c x a h;
+ w1 = h.w1;
+ mul = h.mul;inc = h.inc;ones = h.ones;weights0 = h.weights0;weights1 = h.weights1;
+ xb = (updated_bound x.f0,updated_bound x.f1,updated_bound x.f2,updated_bound x.f3,h.xb.4,h.xb.5,h.xb.6,h.xb.7);
+ ab = (F.zip_bound (λ u v. u + v) a.t0 (D.total4 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3))),h.ab.1,h.ab.2,h.ab.3,F.zip_bound (λ u v. u + v) a.w0 (D.weight4 32 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3))),h.ab.5);
+ }
+
+pub f1_t : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (f1_run c) 25 ≡ F.pack (F.add a.t1 (D.total4 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7))))
+f1_t c x a h =
+ let b = f1_packed c x a h in
+ rw (b,h.ones,h.t1) (ap (λ t. t % 2 ^ 128) (D.dot_total (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7)) a.t1 (D.high_bound (updated x.f4) (updated_bound x.f4)) (D.high_bound (updated x.f5) (updated_bound x.f5)) (D.high_bound (updated x.f6) (updated_bound x.f6)) (D.high_bound (updated x.f7) (updated_bound x.f7)) h.ab.1)
+ ∙ F.packed_mod (F.add a.t1 (D.total4 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7)))))
+
+pub f1_w : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (f1_run c) 29 ≡ F.pack (F.add a.w1 (D.weight4 16 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7))))
+f1_w c x a h =
+ let b = f1_packed c x a h in
+ rw (b,h.weights1,h.w1) (ap (λ t. t % 2 ^ 128) (D.dot_weight16 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7)) a.w1 (D.high_bound (updated x.f4) (updated_bound x.f4)) (D.high_bound (updated x.f5) (updated_bound x.f5)) (D.high_bound (updated x.f6) (updated_bound x.f6)) (D.high_bound (updated x.f7) (updated_bound x.f7)) h.ab.5)
+ ∙ F.packed_mod (F.add a.w1 (D.weight4 16 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7)))))
+pub f1_step : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a → Vectors (f1_run c) (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 0;g5 = 1;g6 = 2;g7 = 3}) (update_x1 x) (update_a1 x a)
+f1_step c x a h = record {
+ x0 = h.x0;
+ x1 = h.x1;
+ x2 = h.x2;
+ x3 = h.x3;
+ x4 = f1_gen0 c x a h;
+ x5 = f1_gen1 c x a h;
+ x6 = f1_gen2 c x a h;
+ x7 = f1_gen3 c x a h;
+ t0 = h.t0;
+ t1 = f1_t c x a h;
+ p0 = h.p0;
+ p1 = h.p1;
+ w0 = h.w0;
+ w1 = f1_w c x a h;
+ mul = h.mul;inc = h.inc;ones = h.ones;weights0 = h.weights0;weights1 = h.weights1;
+ xb = (h.xb.0,h.xb.1,h.xb.2,h.xb.3,updated_bound x.f4,updated_bound x.f5,updated_bound x.f6,updated_bound x.f7);
+ ab = (h.ab.0,F.zip_bound (λ u v. u + v) a.t1 (D.total4 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7))),h.ab.2,h.ab.3,h.ab.4,F.zip_bound (λ u v. u + v) a.w1 (D.weight4 16 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7))));
+ }
+
+pub r1_t : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 0;g5 = 1;g6 = 2;g7 = 3}) x a →
+ v (r1_run c) 25 ≡ F.pack (F.add a.t1 (D.total4 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7))))
+r1_t c x a h =
+ let b = r1_packed c x a h in
+ rw (b,h.ones,h.t1) (ap (λ t. t % 2 ^ 128) (D.dot_total (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7)) a.t1 (D.high_bound (updated x.f4) (updated_bound x.f4)) (D.high_bound (updated x.f5) (updated_bound x.f5)) (D.high_bound (updated x.f6) (updated_bound x.f6)) (D.high_bound (updated x.f7) (updated_bound x.f7)) h.ab.1)
+ ∙ F.packed_mod (F.add a.t1 (D.total4 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7)))))
+
+pub r1_w : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 0;g5 = 1;g6 = 2;g7 = 3}) x a →
+ v (r1_run c) 29 ≡ F.pack (F.add a.w1 (D.weight4 16 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7))))
+r1_w c x a h =
+ let b = r1_packed c x a h in
+ rw (b,h.weights1,h.w1) (ap (λ t. t % 2 ^ 128) (D.dot_weight16 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7)) a.w1 (D.high_bound (updated x.f4) (updated_bound x.f4)) (D.high_bound (updated x.f5) (updated_bound x.f5)) (D.high_bound (updated x.f6) (updated_bound x.f6)) (D.high_bound (updated x.f7) (updated_bound x.f7)) h.ab.5)
+ ∙ F.packed_mod (F.add a.w1 (D.weight4 16 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7)))))
+pub r1_step : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 0;g5 = 1;g6 = 2;g7 = 3}) x a → Vectors (r1_run c) (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) (update_x1 x) (update_a1 x a)
+r1_step c x a h = record {
+ x0 = h.x0;
+ x1 = h.x1;
+ x2 = h.x2;
+ x3 = h.x3;
+ x4 = r1_gen0 c x a h;
+ x5 = r1_gen1 c x a h;
+ x6 = r1_gen2 c x a h;
+ x7 = r1_gen3 c x a h;
+ t0 = h.t0;
+ t1 = r1_t c x a h;
+ p0 = h.p0;
+ p1 = h.p1;
+ w0 = h.w0;
+ w1 = r1_w c x a h;
+ mul = h.mul;inc = h.inc;ones = h.ones;weights0 = h.weights0;weights1 = h.weights1;
+ xb = (h.xb.0,h.xb.1,h.xb.2,h.xb.3,updated_bound x.f4,updated_bound x.f5,updated_bound x.f6,updated_bound x.f7);
+ ab = (h.ab.0,F.zip_bound (λ u v. u + v) a.t1 (D.total4 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7))),h.ab.2,h.ab.3,h.ab.4,F.zip_bound (λ u v. u + v) a.w1 (D.weight4 16 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7))));
+ }
+
+pub r0_t : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (r0_run c) 24 ≡ F.pack (F.add a.t0 (D.total4 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3))))
+r0_t c x a h =
+ let b = r0_packed c x a h in
+ rw (b,h.ones,h.t0) (ap (λ t. t % 2 ^ 128) (D.dot_total (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3)) a.t0 (D.high_bound (updated x.f0) (updated_bound x.f0)) (D.high_bound (updated x.f1) (updated_bound x.f1)) (D.high_bound (updated x.f2) (updated_bound x.f2)) (D.high_bound (updated x.f3) (updated_bound x.f3)) h.ab.0)
+ ∙ F.packed_mod (F.add a.t0 (D.total4 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3)))))
+
+pub r0_w : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (r0_run c) 28 ≡ F.pack (F.add a.w0 (D.weight4 32 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3))))
+r0_w c x a h =
+ let b = r0_packed c x a h in
+ rw (b,h.weights0,h.w0) (ap (λ t. t % 2 ^ 128) (D.dot_weight32 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3)) a.w0 (D.high_bound (updated x.f0) (updated_bound x.f0)) (D.high_bound (updated x.f1) (updated_bound x.f1)) (D.high_bound (updated x.f2) (updated_bound x.f2)) (D.high_bound (updated x.f3) (updated_bound x.f3)) h.ab.4)
+ ∙ F.packed_mod (F.add a.w0 (D.weight4 32 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3)))))
+pub r0_step : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 16;g1 = 17;g2 = 18;g3 = 19;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a → Vectors (r0_run c) (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) (update_x0 x) (update_a0 x a)
+r0_step c x a h = record {
+ x0 = r0_gen0 c x a h;
+ x1 = r0_gen1 c x a h;
+ x2 = r0_gen2 c x a h;
+ x3 = r0_gen3 c x a h;
+ x4 = h.x4;
+ x5 = h.x5;
+ x6 = h.x6;
+ x7 = h.x7;
+ t0 = r0_t c x a h;
+ t1 = h.t1;
+ p0 = h.p0;
+ p1 = h.p1;
+ w0 = r0_w c x a h;
+ w1 = h.w1;
+ mul = h.mul;inc = h.inc;ones = h.ones;weights0 = h.weights0;weights1 = h.weights1;
+ xb = (updated_bound x.f0,updated_bound x.f1,updated_bound x.f2,updated_bound x.f3,h.xb.4,h.xb.5,h.xb.6,h.xb.7);
+ ab = (F.zip_bound (λ u v. u + v) a.t0 (D.total4 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3))),h.ab.1,h.ab.2,h.ab.3,F.zip_bound (λ u v. u + v) a.w0 (D.weight4 32 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3))),h.ab.5);
+ }
+
+pub s0_t : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (s0_run c) 24 ≡ F.pack (F.add a.t0 (D.total4 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3))))
+s0_t c x a h =
+ let b = s0_packed c x a h in
+ rw (b,h.ones,h.t0) (ap (λ t. t % 2 ^ 128) (D.dot_total (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3)) a.t0 (D.high_bound (updated x.f0) (updated_bound x.f0)) (D.high_bound (updated x.f1) (updated_bound x.f1)) (D.high_bound (updated x.f2) (updated_bound x.f2)) (D.high_bound (updated x.f3) (updated_bound x.f3)) h.ab.0)
+ ∙ F.packed_mod (F.add a.t0 (D.total4 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3)))))
+
+pub s0_w : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (s0_run c) 28 ≡ F.pack (F.add a.w0 (D.weight4 32 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3))))
+s0_w c x a h =
+ let b = s0_packed c x a h in
+ rw (b,h.weights0,h.w0) (ap (λ t. t % 2 ^ 128) (D.dot_weight32 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3)) a.w0 (D.high_bound (updated x.f0) (updated_bound x.f0)) (D.high_bound (updated x.f1) (updated_bound x.f1)) (D.high_bound (updated x.f2) (updated_bound x.f2)) (D.high_bound (updated x.f3) (updated_bound x.f3)) h.ab.4)
+ ∙ F.packed_mod (F.add a.w0 (D.weight4 32 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3)))))
+pub s0_step : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a → Vectors (s0_run c) (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) (update_x0 x) (update_a0 x a)
+s0_step c x a h = record {
+ x0 = s0_gen0 c x a h;
+ x1 = s0_gen1 c x a h;
+ x2 = s0_gen2 c x a h;
+ x3 = s0_gen3 c x a h;
+ x4 = h.x4;
+ x5 = h.x5;
+ x6 = h.x6;
+ x7 = h.x7;
+ t0 = s0_t c x a h;
+ t1 = h.t1;
+ p0 = h.p0;
+ p1 = h.p1;
+ w0 = s0_w c x a h;
+ w1 = h.w1;
+ mul = h.mul;inc = h.inc;ones = h.ones;weights0 = h.weights0;weights1 = h.weights1;
+ xb = (updated_bound x.f0,updated_bound x.f1,updated_bound x.f2,updated_bound x.f3,h.xb.4,h.xb.5,h.xb.6,h.xb.7);
+ ab = (F.zip_bound (λ u v. u + v) a.t0 (D.total4 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3))),h.ab.1,h.ab.2,h.ab.3,F.zip_bound (λ u v. u + v) a.w0 (D.weight4 32 (L.bytes_of (updated x.f0)) (L.bytes_of (updated x.f1)) (L.bytes_of (updated x.f2)) (L.bytes_of (updated x.f3))),h.ab.5);
+ }
+
+pub s1_t : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (s1_run c) 25 ≡ F.pack (F.add a.t1 (D.total4 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7))))
+s1_t c x a h =
+ let b = s1_packed c x a h in
+ rw (b,h.ones,h.t1) (ap (λ t. t % 2 ^ 128) (D.dot_total (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7)) a.t1 (D.high_bound (updated x.f4) (updated_bound x.f4)) (D.high_bound (updated x.f5) (updated_bound x.f5)) (D.high_bound (updated x.f6) (updated_bound x.f6)) (D.high_bound (updated x.f7) (updated_bound x.f7)) h.ab.1)
+ ∙ F.packed_mod (F.add a.t1 (D.total4 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7)))))
+
+pub s1_w : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a →
+ v (s1_run c) 29 ≡ F.pack (F.add a.w1 (D.weight4 16 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7))))
+s1_w c x a h =
+ let b = s1_packed c x a h in
+ rw (b,h.weights1,h.w1) (ap (λ t. t % 2 ^ 128) (D.dot_weight16 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7)) a.w1 (D.high_bound (updated x.f4) (updated_bound x.f4)) (D.high_bound (updated x.f5) (updated_bound x.f5)) (D.high_bound (updated x.f6) (updated_bound x.f6)) (D.high_bound (updated x.f7) (updated_bound x.f7)) h.ab.5)
+ ∙ F.packed_mod (F.add a.w1 (D.weight4 16 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7)))))
+pub s1_step : (c : Cpu S.Registers) (x : N.Eight) (a : Acc) → Vectors c (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) x a → Vectors (s1_run c) (record {g0 = 0;g1 = 1;g2 = 2;g3 = 3;g4 = 4;g5 = 5;g6 = 6;g7 = 7}) (update_x1 x) (update_a1 x a)
+s1_step c x a h = record {
+ x0 = h.x0;
+ x1 = h.x1;
+ x2 = h.x2;
+ x3 = h.x3;
+ x4 = s1_gen0 c x a h;
+ x5 = s1_gen1 c x a h;
+ x6 = s1_gen2 c x a h;
+ x7 = s1_gen3 c x a h;
+ t0 = h.t0;
+ t1 = s1_t c x a h;
+ p0 = h.p0;
+ p1 = h.p1;
+ w0 = h.w0;
+ w1 = s1_w c x a h;
+ mul = h.mul;inc = h.inc;ones = h.ones;weights0 = h.weights0;weights1 = h.weights1;
+ xb = (h.xb.0,h.xb.1,h.xb.2,h.xb.3,updated_bound x.f4,updated_bound x.f5,updated_bound x.f6,updated_bound x.f7);
+ ab = (h.ab.0,F.zip_bound (λ u v. u + v) a.t1 (D.total4 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7))),h.ab.2,h.ab.3,h.ab.4,F.zip_bound (λ u v. u + v) a.w1 (D.weight4 16 (L.bytes_of (updated x.f4)) (L.bytes_of (updated x.f5)) (L.bytes_of (updated x.f6)) (L.bytes_of (updated x.f7))));
+ }
+abbrev pub bytes_after : N.Eight → N.Eight
+bytes_after x = record {f0 = L.bytes_of (updated x.f0);f1 = L.bytes_of (updated x.f1);f2 = L.bytes_of (updated x.f2);f3 = L.bytes_of (updated x.f3);f4 = L.bytes_of (updated x.f4);f5 = L.bytes_of (updated x.f5);f6 = L.bytes_of (updated x.f6);f7 = L.bytes_of (updated x.f7)}
+pub batch_exact : (seed : ℕ) → bytes_after (N.window seed) ≡ N.batch seed
+batch_exact seed =
+ let lhs = bytes_after (N.window seed) in let rhs = N.batch seed in
+ ap (λ t. record lhs {f0 = t}) (ap L.bytes_of (N.block0_forward seed))
+ ∙ ap (λ t. record lhs {f0 = rhs.f0;f1 = t}) (ap L.bytes_of (N.block1_forward seed))
+ ∙ ap (λ t. record lhs {f0 = rhs.f0;f1 = rhs.f1;f2 = t}) (ap L.bytes_of (N.block2_forward seed))
+ ∙ ap (λ t. record lhs {f0 = rhs.f0;f1 = rhs.f1;f2 = rhs.f2;f3 = t}) (ap L.bytes_of (N.block3_forward seed))
+ ∙ ap (λ t. record lhs {f0 = rhs.f0;f1 = rhs.f1;f2 = rhs.f2;f3 = rhs.f3;f4 = t}) (ap L.bytes_of (N.block4_forward seed))
+ ∙ ap (λ t. record lhs {f0 = rhs.f0;f1 = rhs.f1;f2 = rhs.f2;f3 = rhs.f3;f4 = rhs.f4;f5 = t}) (ap L.bytes_of (N.block5_forward seed))
+ ∙ ap (λ t. record lhs {f0 = rhs.f0;f1 = rhs.f1;f2 = rhs.f2;f3 = rhs.f3;f4 = rhs.f4;f5 = rhs.f5;f6 = t}) (ap L.bytes_of (N.block6_forward seed))
+ ∙ ap (λ t. record rhs {f7 = t}) (ap L.bytes_of (N.block7_forward seed))
+abbrev pub next_acc : N.Eight → Acc → Acc
+next_acc x a = update_a1 x (update_a0 x (prior_acc a))
+pub next_acc_exact : (d : N.Delay) → next_acc (N.window d.seed) (accum d) ≡ accum (N.advance d)
+next_acc_exact d =
+ let lhs = next_acc (N.window d.seed) (accum d) in let rhs = accum (N.advance d) in
+ let batch = bytes_after (N.window d.seed) in let exact = batch_exact d.seed in
+ let t0 : lhs.t0 ≡ rhs.t0 = ap (λ t. F.add (D.total0 d.sums) (D.total0 t)) exact ∙ sym (D.total0_add d.sums (N.batch d.seed)) in
+ let t1 : lhs.t1 ≡ rhs.t1 = ap (λ t. F.add (D.total1 d.sums) (D.total1 t)) exact ∙ sym (D.total1_add d.sums (N.batch d.seed)) in
+ let p0 : lhs.p0 ≡ rhs.p0 = sym (D.total0_add d.priors d.sums) in
+ let p1 : lhs.p1 ≡ rhs.p1 = sym (D.total1_add d.priors d.sums) in
+ let w0 : lhs.w0 ≡ rhs.w0 = ap (λ t. F.add (D.weight0 d.sums) (D.weight0 t)) exact ∙ sym (D.weight0_add d.sums (N.batch d.seed)) in
+ let w1 : lhs.w1 ≡ rhs.w1 = ap (λ t. F.add (D.weight1 d.sums) (D.weight1 t)) exact ∙ sym (D.weight1_add d.sums (N.batch d.seed)) in
+ ap (λ t. record lhs {t0 = t}) t0
+ ∙ ap (λ t. record lhs {t0 = rhs.t0;t1 = t}) t1
+ ∙ ap (λ t. record lhs {t0 = rhs.t0;t1 = rhs.t1;p0 = t}) p0
+ ∙ ap (λ t. record lhs {t0 = rhs.t0;t1 = rhs.t1;p0 = rhs.p0;p1 = t}) p1
+ ∙ ap (λ t. record lhs {t0 = rhs.t0;t1 = rhs.t1;p0 = rhs.p0;p1 = rhs.p1;w0 = t}) w0
+ ∙ ap (λ t. record rhs {w1 = t}) w1
+pub finish_state : (c : Cpu S.Registers) (l : Layout) (d : N.Delay) →
+ Vectors c l (N.advance_lanes (N.window d.seed)) (next_acc (N.window d.seed) (accum d)) → State c l (N.advance d)
+finish_state c l d h =
+ std.Path.subst (λ a. Vectors c l (N.window (N.advance d).seed) a) (next_acc_exact d)
+   (std.Path.subst (λ x. Vectors c l x (next_acc (N.window d.seed) (accum d))) (N.advance_exact d.seed) h)
+
+abbrev pub fwd_run : Cpu S.Registers → Cpu S.Registers
+fwd_run c = f1_run (f0_run (prior_run c))
+pub fwd_state : (c : Cpu S.Registers) (d : N.Delay) → State c normal d → State (fwd_run c) rotated (N.advance d)
+fwd_state c d h =
+ let x = N.window d.seed in let a = accum d in
+ let prior = prior_run c in let pa = prior_acc a in
+ let h0 = prior_normal c x a h in
+ let h1 = f0_step prior x pa h0 in
+ let h2 = f1_step (f0_run prior) (update_x0 x) (update_a0 x pa) h1 in
+ finish_state (fwd_run c) rotated d h2
+
+abbrev pub rev_run : Cpu S.Registers → Cpu S.Registers
+rev_run c = r0_run (r1_run (prior_run c))
+pub rev_state : (c : Cpu S.Registers) (d : N.Delay) → State c rotated d → State (rev_run c) normal (N.advance d)
+rev_state c d h =
+ let x = N.window d.seed in let a = accum d in
+ let prior = prior_run c in let pa = prior_acc a in
+ let h0 = prior_rotated c x a h in
+ let h1 = r1_step prior x pa h0 in
+ let h2 = r0_step (r1_run prior) (update_x1 x) (update_a1 x pa) h1 in
+ finish_state (rev_run c) normal d h2
+
+abbrev pub one_run : Cpu S.Registers → Cpu S.Registers
+one_run c = s1_run (s0_run (prior_run c))
+pub one_state : (c : Cpu S.Registers) (d : N.Delay) → State c normal d → State (one_run c) normal (N.advance d)
+one_state c d h =
+ let x = N.window d.seed in let a = accum d in
+ let prior = prior_run c in let pa = prior_acc a in
+ let h0 = prior_normal c x a h in
+ let h1 = s0_step prior x pa h0 in
+ let h2 = s1_step (s0_run prior) (update_x0 x) (update_a0 x pa) h1 in
+ finish_state (one_run c) normal d h2

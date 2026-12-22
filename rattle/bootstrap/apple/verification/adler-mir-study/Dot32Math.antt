@@ -1,0 +1,107 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use RattleArm64.Simd as Sm
+use AdlerMirStudy.PackedFour as F
+use AdlerMirStudy.LaneFour as L
+use AdlerMirStudy.Lane32 as N
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, ◌<◌
+from std.Bool use false
+from std.List use [], ◌∷◌, ◌++◌
+from std.Path use refl, ap, ◌∙◌, ◌≡◌
+
+abbrev m32 : ℕ
+m32 = 2 ^ 32
+abbrev pub bytes4 : F.Four → ℕ → ℕ → ℕ → ℕ → F.Four
+bytes4 f a b c d = record {x = f.x * a % m32;y = f.y * b % m32;z = f.z * c % m32;w = f.w * d % m32}
+abbrev pub bytes_pack : F.Four → F.Four → F.Four → F.Four → ℕ
+bytes_pack a b c d = Sm.pack_lanes 8 [ a.x , a.y , a.z , a.w , b.x , b.y , b.z , b.w , c.x , c.y , c.z , c.w , d.x , d.y , d.z , d.w ]
+abbrev pub high_pack : F.Four → F.Four → F.Four → F.Four → ℕ
+high_pack a b c d = bytes_pack (L.bytes_of a) (L.bytes_of b) (L.bytes_of c) (L.bytes_of d)
+abbrev pub uzp_high : F.Four → F.Four → F.Four → F.Four → ℕ
+uzp_high a b c d =
+  Sm.vec_uzp2 8 16 (Sm.vec_uzp2 8 16 (F.pack a) (F.pack b)) (Sm.vec_uzp2 8 16 (F.pack c) (F.pack d))
+pub uzp_exact : (a b c d : F.Four) → F.bound a → F.bound b → F.bound c → F.bound d →
+ uzp_high a b c d ≡ high_pack a b c d
+uzp_exact a b c d ba bb bc bd = grind_qf only (ba , bb , bc , bd)
+abbrev pub bound8 : F.Four → Type 0
+bound8 f = (f.x < 256) × (f.y < 256) × (f.z < 256) × (f.w < 256)
+pub high_bound : (f : F.Four) → F.bound f → bound8 (L.bytes_of f)
+high_bound f b = (omega only b.0 , omega only b.1 , omega only b.2 , omega only b.3)
+abbrev pub total4 : F.Four → F.Four → F.Four → F.Four → F.Four
+total4 a b c d = record {x = F.sum a % m32;y = F.sum b % m32;z = F.sum c % m32;w = F.sum d % m32}
+abbrev pub weight4 : ℕ → F.Four → F.Four → F.Four → F.Four → F.Four
+weight4 k a b c d = record {x = ((k - 4) * F.sum a + F.weighted a) % m32;y = ((k - 8) * F.sum b + F.weighted b) % m32;z = ((k - 12) * F.sum c + F.weighted c) % m32;w = ((k - 16) * F.sum d + F.weighted d) % m32}
+abbrev pub ones : ℕ
+ones = Sm.vec_dup 8 16 1
+abbrev pub weights : ℕ → ℕ
+weights k = Sm.pack_lanes 8 [ k , k - 1 , k - 2 , k - 3 , k - 4 , k - 5 , k - 6 , k - 7 , k - 8 , k - 9 , k - 10 , k - 11 , k - 12 , k - 13 , k - 14 , k - 15 ]
+pub dot_total : (a b c d acc : F.Four) → bound8 a → bound8 b → bound8 c → bound8 d → F.bound acc →
+ Sm.vec_dot8_acc false false (bytes_pack a b c d) ones (F.pack acc) ≡ F.pack (F.add acc (total4 a b c d))
+dot_total a b c d acc ba bb bc bd bac = grind_qf only (ba , bb , bc , bd , bac)
+pub dot_weight32 : (a b c d acc : F.Four) → bound8 a → bound8 b → bound8 c → bound8 d → F.bound acc →
+ Sm.vec_dot8_acc false false (bytes_pack a b c d) (weights 32) (F.pack acc) ≡ F.pack (F.add acc (weight4 32 a b c d))
+dot_weight32 a b c d acc ba bb bc bd bac = grind_qf only (ba , bb , bc , bd , bac)
+pub dot_weight16 : (a b c d acc : F.Four) → bound8 a → bound8 b → bound8 c → bound8 d → F.bound acc →
+ Sm.vec_dot8_acc false false (bytes_pack a b c d) (weights 16) (F.pack acc) ≡ F.pack (F.add acc (weight4 16 a b c d))
+dot_weight16 a b c d acc ba bb bc bd bac = grind_qf only (ba , bb , bc , bd , bac)
+
+abbrev pub total0 : N.Eight → F.Four
+total0 f = total4 f.f0 f.f1 f.f2 f.f3
+pub total0_bound : (f : N.Eight) → F.bound (total0 f)
+total0_bound f = (omega,omega,omega,omega)
+pub total0_add : (a b : N.Eight) → total0 (N.add a b) ≡ F.add (total0 a) (total0 b)
+total0_add a b =
+ let lhs = total0 (N.add a b) in let rhs = F.add (total0 a) (total0 b) in
+ let x : lhs.x ≡ rhs.x = grind_qf only in
+ let y : lhs.y ≡ rhs.y = grind_qf only in
+ let z : lhs.z ≡ rhs.z = grind_qf only in
+ let w : lhs.w ≡ rhs.w = grind_qf only in
+ ap (λ t. record lhs {x = t}) x ∙ ap (λ t. record lhs {x = rhs.x;y = t}) y
+ ∙ ap (λ t. record lhs {x = rhs.x;y = rhs.y;z = t}) z ∙ ap (λ t. record rhs {w = t}) w
+
+abbrev pub weight0 : N.Eight → F.Four
+weight0 f = weight4 32 f.f0 f.f1 f.f2 f.f3
+pub weight0_bound : (f : N.Eight) → F.bound (weight0 f)
+weight0_bound f = (omega,omega,omega,omega)
+pub weight0_add : (a b : N.Eight) → weight0 (N.add a b) ≡ F.add (weight0 a) (weight0 b)
+weight0_add a b =
+ let lhs = weight0 (N.add a b) in let rhs = F.add (weight0 a) (weight0 b) in
+ let x : lhs.x ≡ rhs.x = grind_qf only in
+ let y : lhs.y ≡ rhs.y = grind_qf only in
+ let z : lhs.z ≡ rhs.z = grind_qf only in
+ let w : lhs.w ≡ rhs.w = grind_qf only in
+ ap (λ t. record lhs {x = t}) x ∙ ap (λ t. record lhs {x = rhs.x;y = t}) y
+ ∙ ap (λ t. record lhs {x = rhs.x;y = rhs.y;z = t}) z ∙ ap (λ t. record rhs {w = t}) w
+
+abbrev pub total1 : N.Eight → F.Four
+total1 f = total4 f.f4 f.f5 f.f6 f.f7
+pub total1_bound : (f : N.Eight) → F.bound (total1 f)
+total1_bound f = (omega,omega,omega,omega)
+pub total1_add : (a b : N.Eight) → total1 (N.add a b) ≡ F.add (total1 a) (total1 b)
+total1_add a b =
+ let lhs = total1 (N.add a b) in let rhs = F.add (total1 a) (total1 b) in
+ let x : lhs.x ≡ rhs.x = grind_qf only in
+ let y : lhs.y ≡ rhs.y = grind_qf only in
+ let z : lhs.z ≡ rhs.z = grind_qf only in
+ let w : lhs.w ≡ rhs.w = grind_qf only in
+ ap (λ t. record lhs {x = t}) x ∙ ap (λ t. record lhs {x = rhs.x;y = t}) y
+ ∙ ap (λ t. record lhs {x = rhs.x;y = rhs.y;z = t}) z ∙ ap (λ t. record rhs {w = t}) w
+
+abbrev pub weight1 : N.Eight → F.Four
+weight1 f = weight4 16 f.f4 f.f5 f.f6 f.f7
+pub weight1_bound : (f : N.Eight) → F.bound (weight1 f)
+weight1_bound f = (omega,omega,omega,omega)
+pub weight1_add : (a b : N.Eight) → weight1 (N.add a b) ≡ F.add (weight1 a) (weight1 b)
+weight1_add a b =
+ let lhs = weight1 (N.add a b) in let rhs = F.add (weight1 a) (weight1 b) in
+ let x : lhs.x ≡ rhs.x = grind_qf only in
+ let y : lhs.y ≡ rhs.y = grind_qf only in
+ let z : lhs.z ≡ rhs.z = grind_qf only in
+ let w : lhs.w ≡ rhs.w = grind_qf only in
+ ap (λ t. record lhs {x = t}) x ∙ ap (λ t. record lhs {x = rhs.x;y = t}) y
+ ∙ ap (λ t. record lhs {x = rhs.x;y = rhs.y;z = t}) z ∙ ap (λ t. record rhs {w = t}) w
+pub total_sum : (f : N.Eight) → (F.sum (total0 f) + F.sum (total1 f)) % m32 ≡ N.sum f % m32
+total_sum f = grind_qf only
+pub weight_sum : (f : N.Eight) → (F.sum (weight0 f) + F.sum (weight1 f)) % m32 ≡ N.weighted f % m32
+weight_sum f = grind_qf only
+pub reduce_four : (f : F.Four) → F.bound f → Sm.vec_addv32 (F.pack f) ≡ F.sum f % m32
+reduce_four f bounded = grind_qf only bounded

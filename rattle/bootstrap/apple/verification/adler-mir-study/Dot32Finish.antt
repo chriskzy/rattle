@@ -1,0 +1,111 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use RattleArm64.Step as S
+use RattleArm64.Simd as Sm
+use AdlerMirStudy.VectorHot as H
+use AdlerMirStudy.VectorExport as E
+use AdlerMirStudy.PackedFour as F
+use AdlerMirStudy.LaneFour as L
+use AdlerMirStudy.Lane32 as N
+use AdlerMirStudy.Dot32Hot as W
+use AdlerMirStudy.Dot32Math as D
+use AdlerResidencyStudy as M
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌%◌, ◌^◌, ◌<◌, ◌≤◌
+from RattleFunction.Processor use Cpu
+from native.Nat use mod-mod, mod-eq_of_lt
+from std.Bool use false
+from std.Path use refl, ap, sym, ◌∙◌, ◌≡◌
+
+abbrev r : Cpu S.Registers → ℕ → ℕ
+r c = S.read_gpr_w false c.registers
+abbrev v : Cpu S.Registers → ℕ → ℕ
+v c = c.registers.v
+abbrev m32 : ℕ
+m32 = 2 ^ 32
+abbrev pub finish1 : Cpu S.Registers → Cpu S.Registers
+finish1 c = H.act 0x4ebb875a c
+abbrev pub finish2 : Cpu S.Registers → Cpu S.Registers
+finish2 c = H.act 0x4eb98718 (finish1 c)
+abbrev pub finish3 : Cpu S.Registers → Cpu S.Registers
+finish3 c = H.act 0x4ebd879c (finish2 c)
+abbrev pub finish4 : Cpu S.Registers → Cpu S.Registers
+finish4 c = H.act 0x0e1c3ce0 (finish3 c)
+abbrev pub finish5 : Cpu S.Registers → Cpu S.Registers
+finish5 c = H.act 0x4eb1bb50 (finish4 c)
+abbrev pub finish6 : Cpu S.Registers → Cpu S.Registers
+finish6 c = H.act 0x0e043e0c (finish5 c)
+abbrev pub finish7 : Cpu S.Registers → Cpu S.Registers
+finish7 c = H.act 0x5280040d (finish6 c)
+abbrev pub finish8 : Cpu S.Registers → Cpu S.Registers
+finish8 c = H.act 0x1b0d0982 (finish7 c)
+abbrev pub finish9 : Cpu S.Registers → Cpu S.Registers
+finish9 c = H.act 0x1b017d08 (finish8 c)
+abbrev pub finish10 : Cpu S.Registers → Cpu S.Registers
+finish10 c = H.act 0x1b0d0902 (finish9 c)
+abbrev pub finish11 : Cpu S.Registers → Cpu S.Registers
+finish11 c = H.act 0x4eb1bb90 (finish10 c)
+abbrev pub finish12 : Cpu S.Registers → Cpu S.Registers
+finish12 c = H.act 0x0e043e0c (finish11 c)
+abbrev pub finish13 : Cpu S.Registers → Cpu S.Registers
+finish13 c = H.act 0x0b0c0042 (finish12 c)
+abbrev pub finish14 : Cpu S.Registers → Cpu S.Registers
+finish14 c = H.act 0x4eb1bb10 (finish13 c)
+abbrev pub finish15 : Cpu S.Registers → Cpu S.Registers
+finish15 c = H.act 0x0e043e0c (finish14 c)
+abbrev pub finish16 : Cpu S.Registers → Cpu S.Registers
+finish16 c = H.act 0x0b0c0021 (finish15 c)
+abbrev pub finish : Cpu S.Registers → Cpu S.Registers
+finish = finish16
+pub finish_seed : (c : Cpu S.Registers) (d : N.Delay) → W.State c W.normal d → d.seed < m32 → r (finish c) 0 ≡ d.seed
+finish_seed c d h bounded =
+ let same : r (finish c) 0 ≡ Sm.get_lane 32 (v c 7) 3 % m32 = simp (M.mod64_mod32,mod-mod) refl in
+ same ∙ ap (λ t. Sm.get_lane 32 t 3 % m32) h.x7
+ ∙ ap (λ t. t % m32) (F.extract3 (L.window (d.seed % m32)) (L.window_bound (d.seed % m32)))
+ ∙ simp (mod-mod,mod-eq_of_lt bounded) refl
+
+pub p_combined : (c : Cpu S.Registers) (d : N.Delay) → W.State c W.normal d →
+ v (finish1 c) 26 ≡ F.pack (F.add (D.total0 d.priors) (D.total1 d.priors))
+p_combined c d h =
+ rw (h.p0,h.p1) (ap (λ t. t % 2 ^ 128) (F.zip4 (λ x y. (x + y) % m32) (D.total0 d.priors) (D.total1 d.priors) (D.total0_bound d.priors) (D.total1_bound d.priors) ∙ simp (mod-mod) refl)
+ ∙ F.packed_mod (F.add (D.total0 d.priors) (D.total1 d.priors)))
+pub p_sum : (c : Cpu S.Registers) (d : N.Delay) → W.State c W.normal d →
+ r (finish6 c) 12 ≡ N.sum d.priors % m32
+p_sum c d h =
+ let same : r (finish6 c) 12 ≡ Sm.vec_addv32 (v (finish1 c) 26) = grind_qf only in
+ same ∙ ap Sm.vec_addv32 (p_combined c d h)
+ ∙ D.reduce_four (F.add (D.total0 d.priors) (D.total1 d.priors)) (F.zip_bound (λ x y. x + y) (D.total0 d.priors) (D.total1 d.priors))
+ ∙ (let eq : F.sum (F.add (D.total0 d.priors) (D.total1 d.priors)) % m32 ≡ (F.sum (D.total0 d.priors) + F.sum (D.total1 d.priors)) % m32 = grind_qf only in eq)
+ ∙ D.total_sum d.priors
+
+pub w_combined : (c : Cpu S.Registers) (d : N.Delay) → W.State c W.normal d →
+ v (finish3 c) 28 ≡ F.pack (F.add (D.weight0 d.sums) (D.weight1 d.sums))
+w_combined c d h =
+ rw (h.w0,h.w1) (ap (λ t. t % 2 ^ 128) (F.zip4 (λ x y. (x + y) % m32) (D.weight0 d.sums) (D.weight1 d.sums) (D.weight0_bound d.sums) (D.weight1_bound d.sums) ∙ simp (mod-mod) refl)
+ ∙ F.packed_mod (F.add (D.weight0 d.sums) (D.weight1 d.sums)))
+pub w_sum : (c : Cpu S.Registers) (d : N.Delay) → W.State c W.normal d →
+ r (finish12 c) 12 ≡ N.weighted d.sums % m32
+w_sum c d h =
+ let same : r (finish12 c) 12 ≡ Sm.vec_addv32 (v (finish3 c) 28) = grind_qf only in
+ same ∙ ap Sm.vec_addv32 (w_combined c d h)
+ ∙ D.reduce_four (F.add (D.weight0 d.sums) (D.weight1 d.sums)) (F.zip_bound (λ x y. x + y) (D.weight0 d.sums) (D.weight1 d.sums))
+ ∙ (let eq : F.sum (F.add (D.weight0 d.sums) (D.weight1 d.sums)) % m32 ≡ (F.sum (D.weight0 d.sums) + F.sum (D.weight1 d.sums)) % m32 = grind_qf only in eq)
+ ∙ D.weight_sum d.sums
+
+pub t_combined : (c : Cpu S.Registers) (d : N.Delay) → W.State c W.normal d →
+ v (finish2 c) 24 ≡ F.pack (F.add (D.total0 d.sums) (D.total1 d.sums))
+t_combined c d h =
+ rw (h.t0,h.t1) (ap (λ t. t % 2 ^ 128) (F.zip4 (λ x y. (x + y) % m32) (D.total0 d.sums) (D.total1 d.sums) (D.total0_bound d.sums) (D.total1_bound d.sums) ∙ simp (mod-mod) refl)
+ ∙ F.packed_mod (F.add (D.total0 d.sums) (D.total1 d.sums)))
+pub t_sum : (c : Cpu S.Registers) (d : N.Delay) → W.State c W.normal d →
+ r (finish15 c) 12 ≡ N.sum d.sums % m32
+t_sum c d h =
+ let same : r (finish15 c) 12 ≡ Sm.vec_addv32 (v (finish2 c) 24) = grind_qf only in
+ same ∙ ap Sm.vec_addv32 (t_combined c d h)
+ ∙ D.reduce_four (F.add (D.total0 d.sums) (D.total1 d.sums)) (F.zip_bound (λ x y. x + y) (D.total0 d.sums) (D.total1 d.sums))
+ ∙ (let eq : F.sum (F.add (D.total0 d.sums) (D.total1 d.sums)) % m32 ≡ (F.sum (D.total0 d.sums) + F.sum (D.total1 d.sums)) % m32 = grind_qf only in eq)
+ ∙ D.total_sum d.sums
+pub finish_a : (c : Cpu S.Registers) (d : N.Delay) → W.State c W.normal d →
+ r (finish c) 1 ≡ (r c 1 + N.sum d.sums) % m32
+finish_a c d h = grind_qf only (t_sum c d h)
+pub finish_b : (c : Cpu S.Registers) (d : N.Delay) → W.State c W.normal d →
+ r (finish c) 2 ≡ (r c 2 + 32 * r c 8 * r c 1 + 32 * N.sum d.priors + N.weighted d.sums) % m32
+finish_b c d h = grind_qf only (p_sum c d h,w_sum c d h)

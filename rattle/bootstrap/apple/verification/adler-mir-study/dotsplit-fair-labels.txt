@@ -1,0 +1,17 @@
+dotsplit32-tbl-0-tpw.dylib
+dotsplit32-tbl-1-tpw.dylib
+dotsplit32-uzp-0-tpw.dylib
+dotsplit32-uzp-1-tpw.dylib
+Rust32_tbl_t
+Rust32_tbl_w
+Rust32_tbl_tw
+Rust32_tbl_tp
+Rust32_tbl_tpw
+Rust32_uzp_t
+Rust32_uzp_w
+Rust32_uzp_tw
+Rust32_uzp_tp
+Rust32_uzp_tpw
+Rust32tbl
+Rust40
+mode4
