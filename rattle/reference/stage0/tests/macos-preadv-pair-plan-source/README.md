@@ -60,3 +60,5 @@ throughput inference. Raw randomized measurements are results.json and
 repeat.json. Build Rust reference from the adjacent preadv-source fixture
 with rustc -O; replay compare.py with the prior signed pair, planned signed
 pair, and Rust reference paths.
+
+Integrated current source requalification at 22:32 UTC: fixture-local arithmetic proof 15/0/0 and all four named mutants rejected. Exact signed current image SHA256 `d10a8a39a59a5a0d993256d777ba7f099d8a2bd8b13193d0f55303e22793340a`, backend64/0/0 and Image9/0/0, zero stubs/skips; native current callee94 and complete boundary, checksum and cleanup checks passed. 25 rotating comparisons using current prior pair and optimized Rust: CPU prior pair10.126→planned8.877ms (−12.33%, all25 wins), prior separate13.988 (−36.54%), Rust pair5.889ms (50.74% more CPU in Rattled). Wall10.162→8.922ms; 24/25 wins against prior and 0 against matched Rust, which measured6.015ms. Raw integrated-current.json. This is cached positional IO and an explicit typed plan; no compiler-wide Rust parity or real mmap claim.
