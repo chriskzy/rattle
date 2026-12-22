@@ -1,0 +1,42 @@
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ℕ
+from RattleArm64.Decode use encode, decode
+from RattleArm64.Syntax use Instr, branch_reg, ret
+from RattleArm64.FpArithmetic use Op, plus, minus, times
+from RattleArm64.FpArithmeticState use arithmetic_i
+from RattleIeee.Float use Format, binary32, binary64
+from std.List use List, [], map, ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+abbrev leaf : Op → Format → List Instr
+leaf op f = [ arithmetic_i op f 1 0 0, branch_reg ret 30 ]
+abbrev unwrap : Option ℕ → ℕ
+unwrap (some n) = n
+unwrap none = 0
+abbrev rt : Option ℕ → Option Instr
+rt (some n) = decode n
+rt none = none
+pub exact_add_s : map rt (map encode (leaf plus binary32)) ≡ map some (leaf plus binary32)
+exact_add_s = refl
+pub exact_sub_s : map rt (map encode (leaf minus binary32)) ≡ map some (leaf minus binary32)
+exact_sub_s = refl
+pub exact_mul_s : map rt (map encode (leaf times binary32)) ≡ map some (leaf times binary32)
+exact_mul_s = refl
+pub exact_add_d : map rt (map encode (leaf plus binary64)) ≡ map some (leaf plus binary64)
+exact_add_d = refl
+pub exact_sub_d : map rt (map encode (leaf minus binary64)) ≡ map some (leaf minus binary64)
+exact_sub_d = refl
+pub exact_mul_d : map rt (map encode (leaf times binary64)) ≡ map some (leaf times binary64)
+exact_mul_d = refl
+pub add_s : List ℕ
+add_s = map unwrap (map encode (leaf plus binary32))
+pub sub_s : List ℕ
+sub_s = map unwrap (map encode (leaf minus binary32))
+pub mul_s : List ℕ
+mul_s = map unwrap (map encode (leaf times binary32))
+pub add_d : List ℕ
+add_d = map unwrap (map encode (leaf plus binary64))
+pub sub_d : List ℕ
+sub_d = map unwrap (map encode (leaf minus binary64))
+pub mul_d : List ℕ
+mul_d = map unwrap (map encode (leaf times binary64))

@@ -1,0 +1,113 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Typed byte representation and strict arithmetic result in the stack frame.
+from Prim.Native.Nat use ℕ, ◌^◌, ◌<◌, ◌+◌, ◌*◌, ◌%◌
+from Rattle.assembler.specs.Machine use load, stored
+from Rattle.assembler.specs.Lemmas.Bytes use load-lt, load-stored
+from Rattle.x64_refinement.specs.Convention use Holds, bytes_from, word_bytes
+from Rattle.x64_refinement.specs.Internal.Frame use a_float
+from Rattle.x64_refinement.specs.Lemmas.Values use holds_moves, represents_of_holds, word_bytes-load
+from RattleFunction.Agreement use Encodes
+from RattleLanguage.Target use apple_arm64
+from RattleLanguage.Types use Declarations
+from RattleLanguage.Value use float, Provenance
+from RattleLanguage.Operators use binary_value
+from RattleMemory.Memory use Memory
+from RattleIeee.Float use Format, binary32, binary64, is_nan, Float
+from RattleIeee.Bits use of_bits, to_bits, top
+from RattleSep.Proofs.Ieee.Bits use to_bits-lt
+from RattleSep.Proofs.Ieee.Fits use add-fits, sub-fits, mul-fits
+from RattleArm64.Words use trunc, read_le
+from RattleArm64.Simd use fp_bits
+from RattleArm64.FpArithmetic use Op, plus, minus, times, ieee_op, binary_result
+from RattleArm64.FpArithmeticMir use mir_op, strict_binary, mir_defined
+from RattleMiniArm64.Statements.ScalarCasts use output_bytes
+from RattleMiniArm64Proof.ScalarCastHolds use scalar_read_word, scalar_output_holds, out_modulus
+from RattleMiniArm64Proof.A64.State use BytesWellFormed, stored_is_bytes
+from RattleMiniArm64Proof.TargetBridge use as_x86, as_x86_target, holds_to_x86
+from RattleMiniArm64Proof.FloatArithmeticFrame use raw_result
+from native.Nat use mod-eq_of_lt, mod-mod
+from std.Bool use false, true
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Option use some, some-injective
+
+pub format_modulus : (f : Format) → 2 * top f ≡ 2 ^ fp_bits f
+format_modulus binary32 = refl
+format_modulus binary64 = refl
+
+pub arithmetic_bits_bound : (op : Op) (f : Format) (x y : Float)
+    → to_bits f (ieee_op op f x y) < 2 * top f
+arithmetic_bits_bound plus f x y = to_bits-lt f _ (add-fits f x y)
+arithmetic_bits_bound minus f x y = to_bits-lt f _ (sub-fits f x y)
+arithmetic_bits_bound times f x y = to_bits-lt f _ (mul-fits f x y)
+
+pub arithmetic_bound : (op : Op) (f : Format) (a b out : ℕ)
+    → is_nan (ieee_op op f (of_bits f a) (of_bits f b)) ≡ false
+    → binary_value (mir_op op) (float f a) (float f b) ≡ some (float f out)
+    → out < 2 ^ fp_bits f
+arithmetic_bound op f a b out valid semantic =
+    let result = ieee_op op f (of_bits f a) (of_bits f b) in
+    let exact : binary_value (mir_op op) (float f a) (float f b) ≡ some (float f (to_bits f result)) =
+        strict_binary op f a b ∙ rw valid refl in
+    let same : out ≡ to_bits f result = cc only (some-injective _ _ (sym semantic ∙ exact)) in
+    rw same (rw (← format_modulus f) (arithmetic_bits_bound op f (of_bits f a) (of_bits f b)))
+
+pub read_word : (f : Format) (address : ℕ) (bytes : ℕ → ℕ)
+    → trunc (fp_bits f) (read_le (output_bytes f) bytes address) ≡ load (output_bytes f) address bytes
+read_word binary32 address bytes = scalar_read_word false address bytes
+read_word binary64 address bytes = scalar_read_word true address bytes
+
+mod _ (d : Declarations) (arm : d.target ≡ apple_arm64) (Describes : Provenance → Type 0) (memory : Memory) where
+  pub input_holds : (f : Format) (bits address : ℕ) (bytes : ℕ → ℕ)
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory) (float f bits) (bytes_from address bytes)
+      → (bits < 2 ^ fp_bits f) × (load (output_bytes f) address bytes ≡ bits)
+  input_holds binary32 bits address bytes bf held =
+      let word = load 4 address bytes in
+      let small : word < 2 ^ 32 = load-lt 4 address bytes in
+      let word_holds : Holds (as_x86 d) (Encodes Describes memory) (float binary32 bits) (word_bytes word) =
+          holds_moves (word_bytes word) (holds_to_x86 arm held) λ i low.
+            word_bytes-load 4 address i bytes low ∙ mod-eq_of_lt (bf (address + i)) in
+      let (pattern, same) = represents_of_holds (as_x86 d) (as_x86_target d) Describes memory word (float binary32 bits)
+          (a_float binary32) refl (omega only small) word_holds in
+      (grind_qf only pattern, grind_qf only (same, small))
+  input_holds binary64 bits address bytes bf held =
+      let word = load 8 address bytes in
+      let small : word < 2 ^ 64 = load-lt 8 address bytes in
+      let word_holds : Holds (as_x86 d) (Encodes Describes memory) (float binary64 bits) (word_bytes word) =
+          holds_moves (word_bytes word) (holds_to_x86 arm held) λ i low.
+            word_bytes-load 8 address i bytes low ∙ mod-eq_of_lt (bf (address + i)) in
+      let (pattern, same) = represents_of_holds (as_x86 d) (as_x86_target d) Describes memory word (float binary64 bits)
+          (a_float binary64) refl small word_holds in
+      (grind_qf only pattern, grind_qf only (same, small))
+
+  pub result_holds : (op : Op) (f : Format) (a b left right dst : ℕ) (bytes : ℕ → ℕ)
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory) (float f a) (bytes_from left bytes)
+      → Holds d (Encodes Describes memory) (float f b) (bytes_from right bytes)
+      → is_nan (ieee_op op f (of_bits f a) (of_bits f b)) ≡ false
+      → (out : ℕ) × (binary_value (mir_op op) (float f a) (float f b) ≡ some (float f out))
+        × Holds d (Encodes Describes memory) (float f out)
+            (bytes_from dst (stored (output_bytes f) dst
+              (raw_result op f (read_le (output_bytes f) bytes left) (read_le (output_bytes f) bytes right)) bytes))
+  result_holds op f a b left right dst bytes bf holds_a holds_b valid =
+      let n = output_bytes f in
+      let (small_a, same_a) = input_holds f a left bytes bf holds_a in
+      let (small_b, same_b) = input_holds f b right bytes bf holds_b in
+      let raw_a = read_le n bytes left in
+      let raw_b = read_le n bytes right in
+      let word_a : trunc (fp_bits f) raw_a ≡ a = read_word f left bytes ∙ same_a in
+      let word_b : trunc (fp_bits f) raw_b ≡ b = read_word f right bytes ∙ same_b in
+      let (out, semantic, exact) = mir_defined op f a b small_a small_b valid in
+      let bound = arithmetic_bound op f a b out valid semantic in
+      let raw = raw_result op f raw_a raw_b in
+      let same : raw ≡ out =
+          ap (λ it. trunc (fp_bits f) (binary_result op f it (trunc (fp_bits f) raw_b)).bits) word_a
+          ∙ ap (λ it. trunc (fp_bits f) (binary_result op f a it).bits) word_b
+          ∙ ap (trunc (fp_bits f)) exact ∙ mod-mod out (2 ^ fp_bits f) ∙ mod-eq_of_lt bound in
+      let new = stored n dst raw bytes in
+      let stored_exact : load n dst new ≡ out =
+          load-stored n dst raw bytes ∙ ap (λ m. raw % m) (out_modulus f)
+          ∙ mod-mod (binary_result op f (trunc (fp_bits f) raw_a) (trunc (fp_bits f) raw_b)).bits (2 ^ fp_bits f)
+          ∙ same in
+      (out, semantic, scalar_output_holds d arm Describes memory f out dst new
+          (stored_is_bytes n dst raw bytes bf) stored_exact)
