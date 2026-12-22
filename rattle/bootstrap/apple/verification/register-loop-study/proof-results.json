@@ -1,0 +1,52 @@
+{
+  "raw8": {
+    "object_exists": true,
+    "verdict": "3 declaration(s) admitted, 0 rejected, 0 with holes",
+    "reason": "admitted"
+  },
+  "raw8-hoist": {
+    "object_exists": true,
+    "verdict": "3 declaration(s) admitted, 0 rejected, 0 with holes",
+    "reason": "admitted"
+  },
+  "simple63": {
+    "object_exists": true,
+    "verdict": "3 declaration(s) admitted, 0 rejected, 0 with holes",
+    "reason": "admitted"
+  },
+  "simple64": {
+    "object_exists": false,
+    "verdict": "unsupported export",
+    "reason": "none"
+  },
+  "simple65": {
+    "object_exists": false,
+    "verdict": "unsupported export",
+    "reason": "none"
+  },
+  "raw16": {
+    "object_exists": false,
+    "verdict": "2 declaration(s) admitted, 1 rejected, 0 with holes",
+    "reason": "simp 32M steps"
+  },
+  "raw20": {
+    "object_exists": false,
+    "verdict": "2 declaration(s) admitted, 1 rejected, 0 with holes",
+    "reason": "simp 32M steps"
+  },
+  "raw32": {
+    "object_exists": false,
+    "verdict": "2 declaration(s) admitted, 1 rejected, 0 with holes",
+    "reason": "simp 32M steps"
+  },
+  "raw": {
+    "object_exists": false,
+    "verdict": "unsupported export",
+    "reason": "none"
+  },
+  "algebra8": {
+    "object_exists": true,
+    "verdict": "3 declaration(s) admitted, 0 rejected, 0 with holes",
+    "reason": "admitted"
+  }
+}

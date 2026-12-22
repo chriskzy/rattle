@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+#[unsafe(no_mangle)] pub extern "C" fn raw_loop(seed: u32) -> u32 {
+    let mut x = seed; let mut i = 0u32;
+    while i < 64 { x = core::intrinsics::wrapping_add::<u32>(x, 3); i = i + 1; }
+    x
+}
