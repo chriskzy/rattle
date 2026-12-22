@@ -1,0 +1,196 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+-- Machine simulation of the packed candidate's three data instructions.
+from Prim.Native.Nat use ℕ, ◌^◌, ◌<◌, ◌≤◌, ◌-◌
+from RattleArm64.Decode use encode, decode
+from RattleArm64.Processor use Abi, arm64
+from RattleArm64.Step use Registers, all_read, all_write, addr_of_mode
+from RattleArm64.Syntax use Instr, load_store_simd, vec_icvtf32, unsigned_off
+from RattleArm64.PackedCast use packed_load, packed_store, fp_after, packed_load_step, packed_store_step, packed_cast_exact_state
+from RattleFunction.Processor use Cpu, Setting
+from RattleFunction.Simulation use State, plain_rights
+from RattleMiniArm64.Code use emit, scratch0, ◌++◌
+from RattleMiniArm64.A64 use r_fp
+from RattleArm64.Words use trunc, read_le, write_le
+from RattleArm64.Simd use vec_icvtf32 as cast_lanes
+from Rattle.assembler.specs.Machine use stored
+from RattleMiniArm64.Statements.PackedCasts use packed_data_code, frame_address_code, PackedCastPlan, packed_code
+from RattleMiniProof.Machine.Placed use past
+from RattleMiniArm64Proof.Placed use AtArm64, ends_low_arm64, size_of_emit_mod4, split_arm64, size_of_sub_imm_mod4, size_of_join_mod4
+from RattleMiniArm64Proof.Step use Runs, emit_runs, runs_join, runs_conseq, plain_rights_same, same_meta_trans, lea_below_runs, write_le_eq_stored
+from native.Bool use eqb
+from native.Nat use mod-mod
+from std.Bool use Bool, true, false
+from std.Option use some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+abbrev pub load_i : Instr
+load_i = load_store_simd 16 true (unsigned_off 0) 0 0
+
+abbrev pub store_i : Instr
+store_i = load_store_simd 16 false (unsigned_off 0) 1 0
+
+abbrev pub cast_i : Bool → Instr
+cast_i signed = vec_icvtf32 signed 0 0
+
+pub rt_load : (w : ℕ) → encode load_i ≡ some w → (w < 2 ^ 32) × (decode w ≡ some load_i)
+rt_load w enc = let same : 0x3dc00000 ≡ w = some-injective _ _ enc in
+    rw (← same) (omega only, refl)
+
+pub rt_store : (w : ℕ) → encode store_i ≡ some w → (w < 2 ^ 32) × (decode w ≡ some store_i)
+rt_store w enc = let same : 0x3d800020 ≡ w = some-injective _ _ enc in
+    rw (← same) (omega only, refl)
+
+pub rt_cast : (signed : Bool) (w : ℕ) → encode (cast_i signed) ≡ some w
+    → (w < 2 ^ 32) × (decode w ≡ some (cast_i signed))
+rt_cast true w enc = let same : 0x4e21d800 ≡ w = some-injective _ _ enc in
+    rw (← same) (omega only, refl)
+rt_cast false w enc = let same : 0x6e21d800 ≡ w = some-injective _ _ enc in
+    rw (← same) (omega only, refl)
+
+mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} where
+  pub load_runs : (from : ℕ) (now : State (arm64 abi))
+      → all_read (plain_rights (arm64 abi) setting now) (addr_of_mode 16 (unsigned_off 0) now.cpu.registers 0).0 16 ≡ true
+      → AtArm64 setting.image (emit load_i) from
+      → Runs {setting = setting} {Goal = Goal} (emit load_i) from now λ cpu. cpu ≡ packed_load now.cpu
+  load_runs from now allowed placed at_pc next =
+      emit_runs load_i from now (packed_load now.cpu) placed rt_load (λ _ f. f)
+        (packed_load_step (plain_rights (arm64 abi) setting now) now.cpu allowed)
+        (grind_qf only (at_pc, ends_low_arm64 placed)) at_pc next
+
+  pub cast_runs : (signed : Bool) (from : ℕ) (now : State (arm64 abi))
+      → eqb now.cpu.registers.fpcr 0 ≡ true
+      → AtArm64 setting.image (emit (cast_i signed)) from
+      → Runs {setting = setting} {Goal = Goal} (emit (cast_i signed)) from now λ cpu. cpu ≡ fp_after signed 0 0 now.cpu
+  cast_runs signed from now default placed at_pc next =
+      emit_runs (cast_i signed) from now (fp_after signed 0 0 now.cpu) placed (rt_cast signed) (λ _ f. f)
+        (packed_cast_exact_state (plain_rights (arm64 abi) setting now) signed 0 0 now.cpu default)
+        (grind_qf only (at_pc, ends_low_arm64 placed)) at_pc next
+
+  pub store_runs : (from : ℕ) (now : State (arm64 abi))
+      → all_write (plain_rights (arm64 abi) setting now) (addr_of_mode 16 (unsigned_off 0) now.cpu.registers 1).0 16 ≡ true
+      → AtArm64 setting.image (emit store_i) from
+      → Runs {setting = setting} {Goal = Goal} (emit store_i) from now λ cpu. cpu ≡ packed_store now.cpu
+  store_runs from now allowed placed at_pc next =
+      emit_runs store_i from now (packed_store now.cpu) placed rt_store (λ _ f. f)
+        (packed_store_step (plain_rights (arm64 abi) setting now) now.cpu allowed)
+        (grind_qf only (at_pc, ends_low_arm64 placed)) at_pc next
+
+  -- The exact bytes selected by the candidate's data-code backend execute in
+  -- the ordinary Reaches semantics, with access rights carried across steps.
+  pub data_runs : (signed : Bool) (from : ℕ) (now : State (arm64 abi))
+      → eqb now.cpu.registers.fpcr 0 ≡ true
+      → all_read (plain_rights (arm64 abi) setting now) (addr_of_mode 16 (unsigned_off 0) now.cpu.registers 0).0 16 ≡ true
+      → all_write (plain_rights (arm64 abi) setting now) (addr_of_mode 16 (unsigned_off 0) now.cpu.registers 1).0 16 ≡ true
+      → AtArm64 setting.image (packed_data_code signed) from
+      → Runs {setting = setting} {Goal = Goal} (packed_data_code signed) from now
+          λ cpu. cpu ≡ packed_store (fp_after signed 0 0 (packed_load now.cpu))
+  data_runs signed from now default readable writable placed =
+      let (p_load, p_rest) = split_arm64 _ _ (size_of_emit_mod4 load_i) placed in
+      let after_load = past (emit load_i) from in
+      let (p_cast, p_store) = split_arm64 _ _ (size_of_emit_mod4 (cast_i signed)) p_rest in
+      runs_join (emit load_i) (emit (cast_i signed) ++ emit store_i) from now (λ cpu. cpu ≡ packed_load now.cpu) (λ cpu. cpu ≡ packed_store (fp_after signed 0 0 (packed_load now.cpu)))
+        (load_runs from now readable p_load)
+        λ loaded m_load eq_load.
+          let def_load : eqb loaded.cpu.registers.fpcr 0 ≡ true = subst (λ cpu. eqb cpu.registers.fpcr 0 ≡ true) (sym eq_load) default in
+          runs_join (emit (cast_i signed)) (emit store_i) after_load loaded (λ cpu. cpu ≡ fp_after signed 0 0 loaded.cpu) (λ cpu. cpu ≡ packed_store (fp_after signed 0 0 (packed_load now.cpu)))
+            (cast_runs signed after_load loaded def_load p_cast)
+            λ converted m_cast eq_cast.
+              let overall = eq_cast ∙ ap (fp_after signed 0 0) eq_load in
+              let can_write : all_write (plain_rights (arm64 abi) setting converted)
+                   (addr_of_mode 16 (unsigned_off 0) converted.cpu.registers 1).0 16 ≡ true =
+                   subst (λ r. all_write r (addr_of_mode 16 (unsigned_off 0) converted.cpu.registers 1).0 16 ≡ true)
+                     (sym (plain_rights_same {setting = setting} (same_meta_trans m_load m_cast)))
+                     (subst (λ (cpu : Cpu Registers). all_write (plain_rights (arm64 abi) setting now)
+                        (addr_of_mode 16 (unsigned_off 0) cpu.registers 1).0 16 ≡ true) (sym overall) writable) in
+              runs_conseq (emit store_i) (past (emit (cast_i signed)) after_load) converted _ _
+                 (store_runs _ converted can_write p_store)
+                 λ cpu done. done ∙ ap packed_store overall
+
+  pub frame_addresses_run : (plan : PackedCastPlan) (from : ℕ) (now : State (arm64 abi))
+      → now.cpu.registers.x r_fp < 2 ^ 64
+      → plan.source_depth ≤ now.cpu.registers.x r_fp
+      → plan.target_depth ≤ now.cpu.registers.x r_fp
+      → AtArm64 setting.image (frame_address_code plan) from
+      → Runs {setting = setting} {Goal = Goal} (frame_address_code plan) from now
+          λ cpu. (cpu.registers.x 0 ≡ now.cpu.registers.x r_fp - plan.source_depth)
+            × (cpu.registers.x 1 ≡ now.cpu.registers.x r_fp - plan.target_depth)
+            × (cpu.registers.fpcr ≡ now.cpu.registers.fpcr)
+            × (cpu.bytes ≡ now.cpu.bytes)
+  frame_addresses_run plan from now fp_lt src_ok dest_ok placed at_pc next =
+      let src = plan.source_depth in
+      let dest = plan.target_depth in
+      let (p_src, p_dest) = split_arm64 _ _ (size_of_sub_imm_mod4 0 r_fp src scratch0) placed in
+      lea_below_runs r_fp src 0 from now omega omega omega fp_lt p_src at_pc
+        λ a m_a pc_a (bytes_a, regs_a).
+          let fp_a : a.cpu.registers.x r_fp ≡ now.cpu.registers.x r_fp = regs_a.x r_fp omega in
+          let fp_a_lt : a.cpu.registers.x r_fp < 2 ^ 64 = rw fp_a fp_lt in
+          let src_value : a.cpu.registers.x 0 ≡ now.cpu.registers.x r_fp - src =
+              regs_a.rd_val omega ∙ omega only (fp_lt, src_ok) in
+          lea_below_runs r_fp dest 1 _ a omega omega omega fp_a_lt p_dest pc_a
+            λ b m_b pc_b (bytes_b, regs_b).
+              let src_b : b.cpu.registers.x 0 ≡ now.cpu.registers.x r_fp - src =
+                  regs_b.x 0 omega ∙ src_value in
+              let dst_value : b.cpu.registers.x 1 ≡ now.cpu.registers.x r_fp - dest =
+                  regs_b.rd_val omega ∙ omega only (fp_a, fp_a_lt, dest_ok) in
+              next b (same_meta_trans m_a m_b)
+                (subst (λ pc. b.cpu.registers.pc ≡ pc) (sym (RattleMiniProof.Machine.Placed.past-join _ _ from)) pc_b)
+                (src_b, dst_value, regs_b.base.fpcr ∙ regs_a.base.fpcr, bytes_b ∙ bytes_a)
+
+  -- Full five-instruction (for small depths) frame candidate executes
+  -- under the usual Reaches semantics and has exactly one 16-byte write.
+  -- The source is the pre-statement byte snapshot, before either LEA.
+  pub packed_code_runs : (plan : PackedCastPlan) (from : ℕ) (now : State (arm64 abi))
+      → now.cpu.registers.x r_fp < 2 ^ 64
+      → plan.source_depth ≤ now.cpu.registers.x r_fp
+      → plan.target_depth ≤ now.cpu.registers.x r_fp
+      → eqb now.cpu.registers.fpcr 0 ≡ true
+      → all_read (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.source_depth) 16 ≡ true
+      → all_write (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.target_depth) 16 ≡ true
+      → AtArm64 setting.image (packed_code plan) from
+      → Runs {setting = setting} {Goal = Goal} (packed_code plan) from now
+          λ cpu. cpu.bytes ≡ stored 16 (now.cpu.registers.x r_fp - plan.target_depth)
+            (trunc 128 (cast_lanes plan.signed (trunc 128 (read_le 16 now.cpu.bytes
+                (now.cpu.registers.x r_fp - plan.source_depth))))) now.cpu.bytes
+  packed_code_runs plan from now fp_lt src_ok dst_ok default readable writable placed =
+      let src = now.cpu.registers.x r_fp - plan.source_depth in
+      let dst = now.cpu.registers.x r_fp - plan.target_depth in
+      let value = trunc 128 (cast_lanes plan.signed (trunc 128 (read_le 16 now.cpu.bytes src))) in
+      let (pa, pd) = split_arm64 _ _ (size_of_join_mod4 _ _
+          (size_of_sub_imm_mod4 0 r_fp plan.source_depth scratch0)
+          (size_of_sub_imm_mod4 1 r_fp plan.target_depth scratch0)) placed in
+      let after_addr = past (frame_address_code plan) from in
+      runs_join (frame_address_code plan) (packed_data_code plan.signed) from now
+          (λ cpu. (cpu.registers.x 0 ≡ src) × (cpu.registers.x 1 ≡ dst)
+            × (cpu.registers.fpcr ≡ now.cpu.registers.fpcr) × (cpu.bytes ≡ now.cpu.bytes))
+          (λ cpu. cpu.bytes ≡ stored 16 dst value now.cpu.bytes)
+          (frame_addresses_run plan from now fp_lt src_ok dst_ok pa)
+          λ addressed meta (at_src, at_dst, fpcr, bytes).
+            let src_addr : (addr_of_mode 16 (unsigned_off 0) addressed.cpu.registers 0).0 ≡ src =
+                grind_qf only (at_src, fp_lt, src_ok, mod-mod src (2 ^ 64)) in
+            let dst_addr : (addr_of_mode 16 (unsigned_off 0) addressed.cpu.registers 1).0 ≡ dst =
+                grind_qf only (at_dst, fp_lt, dst_ok, mod-mod dst (2 ^ 64)) in
+            let r_eq = plain_rights_same {setting = setting} meta in
+            let r : all_read (plain_rights (arm64 abi) setting addressed)
+              (addr_of_mode 16 (unsigned_off 0) addressed.cpu.registers 0).0 16 ≡ true =
+                subst (λ rights. all_read rights (addr_of_mode 16 (unsigned_off 0) addressed.cpu.registers 0).0 16 ≡ true)
+                  (sym r_eq) (rw src_addr readable) in
+            let w : all_write (plain_rights (arm64 abi) setting addressed)
+              (addr_of_mode 16 (unsigned_off 0) addressed.cpu.registers 1).0 16 ≡ true =
+                subst (λ rights. all_write rights (addr_of_mode 16 (unsigned_off 0) addressed.cpu.registers 1).0 16 ≡ true)
+                  (sym r_eq) (rw dst_addr writable) in
+            runs_conseq (packed_data_code plan.signed) after_addr addressed _ _
+              (data_runs plan.signed after_addr addressed (rw fpcr default) r w pd)
+              λ cpu exact.
+                let input_addr = (addr_of_mode 16 (unsigned_off 0) addressed.cpu.registers 0).0 in
+                let output_addr = (addr_of_mode 16 (unsigned_off 0) addressed.cpu.registers 1).0 in
+                let raw = cast_lanes plan.signed (trunc 128 (read_le 16 addressed.cpu.bytes input_addr)) in
+                let raw_eq : raw ≡ cast_lanes plan.signed (trunc 128 (read_le 16 now.cpu.bytes src)) =
+                    ap (λ b. cast_lanes plan.signed (trunc 128 (read_le 16 b input_addr))) bytes
+                    ∙ ap (λ a. cast_lanes plan.signed (trunc 128 (read_le 16 now.cpu.bytes a))) src_addr in
+                ap (λ c. c.bytes) exact
+                ∙ ap (λ v. write_le 16 v output_addr addressed.cpu.bytes) (mod-mod raw (2 ^ 128))
+                ∙ ap (λ r. write_le 16 (trunc 128 r) output_addr addressed.cpu.bytes) raw_eq
+                ∙ ap (λ a. write_le 16 value a addressed.cpu.bytes) dst_addr
+                ∙ ap (λ b. write_le 16 value dst b) bytes
+                ∙ write_le_eq_stored 16 value dst now.cpu.bytes
