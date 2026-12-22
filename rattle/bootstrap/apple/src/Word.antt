@@ -3186,6 +3186,14 @@ rebind hints dest kind value = record hints {
   known = λ reg. cond (eqb reg dest) value (hints.known reg);
 }
 
+-- Restore one register's interpretation after a use with a different width.
+abbrev pub restore_reg : Hints → Hints → ℕ → Hints
+restore_reg hints original reg = record hints {
+  kinds = λ r. cond (eqb r reg) (original.kinds r) (hints.kinds r);
+  names = λ r. cond (eqb r reg) (original.names r) (hints.names r);
+  known = λ r. cond (eqb r reg) (original.known r) (hints.known r);
+}
+
 abbrev pub copy : Hints → (dest src : ℕ) → Hints
 copy hints dest src = record hints {
   kinds = λ reg. cond (eqb reg dest) (hints.kinds src) (hints.kinds reg);

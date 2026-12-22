@@ -783,26 +783,63 @@ compute state (Rvalue.binary op ty left right) = do
               | _ ↦ none
             ])
             none
-      (amt_reg, third) ← elim const_shift [
-        | some hit ↦ some hit
+      elim const_shift [
+        | some (amt, loaded) ↦ finish_binary kind other_op a amt loaded
         | none ↦ do
           (rk, b, second) ← ensure_reg first right
-          cond (is_shift && not (eqb_kind rk tk))
-              (do
-                (tmp, alloc) ← fresh second
-                let bytes = emit_cast_bytes rk tk tmp b
-                hints ← elim alloc.hints [
-                  | none ↦ some none
-                  | some h ↦ do some (some (← Word.cast h rk tk tmp b))
-                ]
-                some (tmp, record alloc { chunks = append_code second bytes; hints = hints }))
-              (some (b, second))
+          let strict_shift : Bool = elim other_op [
+            | shl mode ↦ elim mode [ strict ↦ true | _ ↦ false ]
+            | shr mode ↦ elim mode [ strict ↦ true | _ ↦ false ]
+            | _ ↦ false
+          ]
+          let exact_count = do
+            _ ← only_if (strict_shift && eqb_kind kind (k_int u64) && not (eqb a b) && ltb b 31
+              && not (any (eqb b) second.free) && eqb_kind rk (k_int i32)) tt
+            v ← const_reg second rk b
+            only_if (leb (2 ^ 31) v && ltb v (2 ^ 32)) (v - 2 ^ 31)
+          elim exact_count [
+            | some count ↦ do
+              -- The nonnegative known i32 is already zero-extended. Use
+              -- the same register with the usual cast facts for this shift.
+              hints ← elim second.hints [
+                | none ↦ some none
+                | some h ↦ do some (some (← Word.cast h rk tk b b))
+              ]
+              let adapted = record second {
+                hints = hints;
+                consts = λ r. cond (eqb r b) (some count) (second.consts r);
+              }
+              (value, done) ← finish_binary kind other_op a b adapted
+              let restore : Hints → Hints = λ h. elim second.hints [
+                | none ↦ h
+                | some original ↦ Word.restore_reg h original b
+              ]
+              some (value, record done {
+                hints = map restore done.hints;
+                consts = λ r. cond (eqb r b) (second.consts r) (done.consts r);
+              })
+            | none ↦ do
+              (amt, third) ← cond (is_shift && not (eqb_kind rk tk))
+                (do
+                  (tmp, alloc) ← fresh second
+                  let bytes = emit_cast_bytes rk tk tmp b
+                  hints ← elim alloc.hints [
+                    | none ↦ some none
+                    | some h ↦ do some (some (← Word.cast h rk tk tmp b))
+                  ]
+                  some (tmp, record alloc { chunks = append_code second bytes; hints = hints }))
+                (some (b, second))
+              finish_binary kind other_op a amt third
+          ]
       ]
-      (dest, after) ← fresh third
-      done ← emit_binary after kind other_op dest a amt_reg
-      some (register kind dest, done)
   ]
   where
+    finish_binary : ScalarKind → BinaryOp → ℕ → ℕ → State → Option (Location × State)
+    finish_binary kind op a amt state = do
+      (dest, after) ← fresh state
+      done ← emit_binary after kind op dest a amt
+      some (register kind dest, done)
+
     deferred_cmp : ScalarKind → BinaryOp → Option (Location × State)
     deferred_cmp k cmp_op = do
       (_, a, first) ← ensure_reg state left
