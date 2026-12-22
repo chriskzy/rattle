@@ -62,3 +62,16 @@ passed separately. See [paired frame results](frame-recursive-study/README.md),
 No whole compiler 20–30% superiority claim. More aggressive source
 register facts, stack load elimination, typed vector operations and
 mathematical alternatives remain the highest priorities.
+
+## 21:24 UTC checkpoint: periodic scalar logical masks
+
+The opt-in Morton interleaving leaf now emits 16 rather than 43 ARM64
+instructions. Independent time 1.7742→1.3870 ns/call (21.8% lower time,
+27.9% higher throughput), dependent time 6.9695→6.5939 ns/call (5.4%
+lower). Rust packed 1.2920 ns, explicit PMULL 1.1150 ns, so strongest Rust
+still leads; no claim of parity. Rejected 14-instruction candidate kept
+only as negative evidence because a prior low-mask proof failed. Default
+control bytes were identical in the isolated comparison. Root integrated
+Morton and logic objects exactly match measured SHA-256, with both exact
+proofs 3/0/0, independent decoder/guard 14/0/0 and 1,441,792 native logic
+checks. See [periodic logical masks](periodic-logic-study/README.md).

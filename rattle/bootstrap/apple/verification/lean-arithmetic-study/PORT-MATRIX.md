@@ -71,3 +71,9 @@ and Mach-O linking; (4) native bootstrap command and staged equivalence
 check; (5) representative Rust/Linux matched end-to-end performance study.
 Track each prerequisite independently; the verified scalar and runtime work
 on this branch advances (1) and selected parts of (3), not (4).
+
+21:24 UTC: typed unsigned leaf periodic logical mask and guarded immediate
+shift/OR fusion are now verified experimentally behind `--prefer-latency`;
+Morton source 43→16 instructions with 3.21M oracle checks per timing mode.
+The PMULL GF(2) alternative is mathematically proved but not supported by
+the ARM backend. This is not full SIMD or Rust parity.
