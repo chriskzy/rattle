@@ -682,3 +682,13 @@ over all-scalar; control further34.8/33.6% over constant. Still 1.65/1.61x
 slower than Rust wall and2.11/2.06x child CPU. Exact opt-in source
 fixture, not generalized compiler speed or default selection claim.
 Raw randomized timing/load/hash records in `fma-control-timings.json`.
+
+### Integrated structured-control requalification, 23:18 UTC
+
+Fresh isolated configured-on `auto-control-scalars` replay on exact fork
+`71b16a54c14a0b6be40703f4b2f7a53f6fe32c5b` reproduced the independently
+benchmarked signed image SHA256
+`2e0273bc7d00f34d6694585cc46426e0602e46b38833d6d67b4344e08b470b3b`.
+Actual source bridge 3/0/0, linked Image9/0/0 (57,282 checked items), zero
+stubs, native exit37. The tracked default remains off. The two independent
+30-block rotations therefore remain applicable to these exact bytes.
