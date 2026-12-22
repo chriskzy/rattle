@@ -1,0 +1,112 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Candidate lowering for a strict scalar int32→binary32 assignment.
+from Prim.Native.Nat use ℕ, ◌+◌
+from RattleArm64.Syntax use load_store, a4, load_u, load_store_simd, unsigned_off, fp_from_int
+from RattleIeee.Float use binary32
+from RattleLanguage.Options use bind, only_if, ◌>>=◌
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from std.Path use ◌≡◌, refl
+from RattleLanguage.Syntax use Local, Statement, Ty, i32, u32, strict, copy, assign, rounding_cast
+from RattleLanguage.Types use Concrete, scalar
+from RattleMini.Frames use Plan, Home
+from RattleMiniArm64.Code use Code, emit, ◌++◌
+from native.Bool use eqb, leb
+from std.Bool use Bool, true, false, not, ◌&&◌, ◌||◌
+from std.Option use Option, some, none
+
+from RattleMiniArm64.Statements.PackedCasts use PackedCastPlan, frame_address_code
+
+abbrev pub source_type : Bool → Home → Bool
+source_type true (record {type = scalar (Ty.int i32); ..}) = true
+source_type false (record {type = scalar (Ty.int u32); ..}) = true
+source_type _ _ = false
+
+abbrev pub target_type : Home → Bool
+target_type (record {type = scalar (Ty.float binary32); ..}) = true
+target_type _ = false
+
+abbrev pub valid_homes : Plan → Bool → (src dst : Local) → Home → Home → Bool
+valid_homes plan signed src dst input output =
+    (source_type signed input && target_type output)
+    && (eqb input.size 4 && eqb output.size 4)
+    && (leb 4 input.depth && leb input.depth plan.size
+      && leb 4 output.depth && leb output.depth plan.size)
+    && (not (eqb src dst) && (leb (input.depth + 4) output.depth || leb (output.depth + 4) input.depth))
+
+abbrev planned : Bool → Home → Home → PackedCastPlan
+planned signed input output = record { signed = signed; source_depth = input.depth; target_depth = output.depth }
+
+abbrev pub plan_cast : Plan → Bool → (src dst : Local) → Option PackedCastPlan
+plan_cast plan signed src dst = do
+  input ← plan.home src
+  output ← plan.home dst
+  only_if (valid_homes plan signed src dst input output) (planned signed input output)
+
+-- Any accepted plan is tied to these actual homes, not merely their types.
+pub plan_cast_sound : (plan : Plan) (signed : Bool) (src dst : Local) (candidate : PackedCastPlan)
+    → plan_cast plan signed src dst ≡ some candidate
+    → (input output : Home)
+      × (plan.home src ≡ some input)
+      × (plan.home dst ≡ some output)
+      × (valid_homes plan signed src dst input output ≡ true)
+      × (planned signed input output ≡ candidate)
+plan_cast_sound plan signed src dst candidate accepted =
+    let (input, input_found, more) =
+      bind_found (plan.home src)
+        (λ input. bind (plan.home dst) λ output.
+          only_if (valid_homes plan signed src dst input output) (planned signed input output)) accepted in
+    let (output, output_found, last) = bind_found (plan.home dst)
+          (λ output. only_if (valid_homes plan signed src dst input output) (planned signed input output)) more in
+    let (valid, same) = only_if_found (valid_homes plan signed src dst input output)
+        (planned signed input output) last in
+    (input, output, input_found, output_found, valid, same)
+
+abbrev pub recognize : Plan → Statement → Option PackedCastPlan
+recognize plan (assign dst (rounding_cast strict (Ty.int i32) (Ty.float binary32) (copy src))) =
+    plan_cast plan true src dst
+recognize plan (assign dst (rounding_cast strict (Ty.int u32) (Ty.float binary32) (copy src))) =
+    plan_cast plan false src dst
+recognize _ _ = none
+
+abbrev pub scalar_data_code : Bool → Code
+scalar_data_code signed =
+    emit (load_store a4 load_u (unsigned_off 0) 0 0)
+    ++ (emit (fp_from_int false signed binary32 0 0)
+      ++ emit (load_store_simd 4 false (unsigned_off 0) 1 0))
+
+abbrev pub scalar_code : PackedCastPlan → Code
+scalar_code plan = frame_address_code plan ++ scalar_data_code plan.signed
+
+-- Reflect the recognizer's Boolean type tests into exact MIR type equalities.
+abbrev pub scalar_source_ty : Bool → Concrete
+scalar_source_ty true = scalar (Ty.int i32)
+scalar_source_ty false = scalar (Ty.int u32)
+
+pub source_type_sound : (signed : Bool) (home : Home)
+    → source_type signed home ≡ true
+    → home.type ≡ scalar_source_ty signed
+source_type_sound true (record {type = scalar (Ty.int i32); ..}) accepted = refl
+source_type_sound false (record {type = scalar (Ty.int u32); ..}) accepted = refl
+source_type_sound _ _ never = absurd (cc only never)
+
+pub target_type_sound : (home : Home)
+    → target_type home ≡ true
+    → home.type ≡ scalar (Ty.float binary32)
+target_type_sound (record {type = scalar (Ty.float binary32); ..}) accepted = refl
+target_type_sound _ never = absurd (cc only never)
+
+abbrev pub scalar_statement : Bool → Local → Local → Statement
+scalar_statement true src dst = assign dst (rounding_cast strict (Ty.int i32) (Ty.float binary32) (copy src))
+scalar_statement false src dst = assign dst (rounding_cast strict (Ty.int u32) (Ty.float binary32) (copy src))
+
+pub recognize_sound : (plan : Plan) (stmt : Statement) (candidate : PackedCastPlan)
+    → recognize plan stmt ≡ some candidate
+    → (signed : Bool) × (src dst : Local) × (stmt ≡ scalar_statement signed src dst)
+      × (plan_cast plan signed src dst ≡ some candidate)
+recognize_sound plan (assign dst (rounding_cast strict (Ty.int i32) (Ty.float binary32) (copy src))) candidate accepted =
+    (true, src, dst, refl, accepted)
+recognize_sound plan (assign dst (rounding_cast strict (Ty.int u32) (Ty.float binary32) (copy src))) candidate accepted =
+    (false, src, dst, refl, accepted)
+recognize_sound _ _ _ never = absurd (cc only never)

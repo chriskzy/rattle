@@ -49,3 +49,6 @@ pub mod PackedCasts
 pub mod PackedLaneHolds
 
 pub mod FrameOffsets
+pub mod ScalarCastFrame
+pub mod ScalarCastHolds
+pub mod ScalarCastSource

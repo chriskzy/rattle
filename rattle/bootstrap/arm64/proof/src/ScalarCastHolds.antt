@@ -1,0 +1,79 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Scalar typed frame bytes to exact MIR cast result and back.
+from Prim.Native.Nat use ℕ, ◌^◌
+from Rattle.assembler.specs.Machine use load, stored
+from Rattle.assembler.specs.Lemmas.Bytes use load-lt, load-stored
+from Rattle.x64_refinement.specs.Convention use Holds, bytes_from
+from RattleFunction.Agreement use Encodes
+from RattleIntegers.Integer use ℤ, pos
+from RattleLanguage.Syntax use Ty, i32, u32, strict
+from RattleLanguage.Target use apple_arm64
+from RattleLanguage.Types use Declarations
+from RattleLanguage.Value use int, Provenance, fits, float
+from RattleLanguage.Operators use rounded_value
+from RattleMemory.Memory use Memory
+from RattleArm64.Words use trunc, read_le, to_signed
+from RattleArm64.ScalarCast use scalar_result, scalar_mir, source_ty
+from RattleIeee.Float use binary32
+from RattleMiniArm64Proof.Step use read_le_eq_load
+from RattleMiniArm64Proof.A64.State use BytesWellFormed, stored_is_bytes
+from RattleMiniArm64Proof.PackedLaneHolds use holds_signed_lane, holds_unsigned_lane, signed_word_value, unsigned_word_value, rounded_int_bound, float_lane_holds
+from native.Nat use mod-eq_of_lt, mod-mod
+from std.Bool use Bool, true, false
+from std.Path use ap, subst, ◌∙◌, ◌≡◌
+from std.Option use some
+
+pub scalar_read_word : (address : ℕ) (bytes : ℕ → ℕ) → trunc 32 (read_le 4 bytes address) ≡ load 4 address bytes
+scalar_read_word address bytes =
+    ap (trunc 32) (read_le_eq_load 4 address bytes) ∙ mod-eq_of_lt (load-lt 4 address bytes)
+
+mod _ (d : Declarations) (arm : d.target ≡ apple_arm64) (Describes : Provenance → Type 0) (memory : Memory) where
+  pub signed_scalar_cast_holds : (n : ℤ) (src dst : ℕ) (bytes : ℕ → ℕ)
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory) (int i32 n) (bytes_from src bytes)
+      → (fits i32 n ≡ true) × (out : ℕ)
+        × (rounded_value strict (Ty.float binary32) (int i32 n) ≡ some (float binary32 out))
+        × Holds d (Encodes Describes memory) (float binary32 out)
+          (bytes_from dst (stored 4 dst (trunc 32 (scalar_result false true binary32 (trunc 32 (read_le 4 bytes src)))) bytes))
+  signed_scalar_cast_holds n src dst bytes bf held =
+      let word = trunc 32 (read_le 4 bytes src) in
+      let (valid, same) = holds_signed_lane d arm Describes memory n src bytes bf held in
+      let value : to_signed 32 word ≡ n = ap (to_signed 32) (scalar_read_word src bytes ∙ same) ∙ signed_word_value n valid in
+      let (out, result, bits) = scalar_mir false true binary32 word in
+      let exact = subst (λ v. rounded_value strict (Ty.float binary32) (int i32 v) ≡ some (float binary32 out)) value result in
+      let small = rounded_int_bound i32 n out exact in
+      let raw = trunc 32 (scalar_result false true binary32 word) in
+      let raw_exact : raw ≡ out = ap (trunc 32) bits ∙ mod-mod out (2 ^ 32) ∙ mod-eq_of_lt small in
+      let new = stored 4 dst raw bytes in
+      let stored_exact : load 4 dst new ≡ out = load-stored 4 dst raw bytes ∙ (mod-mod (scalar_result false true binary32 word) (2 ^ 32)) ∙ raw_exact in
+      (valid, out, exact, float_lane_holds d arm Describes memory out dst new (stored_is_bytes 4 dst raw bytes bf) stored_exact)
+
+  pub unsigned_scalar_cast_holds : (n : ℤ) (src dst : ℕ) (bytes : ℕ → ℕ)
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory) (int u32 n) (bytes_from src bytes)
+      → (fits u32 n ≡ true) × (out : ℕ)
+        × (rounded_value strict (Ty.float binary32) (int u32 n) ≡ some (float binary32 out))
+        × Holds d (Encodes Describes memory) (float binary32 out)
+          (bytes_from dst (stored 4 dst (trunc 32 (scalar_result false false binary32 (trunc 32 (read_le 4 bytes src)))) bytes))
+  unsigned_scalar_cast_holds n src dst bytes bf held =
+      let word = trunc 32 (read_le 4 bytes src) in
+      let (valid, same) = holds_unsigned_lane d arm Describes memory n src bytes bf held in
+      let value : pos (trunc 32 word) ≡ n = ap (λ x. pos (trunc 32 x)) (scalar_read_word src bytes ∙ same) ∙ unsigned_word_value n valid in
+      let (out, result, bits) = scalar_mir false false binary32 word in
+      let exact = subst (λ v. rounded_value strict (Ty.float binary32) (int u32 v) ≡ some (float binary32 out)) value result in
+      let small = rounded_int_bound u32 n out exact in
+      let raw = trunc 32 (scalar_result false false binary32 word) in
+      let raw_exact : raw ≡ out = ap (trunc 32) bits ∙ mod-mod out (2 ^ 32) ∙ mod-eq_of_lt small in
+      let new = stored 4 dst raw bytes in
+      let stored_exact : load 4 dst new ≡ out = load-stored 4 dst raw bytes ∙ (mod-mod (scalar_result false false binary32 word) (2 ^ 32)) ∙ raw_exact in
+      (valid, out, exact, float_lane_holds d arm Describes memory out dst new (stored_is_bytes 4 dst raw bytes bf) stored_exact)
+
+  pub scalar_cast_holds : (signed : Bool) (n : ℤ) (src dst : ℕ) (bytes : ℕ → ℕ)
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory) (int (source_ty false signed) n) (bytes_from src bytes)
+      → (fits (source_ty false signed) n ≡ true) × (out : ℕ)
+        × (rounded_value strict (Ty.float binary32) (int (source_ty false signed) n) ≡ some (float binary32 out))
+        × Holds d (Encodes Describes memory) (float binary32 out)
+          (bytes_from dst (stored 4 dst (trunc 32 (scalar_result false signed binary32 (trunc 32 (read_le 4 bytes src)))) bytes))
+  scalar_cast_holds true = signed_scalar_cast_holds
+  scalar_cast_holds false = unsigned_scalar_cast_holds

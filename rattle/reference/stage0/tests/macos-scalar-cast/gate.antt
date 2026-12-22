@@ -1,0 +1,46 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ
+from RattleMini.Frames use Home, Plan
+from RattleMiniArm64.Statements.ScalarCasts use recognize, scalar_statement
+from RattleLanguage.Types use Concrete, scalar
+from RattleLanguage.Syntax use Ty, i32, u32, i64, strict, any_nan, assign, rounding_cast, copy
+from RattleIeee.Float use binary32, binary64
+from native.Bool use eqb
+from std.Bool use true, false, cond
+from std.Option use some, none
+from std.Path use refl, ◌≡◌
+abbrev home : Concrete → (depth size : ℕ) → Home
+home ty depth size = record { type = ty; depth = depth; size = size }
+abbrev valid_plan : Home → Home → Plan
+valid_plan src dst = record { home = λ i. cond (eqb i 0) (some src) (cond (eqb i 1) (some dst) none); homes_end = 72; limit = 72; size = 72 }
+abbrev s32 : Home
+s32 = home (scalar (Ty.int i32)) 64 4
+abbrev u32home : Home
+u32home = home (scalar (Ty.int u32)) 64 4
+abbrev f32 : Home
+f32 = home (scalar (Ty.float binary32)) 72 4
+pub signed_ok : recognize (valid_plan s32 f32) (scalar_statement true 0 1)
+    ≡ some (record {signed = true; source_depth = 64; target_depth = 72})
+signed_ok = refl
+pub unsigned_ok : recognize (valid_plan u32home f32) (scalar_statement false 0 1)
+    ≡ some (record {signed = false; source_depth = 64; target_depth = 72})
+unsigned_ok = refl
+pub wrong_signed_home : recognize (valid_plan u32home f32) (scalar_statement true 0 1) ≡ none
+wrong_signed_home = refl
+pub overlap_refused : recognize (valid_plan s32 (home (scalar (Ty.float binary32)) 66 4)) (scalar_statement true 0 1) ≡ none
+overlap_refused = refl
+pub missing_source_refused : recognize (valid_plan s32 f32) (scalar_statement true 2 1) ≡ none
+missing_source_refused = refl
+pub bad_size_refused : recognize (valid_plan (home (scalar (Ty.int i32)) 64 8) f32) (scalar_statement true 0 1) ≡ none
+bad_size_refused = refl
+pub out_of_bounds_refused : recognize (valid_plan s32 (home (scalar (Ty.float binary32)) 76 4)) (scalar_statement true 0 1) ≡ none
+out_of_bounds_refused = refl
+pub wrong_mode_refused : recognize (valid_plan s32 f32)
+    (assign 1 (rounding_cast any_nan (Ty.int i32) (Ty.float binary32) (copy 0))) ≡ none
+wrong_mode_refused = refl
+pub scalar_f64_refused : recognize (valid_plan s32 (home (scalar (Ty.float binary64)) 72 8))
+    (assign 1 (rounding_cast strict (Ty.int i32) (Ty.float binary64) (copy 0))) ≡ none
+scalar_f64_refused = refl
+pub int64_refused : recognize (valid_plan (home (scalar (Ty.int i64)) 64 8) f32)
+    (assign 1 (rounding_cast strict (Ty.int i64) (Ty.float binary32) (copy 0))) ≡ none
+int64_refused = refl

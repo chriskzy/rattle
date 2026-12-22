@@ -1,0 +1,224 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Scalar frame source typing and exact MIR continuation.
+from Prim.Native.Nat use ℕ, ◌^◌, ◌<◌, ◌≤◌, ◌-◌
+from RattleArm64.Processor use Abi, arm64
+from RattleArm64.Step use all_read, all_write
+from RattleArm64.ScalarCast use scalar_result, source_ty
+from RattleArm64.Words use trunc, read_le
+from RattleDenotation.Context use Context, concrete, has_type
+from RattleDenotation.Denotation use write, run_statement, finish_with, normally
+from RattleDenotation.Expressions use Locals, update
+from RattleFunction.Processor use Setting
+from RattleFunction.Simulation use State, plain_rights
+from RattleFunction.Agreement use IsWellFormed
+from RattleLanguage.Syntax use Local, Ty, IntTy, strict, local_types
+from RattleLanguage.Types use scalar, Declarations
+from RattleLanguage.Value use Value, int, float, fits
+from RattleLanguage.Proofs.Value use eq_of_eqb_IntTy
+from RattleLanguage.Operators use rounded_value
+from RattleIeee.Float use binary32
+from RattleIntegers.Integer use ℤ
+from Rattle.assembler.specs.Machine use stored
+from Rattle.assembler.specs.Lemmas.Bytes use Writes
+from RattleMini.Frames use Home
+from RattleMiniArm64.A64 use r_fp
+from RattleMiniArm64.Statements.PackedCasts use PackedCastPlan
+from RattleMiniArm64.Statements.ScalarCasts use scalar_code, scalar_statement, scalar_source_ty, plan_cast, plan_cast_sound, source_type_sound, target_type_sound
+from RattleMiniArm64Proof.A64.State use BytesWellFormed, all_read_of_in, all_write_of_in
+from RattleMiniArm64Proof.Invariant use Activation, Ready, Scope, HoldsAt, Described, default_fpcr_at, GoalArm64
+from RattleMiniArm64Proof.PackedCasts use ready_after_packed_write
+from RattleMiniArm64Proof.ScalarCastFrame use scalar_activation_runs
+from RattleMiniArm64Proof.ScalarCastHolds use scalar_cast_holds
+from RattleMiniArm64Proof.PackedLaneHolds use rounded_int_bound
+from RattleMiniArm64Proof.Simple use address, on_arm64, access, bounds
+from RattleMiniArm64Proof.Placed use AtArm64
+from RattleMiniArm64Proof.Step use Runs, runs_conseq
+from RattleMiniArm64Proof.Host use mini_abi
+from RattleMiniArm64Proof.TargetBridge use has_type_as_x86, concrete_as_x86, ctx_as_x86, as_x86
+from RattleMiniProof.Objects.Typing use is_of_type
+from RattleMiniProof.Objects.Claims use IsOf
+from RattleMiniProof.Invariant use Heap
+from RattleTrees.Tree use pure, node
+from RattleTrees.Node use fault
+from RattleTrees.Proofs.Tree use pure-bind, fault-bind
+from native.Bool use eqb
+from std.Bool use Bool, true, false
+from std.Option use some, none, some-injective
+from std.List use List
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub scalar_int_shape : (d : Declarations) (ty : IntTy) (value : Value)
+    → IsOf d value (scalar (Ty.int ty))
+    → (n : ℤ) × value ≡ int ty n
+scalar_int_shape d ty (int own n) valid =
+    let same : own ≡ ty = eq_of_eqb_IntTy own ty (grind_qf only valid) in
+    (n, ap (λ t. int t n) same)
+scalar_int_shape d ty _ never = absurd (cc only never)
+
+pub scalar_mir_statement : (ctx : Context) (types : List Ty) (locals : Locals) (src dst : Local) (signed : Bool) (n : ℤ) (out : ℕ)
+    → locals src ≡ some (int (source_ty false signed) n)
+    → fits (source_ty false signed) n ≡ true
+    → rounded_value strict (Ty.float binary32) (int (source_ty false signed) n) ≡ some (float binary32 out)
+    → run_statement ctx types (scalar_statement signed src dst) locals ≡ finish_with ctx types locals dst (float binary32 out)
+scalar_mir_statement ctx types locals src dst true n out present valid result = rw (present, valid, result) (simp pure-bind refl)
+scalar_mir_statement ctx types locals src dst false n out present valid result = rw (present, valid, result) (simp pure-bind refl)
+
+pub scalar_missing : (signed : Bool) (ctx : Context) (types : List Ty) (locals : Locals) (src dst : Local)
+    → locals src ≡ none
+    → run_statement ctx types (scalar_statement signed src dst) locals ≡ node fault
+scalar_missing true ctx types locals src dst missing = rw missing (simp fault-bind refl)
+scalar_missing false ctx types locals src dst missing = rw missing (simp fault-bind refl)
+
+mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} where
+  pub scalar_ready_runs : {image_base : ℕ} (this : Activation image_base)
+      (plan : PackedCastPlan) (from : ℕ) (now : State (arm64 abi))
+      {scope : Scope this} {locals : Locals} {h : Heap}
+      (ready : Ready this scope locals h.memory now.cpu)
+      (wf : IsWellFormed this.host.setting h.memory now.cpu.bytes)
+      (target : Local) (home : Home) (value : Value) (changed : Locals)
+      → this.prepared.plan.home target ≡ some home
+      → home.depth ≡ plan.target_depth
+      → home.size ≡ 4
+      → write this.prepared.context (local_types this.prepared.f) locals target value ≡ some changed
+      → BytesWellFormed now.cpu.bytes
+      → plan.source_depth ≤ now.cpu.registers.x r_fp
+      → plan.target_depth ≤ now.cpu.registers.x r_fp
+      → all_read (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.source_depth) 4 ≡ true
+      → all_write (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.target_depth) 4 ≡ true
+      → AtArm64 setting.image (scalar_code plan) from
+      → HoldsAt this h.memory
+        (stored 4 (now.cpu.registers.x r_fp - plan.target_depth)
+          (trunc 32 (scalar_result false plan.signed binary32 (trunc 32 (read_le 4 now.cpu.bytes
+            (now.cpu.registers.x r_fp - plan.source_depth))))) now.cpu.bytes)
+        (address this home) value
+      → Runs {setting = setting} {Goal = Goal} (scalar_code plan) from now
+        λ cpu. Ready this scope changed h.memory cpu × (eqb cpu.registers.fpcr 0 ≡ true)
+  scalar_ready_runs this plan from now {h = h} ready wf target home value changed
+      found depth size written bf src_ok dst_ok readable writable placed result =
+      let default : eqb now.cpu.registers.fpcr 0 ≡ true = rw (default_fpcr_at this ready.registers) refl in
+      let dst_eq : now.cpu.registers.x r_fp - plan.target_depth ≡ address this home =
+          rw (ready.registers.fp, depth) refl in
+      runs_conseq (scalar_code plan) from now _ _
+        (scalar_activation_runs this plan from now ready.registers bf src_ok dst_ok default readable writable placed)
+        λ cpu (registers, _, fpcr, writes, exact).
+          let held = subst (λ bytes. HoldsAt this h.memory bytes (address this home) value) (sym exact) result in
+          let only_home : Writes (address this home) home.size now.cpu.bytes cpu.bytes =
+              subst (λ addr. Writes addr home.size now.cpu.bytes cpu.bytes) dst_eq (rw size writes) in
+          (ready_after_packed_write this {h = h} ready wf target home value changed cpu found written registers held only_home, fpcr)
+
+  pub scalar_typed_ready : {image_base : ℕ} (this : Activation image_base)
+      (plan : PackedCastPlan) (from : ℕ) (now : State (arm64 abi))
+      {scope : Scope this} {locals : Locals} {h : Heap}
+      (ready : Ready this scope locals h.memory now.cpu)
+      (wf : IsWellFormed this.host.setting h.memory now.cpu.bytes)
+      (src dst : Local) (input output : Home) (signed : Bool) (n : ℤ)
+      → this.prepared.plan.home src ≡ some input
+      → this.prepared.plan.home dst ≡ some output
+      → input.depth ≡ plan.source_depth
+      → output.depth ≡ plan.target_depth
+      → output.size ≡ 4
+      → output.type ≡ scalar (Ty.float binary32)
+      → plan.signed ≡ signed
+      → locals src ≡ some (int (source_ty false signed) n)
+      → BytesWellFormed now.cpu.bytes
+      → plan.source_depth ≤ now.cpu.registers.x r_fp
+      → plan.target_depth ≤ now.cpu.registers.x r_fp
+      → all_read (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.source_depth) 4 ≡ true
+      → all_write (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.target_depth) 4 ≡ true
+      → AtArm64 setting.image (scalar_code plan) from
+      → (changed : Locals)
+        × (run_statement this.prepared.context (local_types this.prepared.f)
+             (scalar_statement signed src dst) locals ≡ pure (normally changed))
+        × Runs {setting = setting} {Goal = Goal} (scalar_code plan) from now
+              λ cpu. Ready this scope changed h.memory cpu × (eqb cpu.registers.fpcr 0 ≡ true)
+  scalar_typed_ready this plan from now {locals = locals} {h = h} ready wf src dst input output signed n
+      in_home out_home in_depth out_depth size dest_type sign source bf src_ok dst_ok readable writable placed =
+      let source_value = int (source_ty false signed) n in
+      let src_value = ready.frame.has_values src source_value source in
+      let same_home : src_value.home ≡ input = some-injective _ _ (sym src_value.is_home ∙ in_home) in
+      let held : HoldsAt this h.memory now.cpu.bytes (address this input) source_value = rw (← same_home) src_value.holds in
+      let src_eq : address this input ≡ now.cpu.registers.x r_fp - plan.source_depth = rw (ready.registers.fp, in_depth) refl in
+      let dst_eq : now.cpu.registers.x r_fp - plan.target_depth ≡ address this output = rw (ready.registers.fp, out_depth) refl in
+      let (valid, out, rounded, result) = scalar_cast_holds this.prepared.context.declarations (on_arm64 this) (Described this)
+            h.memory signed n (address this input) (address this output) now.cpu.bytes bf held in
+      let value = float binary32 out in
+      let (ty, _, listed, concrete_out, _, _, _, _) = this.prepared.is_planned.is_home dst output out_home in
+      let actual : concrete this.prepared.context ty ≡ some (scalar (Ty.float binary32)) = concrete_out ∙ ap some dest_type in
+      let small : out < 2 ^ 32 = rounded_int_bound (source_ty false signed) n out rounded in
+      let typed : has_type this.prepared.context value ty ≡ true = rw actual (grind_qf only small) in
+      let changed = update locals dst value in
+      let written : write this.prepared.context (local_types this.prepared.f) locals dst value ≡ some changed = rw (listed, typed) refl in
+      let semantic = scalar_mir_statement this.prepared.context (local_types this.prepared.f) locals src dst signed n out source valid rounded in
+      let exact : finish_with this.prepared.context (local_types this.prepared.f) locals dst value ≡ pure (normally changed) = rw written refl in
+      (changed, semantic ∙ exact,
+         scalar_ready_runs this plan from now {h = h} ready wf dst output value changed out_home out_depth size written bf src_ok dst_ok readable writable placed
+           (subst (λ bytes. HoldsAt this h.memory bytes (address this output) value)
+             (ap (λ at. stored 4 (address this output)
+                 (trunc 32 (scalar_result false signed binary32 (trunc 32 (read_le 4 now.cpu.bytes at)))) now.cpu.bytes) src_eq
+              ∙ ap (λ at. stored 4 at (trunc 32 (scalar_result false signed binary32 (trunc 32 (read_le 4 now.cpu.bytes
+                  (now.cpu.registers.x r_fp - plan.source_depth))))) now.cpu.bytes) (sym dst_eq)
+              ∙ ap (λ sg. stored 4 (now.cpu.registers.x r_fp - plan.target_depth)
+                  (trunc 32 (scalar_result false sg binary32 (trunc 32 (read_le 4 now.cpu.bytes
+                    (now.cpu.registers.x r_fp - plan.source_depth))))) now.cpu.bytes) (sym sign)) result))
+mod _ {image_base : ℕ} (this : Activation image_base) {goal : GoalArm64 this} where
+  abbrev machine : RattleFunction.Processor.Processor
+  machine = arm64 (mini_abi image_base this.host.places)
+
+  pub recognized_scalar_runs : (signed : Bool) (src dst : Local) (candidate : PackedCastPlan)
+      (from : ℕ) (now : State machine) (value : Value)
+      {scope : Scope this} {locals : Locals} {h : Heap}
+      → plan_cast this.prepared.plan signed src dst ≡ some candidate
+      → locals src ≡ some value
+      → (ready : Ready this scope locals h.memory now.cpu)
+      → IsWellFormed this.host.setting h.memory now.cpu.bytes
+      → now.memory ≡ h.memory
+      → now.touched ≡ h.touched
+      → AtArm64 this.host.setting.image (scalar_code candidate) from
+      → (changed : Locals)
+        × (run_statement this.prepared.context (local_types this.prepared.f) (scalar_statement signed src dst) locals ≡ pure (normally changed))
+        × Runs {setting = this.host.setting} {Goal = goal} (scalar_code candidate) from now
+          λ cpu. Ready this scope changed h.memory cpu × (eqb cpu.registers.fpcr 0 ≡ true)
+  recognized_scalar_runs signed src dst candidate from now value {scope = scope} {locals = locals} {h = h}
+      accepted source ready wf memory touched placed =
+      let (input, output, in_home, out_home, valid, planned) =
+          plan_cast_sound this.prepared.plan signed src dst candidate accepted in
+      let in_type = source_type_sound signed input (grind_qf only valid) in
+      let out_type = target_type_sound output (grind_qf only valid) in
+      let in_size : input.size ≡ 4 = grind_qf only valid in
+      let out_size : output.size ≡ 4 = grind_qf only valid in
+      let in_depth : input.depth ≡ candidate.source_depth = ap (λ p. p.source_depth) planned in
+      let out_depth : output.depth ≡ candidate.target_depth = ap (λ p. p.target_depth) planned in
+      let sign : candidate.signed ≡ signed = sym (ap (λ p. p.signed) planned) in
+      let ctx = this.prepared.context in
+      let d = ctx.declarations in
+      let old = ready.frame.has_values src value source in
+      let (ty, layout, listed, concrete_in, has_layout, _, _, _) =
+          this.prepared.is_planned.is_home src input in_home in
+      let same_ty = some-injective _ _ (sym listed ∙ old.has_type_listed) in
+      let typed : has_type ctx value ty ≡ true = rw same_ty old.is_typed in
+      let has_type_x86 = has_type_as_x86 ctx (on_arm64 this) value ty ∙ typed in
+      let concrete_x86 = concrete_as_x86 ctx (on_arm64 this) ty ∙ concrete_in ∙ ap some in_type in
+      let actual = is_of_type (ctx_as_x86 ctx) value ty (scalar_source_ty signed) concrete_x86 has_type_x86 in
+      let src_room = bounds this src input in_home in
+      let dst_room = bounds this dst output out_home in
+      let src_ok : candidate.source_depth ≤ now.cpu.registers.x r_fp =
+          omega only (src_room, ready.registers.fp, in_depth) in
+      let dst_ok : candidate.target_depth ≤ now.cpu.registers.x r_fp =
+          omega only (dst_room, ready.registers.fp, out_depth) in
+      let readable : all_read (plain_rights machine this.host.setting now) (now.cpu.registers.x r_fp - candidate.source_depth) 4 ≡ true =
+          all_read_of_in {setting = this.host.setting} {now = now} (now.cpu.registers.x r_fp - candidate.source_depth) 4 λ addr lo hi.
+              let allowed = (access this {h = h} ready wf src input in_home).0 addr
+                  (omega only (lo, src_room, ready.registers.fp, in_depth))
+                  (omega only (hi, src_room, ready.registers.fp, in_depth, in_size)) in
+              grind_qf only (allowed, memory, touched) in
+      let writable : all_write (plain_rights machine this.host.setting now) (now.cpu.registers.x r_fp - candidate.target_depth) 4 ≡ true =
+          all_write_of_in {setting = this.host.setting} {now = now} (now.cpu.registers.x r_fp - candidate.target_depth) 4 λ addr lo hi.
+              let allowed = (access this {h = h} ready wf dst output out_home).1 addr
+                  (omega only (lo, dst_room, ready.registers.fp, out_depth))
+                  (omega only (hi, dst_room, ready.registers.fp, out_depth, out_size)) in
+              grind_qf only (allowed, memory, touched) in
+      let own : scalar_source_ty signed ≡ scalar (Ty.int (source_ty false signed)) = elim signed as (λ flag. scalar_source_ty flag ≡ scalar (Ty.int (source_ty false flag))) [ true ↦ refl | false ↦ refl ] in
+      let (n, shape) = scalar_int_shape (as_x86 d) (source_ty false signed) value
+          (subst (IsOf (as_x86 d) value) own actual) in
+      scalar_typed_ready this candidate from now {h = h} ready wf src dst input output signed n
+        in_home out_home in_depth out_depth out_size out_type sign (source ∙ ap some shape) wf.has_bytes src_ok dst_ok readable writable placed

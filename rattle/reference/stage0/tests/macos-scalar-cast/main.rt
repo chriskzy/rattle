@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+fn main() -> u8 {
+    let s0 = core::hint::black_box(-2147483647 - 1i32);
+    let s1 = core::hint::black_box(16777217i32);
+    let u0 = core::hint::black_box(4294967295u32);
+    let u1 = core::hint::black_box(0u32);
+    let r0 = core::packed::bits::<f32,u32>(core::scalar::round::<i32,f32>(s0));
+    let r1 = core::packed::bits::<f32,u32>(core::scalar::round::<i32,f32>(s1));
+    let r2 = core::packed::bits::<f32,u32>(core::scalar::round::<u32,f32>(u0));
+    let r3 = core::packed::bits::<f32,u32>(core::scalar::round::<u32,f32>(u1));
+    if r0 != 0xcf000000 { return 2; }
+    if r1 != 0x4b800000 { return 3; }
+    if r2 != 0x4f800000 { return 4; }
+    if r3 != 0 { return 5; }
+    let mut state : u32 = 0x98765432;
+    let mut unsigned_sum : u32 = 0;
+    let mut signed_sum : u32 = 0;
+    let mut i : u32 = 0;
+    while i < 65536 {
+        let u = core::hint::black_box(state);
+        let s = core::packed::bits::<u32,i32>(u);
+        let a = core::packed::bits::<f32,u32>(core::scalar::round::<u32,f32>(u));
+        let b = core::packed::bits::<f32,u32>(core::scalar::round::<i32,f32>(s));
+        unsigned_sum = core::intrinsics::wrapping_add::<u32>(unsigned_sum,a);
+        signed_sum = core::intrinsics::wrapping_add::<u32>(signed_sum,b);
+        state = core::intrinsics::wrapping_add::<u32>(state,0x9e3779b9);
+        i = i + 1;
+    }
+    if unsigned_sum != 0xfab9b45a { return 6; }
+    if signed_sum != 0x02dc1184 { return 7; }
+    37
+}

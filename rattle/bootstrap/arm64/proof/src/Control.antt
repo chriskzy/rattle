@@ -82,6 +82,10 @@ from RattleMiniArm64Proof.Simple use
     scene, selection
 from RattleMiniArm64Proof.Step use jump_back_step, jump_runs, step_det
 from RattleMiniArm64Proof.PackedCasts use recognized_packed_runs, packed_missing, packed_size_mod4
+from RattleMiniArm64Proof.ScalarCastSource use recognized_scalar_runs, scalar_missing
+from RattleMiniArm64Proof.ScalarCastFrame use scalar_size_mod4
+use RattleMiniArm64.Statements.ScalarCasts as SC
+from RattleFunction.Proofs.Blocks use by_test
 from RattleMiniArm64.Statements.PackedCasts use PackedCastPlan, packed_code, packed_statement, recognize, recognize_sound, plan_cast, plan_cast_sound, target_type_sound
 from RattleMiniArm64Proof.Storage use begin, release
 from RattleMiniArm64Proof.TargetBridge use ctx_as_arm64_eq, ctx_as_x86, read_as_x86
@@ -104,7 +108,7 @@ from RattleTrees.Proofs.Tree use
 from RattleTrees.Tree use Tree, pure, step, ◌>>=◌
 from native.Bool use eqb, leb
 from native.List use get_elem?
-from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, some, some-injective
@@ -143,7 +147,9 @@ mod _ {image_base : ℕ} {host : Host image_base} (context : Context) (plan : Pl
     supports_body (label _ ⨾ tail) = supports_body tail
     supports_body (assign i rv ⨾ tail) =
         cond (is_some (late_method (assign i rv))) (is_some links.routines) (
-          allowed_assignment links rv (simple context plan host.places (assign i rv))
+          (allowed_assignment links rv (simple context plan host.places (assign i rv))
+            || (not (is_some (simple context plan host.places (assign i rv)))
+              && is_some (SC.recognize plan (assign i rv))))
           && supports_body tail)
     supports_body (store name a ⨾ tail) =
         is_some (simple context plan host.places (store name a)) && supports_body tail
@@ -874,6 +880,50 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
                     (meta.thread ∙ thread_changed) (meta.memory ∙ mem) (meta.frames ∙ frames)
                     (meta.touched ∙ touched) refl after
 
+    scalar_selected : (signed : Bool) (src dst : Local) (candidate : PackedCastPlan)
+        (exits : List ℕ) (position : ℕ)
+        → simple this.prepared.context this.prepared.plan this.host.places
+            (SC.scalar_statement signed src dst) ≡ none
+        → SC.recognize this.prepared.plan (SC.scalar_statement signed src dst) ≡ some candidate
+        → statement_at scope exits (SC.scalar_statement signed src dst) position ≡ SC.scalar_code candidate
+    unfolding compile_statement simply
+    scalar_selected true src dst candidate exits position missing accepted = rw (missing, accepted) refl
+    scalar_selected false src dst candidate exits position missing accepted = rw (missing, accepted) refl
+
+    scalar_correct : (signed : Bool) (src dst : Local) (candidate : PackedCastPlan)
+        → simple this.prepared.context this.prepared.plan this.host.places
+            (SC.scalar_statement signed src dst) ≡ none
+        → SC.recognize this.prepared.plan (SC.scalar_statement signed src dst) ≡ some candidate
+        → SC.plan_cast this.prepared.plan signed src dst ≡ some candidate
+        → CorrectStatement (SC.scalar_statement signed src dst)
+    scalar_correct signed src dst candidate missing recognized accepted exits position rest locals pc placed next h cpu
+          ready cur thread mem frames touched current at_pc =
+        assumes λ valid.
+          let stmt = SC.scalar_statement signed src dst in
+          let compiled = scalar_selected signed src dst candidate exits position missing recognized in
+          let placed_p = subst (λ code. AtArm64 this.host.setting.image code pc) compiled placed in
+          let end_eq = ap (λ code. past code pc) compiled in
+          let fall = subst (Falls rest) end_eq next.falls in
+          let aligned : past (SC.scalar_code candidate) pc % 4 ≡ 0 =
+              omega only (scalar_size_mod4 candidate, placed_p.aligned) in
+          let now = subst⁻¹ (Ready this scope locals h.memory) current ready in
+          let wf : IsWellFormed this.host.setting h.memory cur.cpu.bytes = rw (← mem) valid.0 in
+          by_option (locals src)
+            (λ absent.
+              let fails = scalar_missing signed this.prepared.context (local_types this.prepared.f)
+                  locals src dst absent in
+              faulted this scope Stop h pc cpu cur (rw (fails, fault-bind rest) at thread) mem frames touched current at_pc)
+            λ value present.
+              let (changed, semantic, run) = recognized_scalar_runs this {goal = Stop} signed src dst candidate
+                  pc cur value {h = h} accepted present now wf mem touched placed_p in
+              let thread_changed : cur.thread ≡ resumed (rest (normally changed)) this.site.callers =
+                  rw (semantic, pure-bind (normally changed) rest) at thread in
+              run (rw current at_pc)
+                λ later meta after (ready_after, _).
+                  fall aligned changed h later.cpu ready_after later
+                    (meta.thread ∙ thread_changed) (meta.memory ∙ mem) (meta.frames ∙ frames)
+                    (meta.touched ∙ touched) refl after
+
     simple_statement : (stmt : Statement) (command : Command)
         → simple this.prepared.context this.prepared.plan this.host.places stmt ≡ some command
         → IsDoneBy this scope stmt command
@@ -1131,13 +1181,27 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
         by_late (some it) is_late supported _ =
             late_runs scope (assign i rv) tail it is_late (grind_qf only (is_late, supported))
         by_late none is_late supported later =
-            let allowed : (allowed_assignment this.links rv
-                    (simple this.prepared.context this.prepared.plan this.host.places (assign i rv))
+            let stmt = assign i rv in
+            let selected = simple this.prepared.context this.prepared.plan this.host.places stmt in
+            let old_ok = allowed_assignment this.links rv selected in
+            let candidate = SC.recognize this.prepared.plan stmt in
+            let allowed : ((old_ok || (not (is_some selected) && is_some candidate))
                   && supports_body this.prepared.context this.prepared.plan this.links tail)
-                ≡ true =
-              grind_qf only (is_late, supported) in
-            let (_, runs) = assignment scope i rv (grind_qf only allowed) in
-            sequence scope (assign i rv) tail is_late runs (grind_qf only allowed) later
+                ≡ true = grind_qf only (is_late, supported) in
+            by_test old_ok
+              (λ yes.
+                let (_, runs) = assignment scope i rv yes in
+                sequence scope stmt tail is_late runs (grind_qf only allowed) later)
+              λ no.
+                by_option selected
+                  (λ missing.
+                    let (p, accepted) = some_found candidate (grind_qf only (no, missing, allowed)) in
+                    let (signed, src, dst, same, plan) = SC.recognize_sound this.prepared.plan stmt p accepted in
+                    let runs : CorrectStatement scope stmt =
+                        subst (CorrectStatement scope) (sym same)
+                          (scalar_correct scope signed src dst p (rw (← same) missing) (rw (← same) accepted) plan) in
+                    sequence scope stmt tail is_late runs (grind_qf only allowed) later)
+                  λ _ found. absurd (grind_qf only (no, found, allowed))
     body_correct scope (store name a ⨾ tail) ok =
         let stmt = store name a in
         let (command, compiled) =

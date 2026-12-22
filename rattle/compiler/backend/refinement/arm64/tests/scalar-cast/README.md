@@ -48,3 +48,8 @@ operands to be floating formats; more importantly, scalar special fallback is
 excluded by the checked `supports_body` theorem. The scalar machine correction
 here is a prerequisite for a precise frame/address/write/continuation proof,
 not authorization to enable unsupported source code.
+
+Subsequent source work now closes the narrow 32-bit integer → binary32
+source path; see [`reference/stage0/tests/macos-scalar-cast`](../../../../../../reference/stage0/tests/macos-scalar-cast/README.md).
+The above was the prerequisite machine-layer finding; 64-bit integer and
+binary64 source paths remain separate tasks.
