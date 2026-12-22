@@ -28,7 +28,7 @@ pub packed_mod : (a : Four) → pack a % 2 ^ 128 ≡ pack a
 packed_mod a = native.Nat.mod-eq_of_lt (packed_bound a)
 pub zip4 : (f : ℕ → ℕ → ℕ) (a b : Four) →
  bound a → bound b → Sm.zip_lanes 32 4 f (pack a) (pack b) ≡ pack (zip f a b)
-zip4 f a b ba bb = grind_qf only (ba,bb) 
+zip4 f a b ba bb = grind_qf only (ba,bb)
 pub map4 : (f : ℕ → ℕ) (a : Four) →
  bound a → Sm.map_lanes 32 4 f (pack a) ≡ pack (map f a)
 map4 f a ba = grind_qf only ba

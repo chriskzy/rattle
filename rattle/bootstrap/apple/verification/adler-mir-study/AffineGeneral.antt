@@ -1,0 +1,78 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use AdlerMirStudy.GroupMath as G
+use AdlerMirStudy.LaneFour as L
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌*◌, ◌%◌, ◌^◌
+from native.Nat use mod-mod
+from std.Path use refl, ap, sym, ◌∙◌, ◌≡◌
+
+abbrev m32 : ℕ
+m32 = 2 ^ 32
+abbrev pub fwd : ℕ → ℕ → ℕ
+fwd zero s = s % m32
+fwd (suc n) s = G.jump1 (fwd n s)
+abbrev pub rev : ℕ → ℕ → ℕ
+rev zero s = s % m32
+rev (suc n) s = L.reverse (rev n s)
+
+pub fwd_mod : (n s : ℕ) → fwd n (s % m32) ≡ fwd n s
+fwd_mod zero s = mod-mod _ _
+fwd_mod (suc n) s = ap G.jump1 (fwd_mod n s)
+pub rev_mod : (n s : ℕ) → rev n (s % m32) ≡ rev n s
+rev_mod zero s = mod-mod _ _
+rev_mod (suc n) s = ap L.reverse (rev_mod n s)
+
+pub fwd_result_mod : (n s : ℕ) → fwd n s % m32 ≡ fwd n s
+fwd_result_mod zero s = mod-mod _ _
+fwd_result_mod (suc n) s = mod-mod _ _
+pub rev_result_mod : (n s : ℕ) → rev n s % m32 ≡ rev n s
+rev_result_mod zero s = mod-mod _ _
+rev_result_mod (suc n) s = mod-mod _ _
+
+pub fwd_add : (a b s : ℕ) → fwd a (fwd b s) ≡ fwd (a + b) s
+fwd_add zero b s = fwd_result_mod b s ∙ rw (native.Nat.zero-add b) refl
+fwd_add (suc a) b s =
+ let eq : suc (a + b) ≡ suc a + b = omega in
+ ap G.jump1 (fwd_add a b s) ∙ ap (λ n. fwd n s) eq
+pub rev_add : (a b s : ℕ) → rev a (rev b s) ≡ rev (a + b) s
+rev_add zero b s = rev_result_mod b s ∙ rw (native.Nat.zero-add b) refl
+rev_add (suc a) b s =
+ let eq : suc (a + b) ≡ suc a + b = omega in
+ ap L.reverse (rev_add a b s) ∙ ap (λ n. rev n s) eq
+
+pub fwd_one : (n s : ℕ) → fwd n (G.jump1 s) ≡ fwd (suc n) s
+fwd_one zero s = mod-mod _ _ ∙ sym (L.jump1_mod s)
+fwd_one (suc n) s = ap G.jump1 (fwd_one n s)
+pub rev_one : (n s : ℕ) → rev n (L.reverse s) ≡ rev (suc n) s
+rev_one zero s = mod-mod _ _ ∙ sym (L.reverse_mod s)
+rev_one (suc n) s = ap L.reverse (rev_one n s)
+
+pub cancel_fwd_rev : (n s : ℕ) → fwd n (rev n s) ≡ s % m32
+cancel_fwd_rev zero s = mod-mod _ _
+cancel_fwd_rev (suc n) s =
+ sym (fwd_one n (L.reverse (rev n s)))
+ ∙ ap (fwd n) (L.forward_reverse (rev n s))
+ ∙ fwd_mod n (rev n s)
+ ∙ cancel_fwd_rev n s
+pub cancel_rev_fwd : (n s : ℕ) → rev n (fwd n s) ≡ s % m32
+cancel_rev_fwd zero s = mod-mod _ _
+cancel_rev_fwd (suc n) s =
+ sym (rev_one n (G.jump1 (fwd n s)))
+ ∙ ap (rev n) (L.reverse_forward (fwd n s))
+ ∙ rev_mod n (fwd n s)
+ ∙ cancel_rev_fwd n s
+
+pub fwd_over_rev : (a b s : ℕ) → fwd (a + b) (rev b s) ≡ fwd a s
+fwd_over_rev a b s =
+ sym (fwd_add a b (rev b s))
+ ∙ ap (fwd a) (cancel_fwd_rev b s)
+ ∙ fwd_mod a s
+pub rev_over_fwd : (a b s : ℕ) → rev b (fwd (b + a) s) ≡ fwd a s
+rev_over_fwd a b s =
+ ap (rev b) (sym (fwd_add b a s))
+ ∙ cancel_rev_fwd b (fwd a s)
+ ∙ fwd_result_mod a s
+
+pub fwd1 : (s : ℕ) → fwd 1 s ≡ G.jump1 s
+fwd1 s = L.jump1_mod s
+pub fwd4 : (s : ℕ) → fwd 4 s ≡ G.jump4 s
+fwd4 s = ap (λ t. G.jump1 (G.jump1 (G.jump1 t))) (L.jump1_mod s) ∙ L.repeat4_exact s
