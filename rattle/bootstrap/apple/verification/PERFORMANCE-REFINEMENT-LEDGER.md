@@ -166,3 +166,20 @@ immutable fetch, arbitrary u32 state and positive count; current cold
 72/0/0. Source/MIR and generic selection not yet integrated. The guarded
 relative `_pread` GOT emitter was rejected by 50 fresh paired native
 runs (5.933→5.945ms CPU, 23/50 wins, Rust4.914ms), no runtime change.
+
+## 22:07 UTC checkpoint: default scoped immutable pointer forwarding
+
+Actual source compiler now uses proved fixed-frame storage-pointer address
+selection and exact scoped immutable pointer aliases through stable
+prefixes, with effect/overlap/rebinding/cutoff refusal. Two independent
+randomized 30-pair timings across six same-source native programs:
+raw −3.52/−3.51%, identity −5.31/−5.18%, packed cast −2.22/−2.34%, scalar
+−5.12/−5.41%, eight scalar cast forms −6.63/−8.13%, strict FMA
+−10.09/−9.62% median paired CPU (negative is less time). Every one of the
+360 CPU and 360 wall pairs improved, all bootstrapped median intervals
+excluded zero. Exact final integrated current head 5153f17f rebuilt all
+six signed images, **all byte-identical to the measured candidates**;
+root cold Control79/0/0, all final images9/0/0, no skips/stubs, exit37.
+Broader multiple-home and branch candidates not enabled. Still no whole
+compiler parity claim; strongest Rust remains faster on complete source
+workloads. See [matched evidence](frame-alias-current-study/README.md).

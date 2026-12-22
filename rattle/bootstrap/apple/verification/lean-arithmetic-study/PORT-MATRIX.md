@@ -101,3 +101,10 @@ propagation/sweep, live-home compaction). Offline signed source image
 selection remains missing. Counted register-resident Adler machine loop
 proved exact but not emitted by source compiler yet. Rejected runtime
 GOT variant retained, not enabled. No O3 or full self-host parity claim.
+
+22:07 UTC: default scoped immutable frame-pointer forwarding and direct
+storage setup now qualified across six actual native source fixtures,
+all exact integrated signed bytes matching measured candidates. 2–10%
+less paired CPU across fixtures, 360/360 paired wins, cold Control79/0/0.
+General register residency, multiple aliases, control joins and full O3
+remain distinct proof work; no full Mac/Linux feature parity claim.
