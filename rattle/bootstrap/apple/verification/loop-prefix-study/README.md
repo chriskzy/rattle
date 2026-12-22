@@ -7,7 +7,7 @@ It connects exact emitted machine instructions and the actual lowered MIR
 through independently checked induction, then accepts exact Mach-O bytes
 through a separate DirectExportCheck / verified_export_direct constructor.
 The original export proof path stays unchanged. The direct constructor is
-not automatically selected by the frontend or compiler CLI.
+not selected by default; the opt-in exact-MIR CLI is described below.
 
 ## Three refinement passes
 
@@ -59,3 +59,20 @@ The mutation check rejects replaying the first iteration instead of the
 current state. More general loops, variable bounds, memory/FFI effects and
 automatic certificate synthesis are future work. Fixed-count proofs here
 are specialized to 63 and 1000, not an arbitrary-count compiler theorem.
+
+## Opt-in compiler integration
+
+The Apple build script has a fail-closed experimental fallback for this
+one exact lowered MIR, activated with RATTLE_COMPOSITIONAL_AFFINE_STUDY=1.
+Only after the normal relocatable macOS export path refuses, the fallback
+asks AnTT to admit whole-MIR equality against the certified loop. It
+assembles the 2-instruction affine candidate, then the existing final
+artifact-check invocation must admit exact MIR and object equality to the
+certificate before it moves output into place. Unsupported MIR does not
+get a new proof or a new trust assumption. It is neither a generic pattern
+recognizer nor a production automatic loop optimizer. Layout changes in
+future assembler versions fail the exact object comparison.
+
+Run bash verify-cli.sh with ANTT set. It exercises compilation and
+verification, altered source count, altered increment, mutated machine
+instruction and the unchanged default refusal.

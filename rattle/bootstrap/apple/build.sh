@@ -52,6 +52,7 @@ cat > "$work/antt-project.json" <<'PROJECT'
   "name": "Build",
   "mounts": {
     "RattleApple": "../../bootstrap/apple",
+    "LoopPrefixStudy": "../../bootstrap/apple/verification/loop-prefix-study",
     "RattleIeee": "../../logic/semantics/ieee",
     "RattleIntegers": "../../logic/semantics/integers",
     "RattleLanguage": "../../logic/semantics/language",
@@ -260,6 +261,31 @@ result = $render_expr
 SOURCE
 
 rendered=$("${evaluate[@]}")
+proof_import=""
+# Opt-in experiment: the only alternative is an already-proved, exact
+# lowered MIR. Check the whole definition list, not source text or a
+# function name. The final artifact checker below still verifies both
+# the lowered MIR and the exact Mach-O bytes against its certificate.
+if [[ "$rendered" == "none" || "$rendered" == "std.Option.none" ]] &&
+   [[ "${RATTLE_COMPOSITIONAL_AFFINE_STUDY:-0}" == 1 &&
+      "$mode" == exports && "$artifact" == relocatable && "$destination" == mac ]]; then
+  cat > "$module" <<SOURCE
+from Prim.Native.Nat use ℕ
+from RattleReference.Encoding.BuiltIn use Definition
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌, refl
+use LoopPrefixStudy.Mir1000 as Study
+abbrev mir : $mir_type
+mir = ${lowered#accepted }
+pub exact_match : mir ≡ Study.mir
+exact_match = refl
+SOURCE
+  if "$antt" check --no-cache "$module" > "$work/study-match.log" 2>&1; then
+    rendered='some (".text\n.p2align 2\n.globl _raw_loop\n_raw_loop:\n.byte 0,224,46,17,192,3,95,214\n", "LoopPrefixStudy.ObjectAffine2_1000.compiled")'
+    proof_import="use LoopPrefixStudy.ObjectAffine2_1000"
+    echo "using opt-in compositional affine study: exact MIR match"
+  fi
+fi
 if [[ "$rendered" != "some ("* && "$rendered" != "std.Option.some ("* ]]; then
   if [ "$mode" = exports ]; then
     echo "unsupported export ${export_names:-unknown}, got std.Option.none" >&2
@@ -333,6 +359,7 @@ if (( $(wc -c < "$image") % 4 )); then
   exit 1
 fi
 cat > "$module" <<SOURCE
+$proof_import
 use Prim.Native.Nat as N
 from Prim.Native.Nat use ℕ
 from RattleApple use $claim
