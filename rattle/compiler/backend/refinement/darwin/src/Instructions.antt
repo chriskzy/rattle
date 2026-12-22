@@ -4,6 +4,7 @@
 -- Relate a function's A64 instruction to Darwin's permission checks
 -- and to the issuing thread's view of buffered memory.
 
+from RattleIeee.Float use binary32, binary64
 from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌
 from RattleArm64.Decode use decode
 from RattleArm64.Memory use
@@ -426,6 +427,12 @@ mod _ (mem : Arm64Memory) (tid : ThreadId) (perms : ℕ → PageProt) (rights : 
           by_test (eqb r.fpcr 0)
             (λ default. rw default registers_only)
             λ nondefault. rw nondefault λ never. absurd (grind_qf only never)
+      consistent (A64.fp_cvt binary32 binary64 _ _) =
+          by_test (eqb r.fpcr 0)
+            (λ default. rw default registers_only)
+            λ nondefault. rw nondefault λ never. absurd (grind_qf only never)
+      consistent (A64.fp_cvt binary32 binary32 _ _) = registers_only
+      consistent (A64.fp_cvt binary64 _ _ _) = registers_only
       consistent (A64.fp_widen_half _ _) =
           by_test (eqb r.fpcr 0)
             (λ default. rw default registers_only)

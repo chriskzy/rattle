@@ -1,0 +1,76 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ, ◌^◌, ◌<◌, ◌+◌
+from Rattle.assembler.specs.Machine use load, stored
+from Rattle.assembler.specs.Lemmas.Bytes use load-lt, load-stored
+from Rattle.x64_refinement.specs.Convention use Holds, bytes_from, word_bytes
+from Rattle.x64_refinement.specs.Internal.Frame use a_float
+from Rattle.x64_refinement.specs.Lemmas.Values use holds_moves, represents_of_holds, word_bytes-load
+from RattleFunction.Agreement use Encodes
+from RattleLanguage.Target use apple_arm64
+from RattleLanguage.Types use Declarations
+from RattleLanguage.Value use float, Provenance
+from RattleLanguage.Operators use rounded_value
+from RattleLanguage.Syntax use Ty, strict
+from RattleMemory.Memory use Memory
+from RattleIeee.Float use binary32, binary64, is_nan
+from RattleIeee.Bits use of_bits, to_bits
+from RattleIeee.Convert use rounded
+from RattleSep.Proofs.Ieee.Bits use to_bits-lt
+from RattleSep.Proofs.Ieee.Fits use rounded-fits
+from RattleArm64.Words use trunc, read_le
+from RattleArm64.Simd use widen_single
+from RattleArm64.SingleWiden use widened_mir, rounded_non_nan
+from RattleMiniArm64Proof.ScalarCastHolds use scalar_read_word, scalar_output_holds
+from RattleMiniArm64Proof.A64.State use BytesWellFormed, stored_is_bytes
+from RattleMiniArm64Proof.TargetBridge use as_x86, as_x86_target, holds_to_x86
+from native.Nat use mod-eq_of_lt, mod-mod
+from std.Bool use false
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Option use some
+
+pub widened_bound : (bits out : ℕ) → is_nan (of_bits binary32 bits) ≡ false
+    → rounded_value strict (Ty.float binary64) (float binary32 bits) ≡ some (float binary64 out)
+    → out < 2 ^ 64
+widened_bound bits out valid semantic =
+    let exact : rounded_value strict (Ty.float binary64) (float binary32 bits)
+        ≡ some (float binary64 (to_bits binary64 (rounded binary64 (of_bits binary32 bits)))) =
+            rw (rounded_non_nan (of_bits binary32 bits) valid) refl in
+    let same : out ≡ to_bits binary64 (rounded binary64 (of_bits binary32 bits)) = cc only (sym semantic ∙ exact) in
+    rw same (to_bits-lt binary64 _ (rounded-fits binary64 (of_bits binary32 bits)))
+
+mod _ (d : Declarations) (arm : d.target ≡ apple_arm64) (Describes : Provenance → Type 0) (memory : Memory) where
+  pub input_holds : (bits address : ℕ) (bytes : ℕ → ℕ)
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory) (float binary32 bits) (bytes_from address bytes)
+      → (bits < 2 ^ 32) × (load 4 address bytes ≡ bits)
+  input_holds bits address bytes bf held =
+      let word = load 4 address bytes in
+      let small : word < 2 ^ 32 = load-lt 4 address bytes in
+      let word_holds : Holds (as_x86 d) (Encodes Describes memory) (float binary32 bits) (word_bytes word) =
+          holds_moves (word_bytes word) (holds_to_x86 arm held) λ i low.
+            word_bytes-load 4 address i bytes low ∙ mod-eq_of_lt (bf (address + i)) in
+      let (has_pattern, same) = represents_of_holds (as_x86 d) (as_x86_target d) Describes memory word (float binary32 bits)
+          (a_float binary32) refl (omega only small) word_holds in
+      (grind_qf only has_pattern, grind_qf only (same, small))
+
+  pub result_holds : (bits src dst : ℕ) (bytes : ℕ → ℕ)
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory) (float binary32 bits) (bytes_from src bytes)
+      → is_nan (of_bits binary32 bits) ≡ false
+      → (out : ℕ) × (rounded_value strict (Ty.float binary64) (float binary32 bits) ≡ some (float binary64 out))
+        × Holds d (Encodes Describes memory) (float binary64 out)
+          (bytes_from dst (stored 8 dst (trunc 64 (widen_single (trunc 32 (read_le 4 bytes src)))) bytes))
+  result_holds bits src dst bytes bf held valid =
+      let (small, same) = input_holds bits src bytes bf held in
+      let word = trunc 32 (read_le 4 bytes src) in
+      let word_eq : word ≡ bits = scalar_read_word false src bytes ∙ same in
+      let (out, semantic, exact) = widened_mir bits small valid in
+      let bound = widened_bound bits out valid semantic in
+      let raw = trunc 64 (widen_single word) in
+      let raw_exact : raw ≡ out = ap (λ it. trunc 64 (widen_single it)) word_eq
+          ∙ ap (trunc 64) exact ∙ mod-mod out (2 ^ 64) ∙ mod-eq_of_lt bound in
+      let new = stored 8 dst raw bytes in
+      let stored_exact : load 8 dst new ≡ out =
+          load-stored 8 dst raw bytes ∙ mod-mod (widen_single word) (2 ^ 64) ∙ raw_exact in
+      (out, semantic, scalar_output_holds d arm Describes memory binary64 out dst new
+          (stored_is_bytes 8 dst raw bytes bf) stored_exact)

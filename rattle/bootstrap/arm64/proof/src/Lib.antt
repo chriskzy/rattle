@@ -52,3 +52,6 @@ pub mod FrameOffsets
 pub mod ScalarCastFrame
 pub mod ScalarCastHolds
 pub mod ScalarCastSource
+pub mod SingleWidenFrame
+pub mod SingleWidenHolds
+pub mod SingleWidenSource

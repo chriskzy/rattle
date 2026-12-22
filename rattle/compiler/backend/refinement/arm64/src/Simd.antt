@@ -148,6 +148,20 @@ fp_cmp fmt a b =
 abbrev pub fp_cvt : (src dst : Format) → ℕ → ℕ
 fp_cvt src dst a = fp_store dst (RattleIeee.Convert.rounded dst (fp_load src a))
 
+-- Default-FPCR FCVT D,S is exact for all non-NaNs, including subnormals.
+-- ARM propagates the sign and payload (quieting signalling NaNs), unlike
+-- the canonical NaN of the abstract arithmetic theory.
+abbrev pub widen_single : ℕ → ℕ
+widen_single a = fp_store binary64 (elim (fp_load binary32 a) [
+  | nan s _ p ↦ nan s true (p * 2 ^ 29)
+  | f ↦ RattleIeee.Convert.rounded binary64 f
+])
+abbrev pub single_signalling : ℕ → Bool
+single_signalling a =
+    let f = a % 8388608 in eqb (a / 8388608 % 256) 255 && ltb 0 f && ltb f 4194304
+abbrev pub widen_single_status : ℕ → ℕ → ℕ
+widen_single_status a fpsr = cond (single_signalling a) (bit_or fpsr 1) fpsr
+
 abbrev pub scvtf : (int_bits : ℕ) → Format → ℕ → ℕ
 scvtf int_bits fmt a = fp_store fmt (RattleIeee.Convert.of_int fmt (to_signed int_bits a))
 

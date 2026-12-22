@@ -1206,3 +1206,29 @@ pub packed_cast_exact_preserves_status :
       | none ↦ 0
     ] ≡ 1
 packed_cast_exact_preserves_status = refl
+
+-- Strict single widening machine instruction is FPCR-aware.
+pub single_widen_nondefault_rejected :
+    exec_instr all_rw (fp_cvt binary32 binary64 1 0)
+      (test_cpu (record base_regs { fpcr = 0x2000000 }) λ _. 0) ≡ none
+single_widen_nondefault_rejected = refl
+
+pub single_widen_signal_sticky :
+    elim (exec_instr all_rw (fp_cvt binary32 binary64 1 0)
+      (test_cpu (record base_regs {v = λ _. 0xff800001; fpsr = 16}) λ _. 0)) as (λ _. ℕ × ℕ) [
+      | some after ↦ (after.registers.v 0, after.registers.fpsr)
+      | none ↦ (0, 0)
+    ] ≡ (0xfff8000020000000, 17)
+single_widen_signal_sticky = refl
+
+pub single_widen_subnormal_exact :
+    elim (exec_instr all_rw (fp_cvt binary32 binary64 1 0)
+      (test_cpu (record base_regs {v = λ _. 0x80000001; fpsr = 16}) λ _. 0)) as (λ _. ℕ × ℕ) [
+      | some after ↦ (after.registers.v 0, after.registers.fpsr)
+      | none ↦ (0,0)
+    ] ≡ (0xb6a0000000000000, 16)
+single_widen_subnormal_exact = refl
+
+pub single_widen_quiet_nan :
+    Sm.widen_single 0xffc00001 ≡ 0xfff8000020000000
+single_widen_quiet_nan = refl

@@ -36,6 +36,7 @@ from RattleMiniArm64.Statements.Calls use
 from RattleMiniArm64.Statements.Floats use float_code
 from RattleMiniArm64.Statements.PackedCasts use recognize, packed_code
 use RattleMiniArm64.Statements.ScalarCasts as SC
+use RattleMiniArm64.Statements.SingleWiden as SW
 from native.Bool use leb
 from native.List use get_elem?, length
 from std.Bool use Bool, false, true
@@ -81,7 +82,10 @@ mod _ (places : Places) (context : Context) (plan : Plan) (result : Concrete) wh
     run_statement (assign to rvalue) top _ _ =
         simply (assign to rvalue) λ _. elim (SC.recognize plan (assign to rvalue)) [
           | some candidate ↦ some (SC.scalar_code candidate)
-          | none ↦ bind (plan.home to) λ home. special rvalue home top
+          | none ↦ elim (SW.recognize plan (assign to rvalue)) [
+              | some candidate ↦ some (SW.code candidate)
+              | none ↦ bind (plan.home to) λ home. special rvalue home top
+            ]
         ]
     run_statement (call to name arguments) top _ _ =
         or_invalid (call_statement to name arguments top)
