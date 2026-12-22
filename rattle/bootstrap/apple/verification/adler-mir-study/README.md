@@ -89,3 +89,15 @@ Integrated current fork requalification at 22:25 UTC: preserved the existing `ve
 Fresh source build (not a standalone hand-inserted artifact) matched entry117 and verified SHA-256 `5fe4af3698d957d10cdd691c6a83cde40d668445094341d35b4399a6de4bd461`. WideInit124, WideLoop43, WideReduce10, WideFinish108, WideTrace396, WideProgram65, WideBytes5, AffineGeneral43, Lane24 62, VectorUnit35, Hot24 68 declarations admitted cold, zero rejects/holes; prior mode3 and exact Match/Mir also checked cold. Changing one actual USRA byte at object offset 312+0x168 independently refused WideBytes (4 admitted,1 rejected,0 holes; exit1). The generated object is byte-identical to the separately assembled canonical words. Requires the separately reviewed MLA/USRA and ADDV full-model operations.
 
 Signed exact native dylib passed 509,375 oracle comparisons across all five matched controls. At 5,552 elements rotating medians ns/call: mode4 300.750, mode3 1,725.844, mode2 1,842.865, strongest Rust40 294.844, equivalent Rust24 345.229. At 65,535: 3,420.210, 20,775.000, 21,537.915, 3,351.460, 4,169.165. Thus 6.13× throughput vs verified scalar grouped mode2, 5.74× vs verified width4, 14.8% higher throughput vs width24 Rust, but ~2% slower than the stronger width40 Rust. The full matched vectorized workload is now close to the strongest Rust control; there is no claim of an overall Rust speed win.
+
+Integrated current fork requalification at 22:43 UTC: the exact model-only
+ADDV update (no source Fold selection) preserves the current zero-vector and
+MLA/USRA decoding. Current ARM model suite174/0/0 and focused PackedReduce12/0/0
+verified with cache. Mode4 actual frontend entry171, complete captured MIR
+and immutable object certificate passed, all current checker module receipts
+zero rejections and holes. Final object SHA256
+`5fe4af3698d957d10cdd691c6a83cde40d668445094341d35b4399a6de4bd461`, byte-identical
+to independently timed exact native candidate. The strongest fair Rust width40
+remains approximately 2% faster; a newer equivalently split banked prototype
+still needs its own source and full-model proof. This is not general SIMD or
+compiler-wide parity.
