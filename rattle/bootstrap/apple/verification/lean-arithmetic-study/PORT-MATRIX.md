@@ -93,3 +93,11 @@ private request and status-based exact read, proves its checked arithmetic
 and first-completion guard (35/0/0); native nonzero partial page exercised.
 No true file-backed mapping or arbitrary FFI proof. CPU 19.5% lower than
 prior scratch, still 21.8% above matched Rust. Hot/cold split rejected.
+
+21:48 UTC: actual whole-source MIR optimizer composition studies are now
+verified on Mac (FMA private-home promotion, single-use joins, copy
+propagation/sweep, live-home compaction). Offline signed source image
+21% less wall time, still 5.4–5.6× slower than Rust; generic source
+selection remains missing. Counted register-resident Adler machine loop
+proved exact but not emitted by source compiler yet. Rejected runtime
+GOT variant retained, not enabled. No O3 or full self-host parity claim.

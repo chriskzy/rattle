@@ -134,3 +134,35 @@ actual separate native partial-page source test preserved. No zero-copy,
 source borrow verification or general FFI claim. Split-hot/cold variant
 rejected after 40-round repeat (5.8575→5.8865ms CPU, +0.5%).
 See [refinements and raw controls](../../reference/stage0/tests/macos-frozen-scratch-bench/README.md).
+
+## 21:48 UTC checkpoint: source MIR succession (offline proof study)
+
+Exact source FMA fixture, same native compiler and 524,288 fused results
+plus alias controls. Independently certified MIR transformations preserve
+actual source safety, then compile a checked signed image; production
+compiler does not yet select these transformations. Two independent
+30-run rotations, each six warmups, median wall milliseconds:
+
+| Arm | Round 1 | Round 2 |
+|---|---:|---:|
+| Current baseline | 22.876 | 22.939 |
+| Promote all 68 private homes | 21.902 | 21.954 |
+| Join 63 single-use assignments | 19.935 | 20.137 |
+| Propagate and sweep 48 copies | 18.139 | 18.426 |
+| Compact live-home numbering | 18.052 | 18.246 |
+| Matched optimized Rust | 3.220 | 3.361 |
+
+21.1%/20.5% lower wall time vs original Rattled source, still 5.61×/5.43×
+slower than Rust. MIR assignments372→261, 126 absent locals removed;
+static nonpadding instructions2392→2019, LDR800→552 and STR593→495,
+all eight strict FMADD preserved. Current root cold proof modules
+4/4/8/3/7/6 all zero holes/rejections; independent native reruns of
+all five signed images and Rust exit37, original hashes and cold image
+9/0/0 each, no stubs. See [exact study](optimization-trials/fma-storage-promotion/README.md).
+
+Separately, the actual fetched-machine Adler counted recurrence proves
+5 instructions per positive iteration, complete memory unchanged under
+immutable fetch, arbitrary u32 state and positive count; current cold
+72/0/0. Source/MIR and generic selection not yet integrated. The guarded
+relative `_pread` GOT emitter was rejected by 50 fresh paired native
+runs (5.933→5.945ms CPU, 23/50 wins, Rust4.914ms), no runtime change.
