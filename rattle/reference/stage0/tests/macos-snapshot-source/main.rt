@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: Apache-2.0
+use core::snapshot::read_snapshot;
+
+fn main() -> u8 {
+    let path = b"snapshot.bin\0";
+    let opened = unsafe { core::darwin::open(&raw const path[0], 0xa02, 0x180, 13) };
+    if opened < 0 { return 1; }
+    let fd = opened as i32;
+    let input = b"hello, snapshot";
+    if unsafe { core::darwin::write(fd, &raw const input[0], 15) } != 15 { return 2; }
+    if unsafe { core::darwin::lseek(fd, 3, 0) } != 3 { return 3; }
+    let snap = match read_snapshot(fd, 7, 8, 15) {
+        Ok(s) => s,
+        Err(_) => return 4,
+    };
+    if snap.len() != 8 { return 5; }
+    match snap.byte(0) { Some(115) => {}, _ => return 6 }
+    match snap.byte(7) { Some(116) => {}, _ => return 7 }
+    match snap.byte(8) { None => {}, _ => return 8 }
+    if unsafe { core::darwin::lseek(fd, 0, 1) } != 3 { return 9; }
+    // Writes after a completed read do not affect the private snapshot.
+    let x = b"x";
+    if unsafe { core::darwin::pwrite(fd, &raw const x[0], 1, 7) } != 1 { return 10; }
+    match snap.byte(0) { Some(115) => {}, _ => return 11 }
+    match read_snapshot(fd, 14, 2, 15) { Err(-22) => {}, _ => return 12 }
+    match read_snapshot(fd, 0, 0, 15) { Err(-22) => {}, _ => return 13 }
+    // Claimed extent larger than actual file: must discard partial read.
+    match read_snapshot(fd, 14, 2, 16) { Err(-5) => {}, _ => return 14 }
+    // Exercise two read calls via a sparse file, exactly across the
+    // modeled 64 MiB per-call bound. No persistent large file is retained.
+    let boundary = 67108864i64;
+    if unsafe { core::darwin::ftruncate(fd, boundary + 1) } != 0 { return 18; }
+    if unsafe { core::darwin::pwrite(fd, &raw const x[0], 1, boundary) } != 1 { return 19; }
+    let big = match read_snapshot(fd, 0, 67108865, 67108865) {
+        Ok(s) => s,
+        Err(_) => return 20,
+    };
+    match big.byte(67108863) { Some(0) => {}, _ => return 21 }
+    match big.byte(67108864) { Some(120) => {}, _ => return 22 }
+    big.release();
+    // Retire the file descriptor while retaining the independent copy.
+    if unsafe { core::darwin::close(fd) } != 0 { return 15; }
+    match read_snapshot(fd, 0, 1, 15) { Err(-9) => {}, _ => return 16 }
+    match snap.byte(0) { Some(115) => {}, _ => return 17 }
+    snap.release();
+    37
+}

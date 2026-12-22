@@ -81,6 +81,10 @@ pub mod intrinsics {
     #[intrinsic = "addr"]
     pub fn addr<T>(pointer: *const T) -> usize;
 
+    /// Changes the address while retaining the originating mapping's provenance.
+    #[intrinsic = "with_addr"]
+    pub fn with_addr<T>(pointer: *const T, address: usize) -> *mut T;
+
     #[intrinsic = "wrapping_add"]
     pub const fn wrapping_add<T>(a: T, b: T) -> T;
 
@@ -160,4 +164,64 @@ pub mod darwin {
 
     #[system_call = "pipe"]
     pub unsafe fn pipe(fds: *mut i32) -> isize;
+}
+
+/// Private anonymous-page snapshot, not a zero-copy file mapping. The caller
+/// must keep the file unchanged while read_snapshot runs if a coherent backing
+/// snapshot is required. After success, only the owned copy is accessed.
+pub mod snapshot {
+    use crate::{darwin, intrinsics, operations, Option, Result};
+
+    pub struct Snapshot {
+        data: *mut u8,
+        size: usize,
+    }
+
+    impl Snapshot {
+        pub fn len(&self) -> usize { self.size }
+
+        /// No pointer or unrestricted slice escapes this object.
+        pub fn byte(&self, index: usize) -> Option<u8> {
+            if index >= self.size { return Option::None; }
+            let base = intrinsics::addr(self.data as *const u8);
+            let at = intrinsics::with_addr(self.data as *const u8, base + index);
+            Option::Some(unsafe { *at })
+        }
+
+        /// Consumes the owning handle; no read access survives release.
+        pub fn release(self) {
+            unsafe { operations::unmap_pages(self.data, self.size); }
+        }
+    }
+
+    /// Acquire exactly size bytes, preserving the descriptor position.
+    /// Extent is the caller's known file length, not an immutability claim.
+    /// The kernel still checks the descriptor and actual read availability.
+    /// A positive-length short read is retried; any refusal discards pages.
+    pub fn read_snapshot(
+        fd: i32, offset: u64, size: usize, extent: u64
+    ) -> Result<Snapshot, isize> {
+        if fd < 0 { return Result::Err(-9); }
+        if size == 0 || offset > extent || size as u64 > extent - offset ||
+           extent > 0x7fffffffffffffff {
+            return Result::Err(-22);
+        }
+        let data = unsafe { operations::map_pages(size) };
+        let base = intrinsics::addr(data as *const u8);
+        if base == 0 { return Result::Err(-12); }
+        let mut done = 0usize;
+        while done < size {
+            // The modeled Darwin buffer footprint is at most 64 MiB per call.
+            let count = intrinsics::min(size - done, 67108864usize);
+            let at = intrinsics::with_addr(data as *const u8, base + done);
+            let got = unsafe { darwin::pread(fd, at, count, (offset + done as u64) as i64) };
+            if got <= 0 || got as usize > count {
+                unsafe { operations::unmap_pages(data, size); }
+                // Zero indicates early EOF; never publish a partial snapshot.
+                return Result::Err(if got < 0 { got } else { -5 });
+            }
+            done = done + got as usize;
+        }
+        Result::Ok(Snapshot { data, size })
+    }
 }
