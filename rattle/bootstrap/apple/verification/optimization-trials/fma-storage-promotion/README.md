@@ -115,9 +115,10 @@ loads, without claiming they are pure. There are 63 exact joins in the
 promoted source. All names that are read again are checked via SameOperand;
 a dead name cannot satisfy that witness. The full CopiesAt certificate is
 8/0/0, and the combined actual source Darwin safety transfer is 3/0/0,
-with imports drawn from the native proof cache. Final cold combined
-check and matched native timing have not yet been executed under current
-machine load. This does not change the compiler default or establish any
+with imports drawn from the native proof cache. The final combined whole-
+program bridge was also checked cold (20/0/0), and arbitrary Darwin source
+safety transfer checked cold (3/0/0; 10,142 kernel items). Matched native
+timing has not yet been executed under current machine load. This does not change the compiler default or establish any
 speed improvement.
 
 Generate the certificates from a preserved raw source MIR using
