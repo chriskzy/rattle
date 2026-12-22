@@ -1,0 +1,116 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- One actual source-frontend argument temporary, promoted using the
+-- existing architecture-neutral checked MIR promotion machinery.
+from Prim.Native.Nat use suc, ℕ, ◌<◌, ◌≤◌
+from RattleDenotation.Context use Context
+from RattleLanguage.Syntax use Body, Function, Local, Ty, Statement, assign, copy, deref, load, local_types, operand, return, skip, store, with_storage, mul_add, strict, ◌⨾◌
+from RattleLanguage.Types use scalar
+from RattleLanguage.Target use apple_arm64
+from RattleIeee.Float use Format, binary32, binary64
+from RattleMirOptimizer.Operands use with_body
+from RattleMirOptimizer.Optimized use Pass, by_promoting
+from RattleMirOptimizer.Promote use IsLaidOut, IsPromotion, Known, Promotes, Promotion, Storage, at_end, forgetting, loading, promoting, same_final, same_leaf, storing, the_storage, is_unrelated
+from RattleMirOptimizer.Promote.Parts use Fits, InStructs, Uses, whole, blank_value
+from native.Bool use eqb
+from native.List use get_elem?
+from std.Bool use cond, false
+from std.List use [], ◌∷◌
+from std.Logic use inl
+from std.Option use none, some
+from std.Path use refl, subst, ◌≡◌
+
+abbrev pub context : Context
+context = record { declarations = record {
+    target = apple_arm64; limits = record {max_type_depth = 128};
+    types = λ _. none; impls = λ _. none; any_trait = 0; thread_locals = λ _. none
+}; environment = [] }
+
+abbrev fma : Format → Statement
+fma f = assign 5 (mul_add strict (Ty.float f) (copy 4) (copy 1) (copy 2))
+
+abbrev around : Format → Body → Body
+around f inner = with_storage 3 (Ty.float f) inner ⨾ return (copy 5) ⨾ skip
+
+abbrev pub old : Format → Function
+old f = record {
+    generics = record {parameter_count = 0; terms = []};
+    parameters = [ Ty.float f, Ty.float f, Ty.float f ]; result = Ty.float f;
+    variables = [ Ty.raw_pointer, Ty.float f, Ty.float f ];
+    body = around f (store (deref (copy 3) (Ty.float f)) (copy 0)
+             ⨾ assign 4 (load (deref (copy 3) (Ty.float f))) ⨾ fma f ⨾ skip)
+}
+
+abbrev promoted_body : Format → Body
+promoted_body f = assign 6 (operand (copy 0)) ⨾ assign 4 (operand (copy 6)) ⨾ fma f ⨾ skip
+
+abbrev pub new : Format → Function
+new f = with_body (old f) [ Ty.float f ] (around f (promoted_body f))
+
+abbrev storage : Format → Storage
+storage f = record {type = scalar (Ty.float f); part = whole 6}
+
+abbrev plan : Format → Promotion
+plan f = record {
+    frame = record {context = context; types = local_types (new f); scratch = 7};
+    old_types = local_types (old f);
+    storage = λ pointer. cond (eqb pointer 3) (some (storage f)) none
+}
+
+the_pointer : (f : Format) (pointer : Local) (own : Storage)
+    → (plan f).storage pointer ≡ some own → (pointer ≡ 3) × (storage f ≡ own)
+the_pointer _ _ _ found = grind_qf only found
+
+laid_out : (f : Format) → IsLaidOut (plan f)
+laid_out f = record {
+    keeps_types = keeps;
+    scratch_is_new = omega;
+    fits = λ pointer own found.
+      subst (λ (it : Storage). Fits (plan f).frame it.part it.type) (the_pointer f pointer own found).1 refl;
+    in_structs = λ pointer own found.
+      subst (λ (it : Storage). InStructs it.part) (the_pointer f pointer own found).1 tt;
+    parts_are_new = λ pointer x own found.
+      subst (λ (it : Storage). Uses it.part x → (6 ≤ x) × (x < 7)) (the_pointer f pointer own found).1
+      λ is. grind_qf only is;
+    apart = λ p q _ a b has_a has_b _ _. omega only ((the_pointer f p a has_a).0, (the_pointer f q b has_b).0);
+}
+  where
+    keeps : (x : ℕ) → x < 6 → get_elem? (local_types (new f)) x ≡ get_elem? (local_types (old f)) x
+    keeps (suc (suc (suc (suc (suc (suc _)))))) small = absurd omega
+    keeps _ _ = refl
+
+abbrev nothing : Known
+nothing _ _ _ = false
+
+blank_none : (f : Format) → blank_value context.declarations (storage f).type ≡ none
+blank_none binary32 = refl
+blank_none binary64 = refl
+
+promotes : (f : Format) → Promotes (plan f) (record {pointers = []; exits = []}) nothing (old f).body (new f).body nothing
+promotes f =
+    promoting {inner = nothing} {first = promoted_body f} 3 (Ty.float f) (storage f) skip refl (inl refl) refl
+      (inl (blank_none f, refl))
+      (storing (copy 0) (assign 6 (operand (copy 0)) ⨾ skip) refl
+        (the_storage (Ty.float f) (storage f) 0 refl refl refl) tt refl
+        (loading 4 (assign 4 (operand (copy 6)) ⨾ skip) refl
+          (the_storage (Ty.float f) (storage f) 0 refl refl refl) tt refl
+          (same_leaf (fma f) refl (forgetting (λ _ _ _ p. p) (at_end _ nothing))) refl)
+        refl)
+      (same_final _ _ _ (return (copy 5)) skip skip refl)
+
+pub certified_promotion : (f : Format) → IsPromotion context (old f) [ Ty.float f ] (new f).body
+certified_promotion binary32 = record {
+  has_layouts = refl; scratch = 7; storage = (plan binary32).storage;
+  rewrite = (laid_out binary32, promotes binary32)
+}
+certified_promotion binary64 = record {
+  has_layouts = refl; scratch = 7; storage = (plan binary64).storage;
+  rewrite = (laid_out binary64, promotes binary64)
+}
+
+pub certified_pass : (f : Format) → Pass context (old f) (new f)
+certified_pass f = by_promoting [ Ty.float f ] _ (certified_promotion f)
+
+-- The rule cannot pretend an escaped temporary pointer is an ordinary
+-- unrelated assignment. Such a pattern must remain unpromoted.
+pub pointer_escape_refused : (f : Format) → is_unrelated (plan f) (assign 5 (operand (copy 3))) ≡ false
+pointer_escape_refused f = refl
