@@ -1,0 +1,15 @@
+{
+  "whole_program_ms": [
+    964.045625,
+    957.563792,
+    963.525542,
+    958.947375,
+    963.046792,
+    977.421
+  ],
+  "warm_median_ms": 963.046792,
+  "valid_unicode_scalars": 1112064,
+  "invalid_codepoints": 2050,
+  "checks": 14458882,
+  "exit": 37
+}
