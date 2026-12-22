@@ -29,15 +29,20 @@ cp "$original/antt-project.json" "$out/"
 # Generated WORK mounts must target this isolated Rattle checkout. The
 # caller must have run the standard bootstrap mounts/generate.sh first.
 python3 - "$out/antt-project.json" "$here" "$rattle" <<'PY'
-import json,sys
+import json,sys,os
 from pathlib import Path
 p=Path(sys.argv[1]); s=json.loads(p.read_text()); here=Path(sys.argv[2]); root=Path(sys.argv[3])
 mounts=s["mounts"]
-old=Path(mounts["RattleStage0"]).resolve().parents[1]
+old=Path(mounts["RattleStage0"]).resolve().parents[2]
+# Use lexical path normalization, not target symlink resolution (the
+# checkout's rattle/antt points to a sibling of rattle).
 for k,v in list(mounts.items()):
-    try: relative=Path(v).resolve().relative_to(old)
+    path=Path(os.path.normpath(v))
+    if str(path).startswith("/tmp/"):
+        path=Path("/private"+str(path))
+    try: relative=path.relative_to(old)
     except ValueError: continue
-    mounts[k]=str(root/relative)
+    mounts[k]=str(root.parent/relative)
 mounts.update(FmaStoragePromotion=str(here),
     RattleMirOptimizer=str(root/"compiler/backend/passes/common/theory"),
     RattleTables=str(root/"compiler/backend/abi/tables/model"),
