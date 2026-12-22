@@ -70,6 +70,7 @@ mod _ (dest : Destination) (pieces : List (List ℕ)) (bytes : List ℕ) (launch
       RattleMini.Objects.set_tag RattleMini.Statements.Vectors.vector
       RattleMini.Operands.source RattleMini.Statements.Vectors.make RattleMini.Objects.fill_array
       RattleMini.Objects.get_variant RattleMini.Objects.look_up RattleMini.Objects.runs
+      RattleMini.Operands.callee_code
   covers_bodies _ = refl
 
   abbrev pub Contract : Type 1

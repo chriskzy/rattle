@@ -1,0 +1,44 @@
+[
+  {
+    "source": "library/core/src/iter/step.rt",
+    "source_sha256": "16d0cdab9d1c175231f217c7826e6ca5720c58e9e4af56c7b2e46a45ef193061",
+    "start": 230,
+    "end_exclusive": 2466,
+    "output": "core/portable_step.rt",
+    "output_sha256": "56e9a554665f9179ac61742dc3fc7c45955cc1ae6e89b5e1aaedcac912195dab",
+    "appended_glue": "\nmod integers;\n"
+  },
+  {
+    "source": "library/core/src/iter/step/integers.rt",
+    "source_sha256": "69f545ddd1931535ca0eb91f3ccc8a2b5e09fb659033c5ab8ff207190e8c4168",
+    "start": 0,
+    "end_exclusive": 3628,
+    "output": "core/portable_step/integers.rt",
+    "output_sha256": "69f545ddd1931535ca0eb91f3ccc8a2b5e09fb659033c5ab8ff207190e8c4168"
+  },
+  {
+    "source": "library/core/src/num/limits.rt",
+    "source_sha256": "0bbb4aa1fba398ee138a3f7f0049b092e088c38253dbbd4a2901243dc85d760b",
+    "start": 0,
+    "end_exclusive": 1931,
+    "output": "core/portable_limits.rt",
+    "output_sha256": "8852f7f373cb17475f14da5d11e1952ea68cb863c1455eef24fc6b835c36c2d7"
+  },
+  {
+    "source": "library/core/src/ops.rt",
+    "source_sha256": "4fddbff5e77625465738eeb95e14af17a991ffe6cd5b12e41c0e8c805192601e",
+    "start": 1256,
+    "end_exclusive": 2882,
+    "output": "core/portable_drop.rt",
+    "output_sha256": "b48418de1d1030b672beaca8c8040bcc1e8373ef62ed0f94e493b6e60f799392"
+  },
+  {
+    "source": "bootstrap/apple/core.rt",
+    "source_sha256": "799aa72763c3d3708a31f14911facc09da4406e62528b95238896388e65b4148",
+    "start": 0,
+    "end_exclusive": 22679,
+    "output": "core/lib.rt",
+    "output_sha256": "2c2c3899bc0f2879c6b11f47c4a86f35030609ddd74490c601e62e2ba9bda75e",
+    "appended_glue": "\nmod portable_drop;\npub use portable_drop::Drop;\nmod portable_limits;\nmod portable_step;\npub use portable_step::{Step, CountedStep};\n"
+  }
+]
