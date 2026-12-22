@@ -78,3 +78,22 @@ ordinary source image at all: baseline and selector both SHA256
 30.313688ms, matched Rust 3.331167ms (~9.1x slower). The compact typed pair
 is proven but does not fire on that source. Neither experiment changes
 default compiler source output.
+
+## Hot-loop argument homes
+
+A second certificate promotes 12 private FP32/64 argument homes in both hot
+loop pairs. The exact raw source is unchanged; the proof generator admits
+only recognized source memory operations and checks all other uses with
+the existing is_unrelated witness. The offline source safety transfer was
+cold 3/0/0 (including the checked 12-home layout and complete body pass);
+native linked image 9/0/0, no uncompiled functions, valid ad-hoc signature,
+exit37, all original source numerical and alias checks. Image SHA256
+270ed7df4c7ebe1b82bf613a18cfacf2aec210893c6ba9daecd59c642a4be83c.
+
+The generated Mach-O has 24 fewer LDR instructions, replaced by alignment
+padding; eight explicit FMADD remain and no compact source pair fires.
+21 rotating launch-inclusive samples in hot-timings.json:
+baseline 31.518833ms, promoted 31.525208ms, matched Rust 3.453292ms.
+This is **no measured speedup**, and still 9.13x slower than Rust. The
+study is not a production optimizer default. It motivates the more
+substantial copy propagation and register allocation steps.
