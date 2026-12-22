@@ -23,9 +23,33 @@ for k,src in [('control',s)]+[(k,s.replace(a,b,1)) for k,(a,b) in mutations.item
     assert k=='control' or src!=s
     q=out/k;(q/'src').mkdir(parents=True)
     (q/'src/Lib.antt').write_text(src);(q/'antt-project.json').write_text(json.dumps(project))
+# Mutate the actual production projects in temporary copies. For a Darwin
+# table mutation, redirect its host project too so no old duplicate import
+# can stand in for the altered definition.
+import shutil
+for k,which,old,new in [
+ ('real-read-rights','RattleDarwinProcess','&& all_read rights addr 32','&& true'),
+ ('real-write-rights','RattleDarwinProcess','all (λ b. all_write rights b.start.address b.size) fp.filled','true'),
+ ('real-prefix-count','RattleDarwin','eqb (length b) (count - size_a)','true'),
+ ('real-buffer-alias','RattleDarwin','separate descriptors b && separate a b','separate descriptors b && true'),
+ ('real-null-buffer','RattleDarwin','ltb 0 b.start.address && ltb 0 b.size','ltb 0 b.size'),
+]:
+    q=out/k; (q/'src').mkdir(parents=True)
+    def clone(pr,which,dest):
+        origin=Path(pr['mounts'][which]);shutil.copytree(origin,dest)
+        meta=json.loads((origin/'antt-project.json').read_text())
+        meta['mounts']={n:str((origin/v).resolve()) for n,v in meta['mounts'].items()}
+        if which=='RattleDarwinProcess':meta['mounts']['RattleDarwin']=pr['mounts']['RattleDarwin']
+        (dest/'antt-project.json').write_text(json.dumps(meta))
+        pr['mounts'][which]=str(dest)
+    pr=json.loads(json.dumps(project)); dest=q/'repo';clone(pr,which,dest)
+    if which=='RattleDarwin':clone(pr,'RattleDarwinProcess',q/'process')
+    target=dest/'src'/('LibSystem.antt' if which=='RattleDarwinProcess' else 'PairRead.antt')
+    raw=target.read_text();assert old in raw;target.write_text(raw.replace(old,new,1))
+    (q/'src/Lib.antt').write_text(s);(q/'antt-project.json').write_text(json.dumps(pr))
 PY
 "$ANTT" check --no-cache "$out/control/src/Lib.antt"
-for pair in list-alias:pair_no_alias buffer-alias:pair_no_alias prefix-count:prefixes_exact_count read-rights:host_wrong_list_permissions write-rights:host_wrong_destination_permissions; do
+for pair in list-alias:pair_no_alias buffer-alias:pair_no_alias prefix-count:prefixes_exact_count read-rights:host_wrong_list_permissions write-rights:host_wrong_destination_permissions real-read-rights:production_host_refusal real-write-rights:production_output_refusal real-prefix-count:production_bad_second_prefix real-buffer-alias:production_decoded_same real-null-buffer:production_decoded_same; do
     name=${pair%:*}; theorem=${pair#*:}
     if "$ANTT" check --no-cache "$out/$name/src/Lib.antt" > "$out/$name/log" 2>&1; then
        echo "Mutant accepted: $name" >&2; exit 1

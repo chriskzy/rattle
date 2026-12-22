@@ -10,7 +10,7 @@ from RattleDarwin.Rows use
     pollfds
 from RattleDarwin.SystemCalls use
     allowed_arguments, arg_nat_at, build_param, collect_params, darwin_calls, darwin_row, extract_nat,
-    guard_footprint, is_path, max_iosize, to_system_call
+    guard_footprint, is_path, max_iosize, same_name, to_system_call
 from RattleDenotation.Platform use Buffer, Event, Exchange, Footprint, SystemCall, calls_in
 from RattleLanguage.Bytes use Bytes
 from RattleLanguage.Options use only_if
@@ -476,20 +476,17 @@ darwin_header_ignores_block_ids name row ops1 ops2 found = go (darwin_row name) 
         let eq_row : to_system_call r ≡ row = grind_qf only (eq_opt, ok) in
         subst (λ (c : SystemCall). c.header ops1 ≡ c.header ops2) eq_row refl
 
-pub darwin_list_ignores_block_ids :
-    (name : String) (row : SystemCall) (h1 h2 : Bytes) (ops1 ops2 : List Value)
+-- The preadv row loads real descriptor bytes; the former unconditional
+-- flat-list invariance is retained exactly for flat rows. Indirect rows
+-- instead use numeric byte agreement, with pointer provenance preserved.
+pub darwin_flat_list_ignores_block_ids :
+    (name : String) (spec : DarwinRow) (row : SystemCall) (h1 h2 : Bytes) (ops1 ops2 : List Value)
+    → darwin_row name ≡ some spec → same_name spec.name "preadv" ≡ false
     → darwin_calls name ≡ some row
     → row.list h1 ops1 ≡ row.list h2 ops2
-darwin_list_ignores_block_ids name row h1 h2 ops1 ops2 found = go (darwin_row name) refl found
-  where
-    go : (opt : Option DarwinRow)
-        → darwin_row name ≡ opt
-        → darwin_calls name ≡ some row
-        → row.list h1 ops1 ≡ row.list h2 ops2
-    go none eq_opt never = absurd (grind_qf only (eq_opt, never))
-    go (some r) eq_opt ok =
-        let eq_row : to_system_call r ≡ row = grind_qf only (eq_opt, ok) in
-        subst (λ (c : SystemCall). c.list h1 ops1 ≡ c.list h2 ops2) eq_row refl
+darwin_flat_list_ignores_block_ids name spec row h1 h2 ops1 ops2 found_spec flat found =
+    let eq_row : to_system_call spec ≡ row = grind_qf only (found_spec, found) in
+    subst (λ (c : SystemCall). c.list h1 ops1 ≡ c.list h2 ops2) eq_row (rw flat refl)
 
 guard_preserves_same_addresses :
     (r : DarwinRow) (a b : Option Footprint) → same_fp_addrs a b
@@ -507,21 +504,14 @@ guard_preserves_same_addresses r (some a) (some b) same =
     test_same true _ _ same = same
     test_same false _ _ _ = tt
 
-pub darwin_footprint_ignores_block_ids :
-    (name : String) (row : SystemCall) (h1 h2 l1 l2 : Bytes) (ops1 ops2 : List Value)
+pub darwin_flat_footprint_ignores_block_ids :
+    (name : String) (spec : DarwinRow) (row : SystemCall) (h1 h2 l1 l2 : Bytes) (ops1 ops2 : List Value)
+    → darwin_row name ≡ some spec → same_name spec.name "preadv" ≡ false
     → darwin_calls name ≡ some row
     → SameAddresses ops1 ops2
     → same_fp_addrs (row.footprint h1 l1 ops1) (row.footprint h2 l2 ops2)
-darwin_footprint_ignores_block_ids name row h1 h2 l1 l2 ops1 ops2 found same =
-    go (darwin_row name) refl found
-  where
-    go : (opt : Option DarwinRow)
-        → darwin_row name ≡ opt
-        → darwin_calls name ≡ some row
-        → same_fp_addrs (row.footprint h1 l1 ops1) (row.footprint h2 l2 ops2)
-    go none eq_opt never = absurd (grind_qf only (eq_opt, never))
-    go (some r) eq_opt ok =
-        let eq_row : to_system_call r ≡ row = grind_qf only (eq_opt, ok) in
-        subst (λ (c : SystemCall). same_fp_addrs (c.footprint h1 l1 ops1) (c.footprint h2 l2 ops2))
-          eq_row (guard_preserves_same_addresses r _ _
-            (collect_params_ignores_block_ids ops1 ops2 0 (length r.params) r.params same))
+darwin_flat_footprint_ignores_block_ids name spec row h1 h2 l1 l2 ops1 ops2 found_spec flat found same =
+    let eq_row : to_system_call spec ≡ row = grind_qf only (found_spec, found) in
+    subst (λ (c : SystemCall). same_fp_addrs (c.footprint h1 l1 ops1) (c.footprint h2 l2 ops2))
+      eq_row (rw flat (guard_preserves_same_addresses spec _ _
+        (collect_params_ignores_block_ids ops1 ops2 0 (length spec.params) spec.params same)))

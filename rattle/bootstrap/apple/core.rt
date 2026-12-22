@@ -366,6 +366,34 @@ pub mod frozen_file {
         pub fn release(self) { unsafe { operations::unmap_pages(self.data, self.capacity); } }
     }
 
+    // Darwin ABI: a 16-byte pointer/length item, 8-byte alignment.
+    // All pointer provenance comes from the live caller-owned arrays;
+    // no descriptor or pointer is exposed from the safe wrapper.
+    #[repr(C)]
+    struct PairIoVec {
+        base: *mut u8,
+        length: usize,
+    }
+
+    #[system_call = "preadv"]
+    unsafe fn preadv_pair(fd: u32, list: *const [PairIoVec; 2], count: u32, offset: u64) -> isize;
+
+    fn read_pair_prefix<const A: usize, const B: usize>(
+        fd: i32, offset: u64, first: &mut [u8; A], second: &mut [u8; B],
+    ) -> isize {
+        if fd < 0 { return -9; }
+        if A == 0 || B == 0 || A > 67108864 || B > 67108864 - A
+            || offset > 9223372036854775807u64 - (A + B) as u64 {
+            return -22;
+        }
+        // Separate mutable references protect disjoint caller ownership.
+        let list = [
+            PairIoVec {base: &raw mut (*first)[0], length: A},
+            PairIoVec {base: &raw mut (*second)[0], length: B},
+        ];
+        unsafe { preadv_pair(fd as u32, &raw const list, 2, offset) }
+    }
+
     pub struct FrozenFile {
         fd: i32,
         device: u32,
@@ -420,6 +448,21 @@ pub mod frozen_file {
     impl ReadOnlyRequest {
         pub fn len(&self) -> usize { self.size }
         pub fn offset(&self) -> u64 { self.offset }
+
+        /// One positional read over a bounded contiguous logical interval,
+        /// gathered into two caller-owned arrays without another allocation.
+        /// It returns a byte count or negative errno, not two completed
+        /// arrays on a partial reply.
+        pub fn copy_into_pair_prefix<const A: usize, const B: usize>(
+            &self, at: usize, first: &mut [u8; A], second: &mut [u8; B],
+        ) -> isize {
+            if A == 0 || B == 0 || at > self.size || A > self.size - at
+                || B > self.size - at - A {
+                return -22;
+            }
+            self.owner.read_pair_prefix(self.offset + at as u64, first, second)
+        }
+
 
         pub fn copy(&self) -> Result<snapshot::Snapshot, isize> {
             self.owner.read(self.offset, self.size)
@@ -502,6 +545,16 @@ pub mod frozen_file {
         /// No file pointer, descriptor or writable alias escapes this handle.
         pub fn read(&self, offset: u64, size: usize) -> Result<snapshot::Snapshot, isize> {
             snapshot::read_snapshot(self.fd, offset, size, self.length)
+        }
+
+        /// A single positional read into two disjoint caller-owned arrays.
+        /// Return the actual byte count (possibly short/EOF), or negative
+        /// errno. Unread tails retain their previous bytes. The descriptor's
+        /// current position and the file owner do not change.
+        pub fn read_pair_prefix<const A: usize, const B: usize>(
+            &self, offset: u64, first: &mut [u8; A], second: &mut [u8; B],
+        ) -> isize {
+            read_pair_prefix(self.fd, offset, first, second)
         }
 
         /// Positive logical extent and Darwin page-aligned file offset.

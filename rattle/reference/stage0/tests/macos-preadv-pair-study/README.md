@@ -1,42 +1,41 @@
-# Bounded two-buffer Darwin positional read adapter (qualification study)
+# Bounded two-buffer Darwin positional read qualification
 
-This is a qualification model, **not** a new native compiler syscall. Ordinary
-Darwin `preadv`, `pwritev`, `readv` and `writev` remain refused. Do not
-enable them merely by removing the current `LibSystem` switch: the table
-models descriptor reads but not indirect output ownership and reply extents.
+The production qualification specializes only `preadv` (exactly two
+positive, disjoint, caller-owned buffers of aggregate <=64 MiB, aligned
+descriptor array, nonnegative signed-int fd and offset+extent signed bounds).
+It does not enable other vector calls, raw memory mapping or arbitrary FFI.
+Previously the native Darwin table described only flat descriptor storage
+and refused the actual indirect read. That refusal remains for other
+unqualified vectored calls.
 
-The study reuses the existing Linux `Vectored.buffers_in` parser, which takes
-both the byte array and the actual pointer provenance embedded in it.
-Darwin's narrow API permits exactly two positive (nonzero) buffers, aligned
-32-byte descriptor array, pairwise disjoint address spans, signed-offset
-bounds, total <=64 MiB and a nonnegative signed-int descriptor. This is
-deliberately smaller than Darwin's full legal API.
+The independent reference reuses Linux `Vectored.buffers_in`, which carries
+source pointer identity through the iovec byte list. The new production
+`PairRead` parser is separately shown equivalent to that exact narrower
+reference; it does not create source allocation identities from pointers
+reconstructed out of numeric addresses. Successful decoding of each of the
+four 8-byte fields proves that all 32 source bytes were initialized, and
+numeric agreement with bounded actual RAM bytes proves that the native
+and source footprints agree while their provenances remain independent.
+The old unconditional flat-row list/footprint lemmas are retained for flat
+rows, not misleadingly applied to the new indirect row.
 
-The source case calls the existing `World.start_call` and `fill_buffers`
-on actual typed allocation identities. Native-side preparation reads the
-real descriptor bytes at the AAPCS register address only with full
-`all_read` rights, then requires independent `all_write` rights for both
-destinations. The proof relates arbitrary descriptor snapshots with equal numeric bytes
-(all 32 offsets) to address-equivalent source and native footprints,
-including rejection; it does not mint source allocation identities from raw
-native addresses. Native replies pass the exact sequential prefix rule
-before existing Darwin `reply_memory`, so partial, EOF and errno behavior
-do not silently initialize unread tails.
+Concrete source cases use actual `World.start_call` and `fill_buffers`.
+Native cases use `LibSystem.prepare_call` and `reply_memory` with readable
+descriptor bytes, separately writable destinations, exact aggregate count,
+short-prefix/EOF/error replies and untouched tails. A direct test for an
+erroneous nonzero second prefix (despite the total fitting in the first
+buffer) was added after a mutation initially escaped the earlier controls.
+General source-program verification is not claimed; the mini Stage0 source
+fixture is compiled with --unproved, just like adjacent frozen-file gates,
+while model, backend and linked-image proofs are checked.
 
-Remaining production work: derive full numeric-byte agreement from source
-world/native RAM encoding and initialization, and integrate this list path with the
-ordinary `to_system_call`/host-trap correspondence and its footprint
-invariance lemmas; constrain receipt identity and preserve error/partial
-behavior on that path; expose a typed source wrapper without raw pointers
-escaping and qualify the final signed source image. This study's exact
-concrete source/host tests are not a general compiler correctness theorem.
-No arbitrary FFI/mmap support is enabled.
-
-Run `ANTT=/path/to/antt ./check.sh`. The AnTT model checks the exact footprint
-and reply arithmetic, real source/host model fixtures, and five mutation
-tests. On Mac the script also uses one Rust kernel-control executable with
-actual Darwin `preadv` through C ABI. It compares 1,180 complete/partial/EOF
-offset cases plus two errors against the independent expected byte prefix,
-unread sentinels, and unchanged descriptor position. This establishes
-native OS behavior of the proposed narrow contract, not that Rattled emits
-a native implementation or meets Rust speed. No runtime speedup is claimed.
+Run `ANTT=/path/to/antt ./check.sh`. The 96-declaration model checks the
+independent reference, production comparison, concrete source/native
+fixtures, and five reference plus five production mutations. The latter
+are actual temporary copies of Darwin's host/row projects with
+read/write rights, alias/null refusal or exact second-prefix rule removed,
+and each must fail the named theorem, not simply fail import resolution.
+On Mac the script also executes a Rust Darwin kernel control across 1,180
+complete/partial/EOF cases and two errno cases, with sentinels and unchanged
+descriptor position. The signed source workload and matched Rust throughput
+measurements are in the separate adjacent `macos-preadv-pair-source` fixture.

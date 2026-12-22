@@ -112,7 +112,7 @@ intrinsic_of it =
     -- These names are declared by the Apple bootstrap core, not Linux std.
     -- Keep the extra source intrinsics scoped to explicit system_call attributes
     -- on that core; the target's SystemCall table still checks every operand.
-    let apple_calls = [ "getpid", "pread", "pwrite", "ftruncate", "fsync", "dup", "pipe",
+    let apple_calls = [ "getpid", "pread", "preadv", "pwrite", "ftruncate", "fsync", "dup", "pipe",
       "stat", "lstat", "fstatat", "mkdir", "mkdirat", "rmdir", "unlink", "rename", "renameat",
       "symlink", "fchmod", "getattrlistbulk", "clock_gettime", "clock_getres", "nanosleep", "getentropy", "fcntl" ] in
     let apple = filter_map (λ name. only_if

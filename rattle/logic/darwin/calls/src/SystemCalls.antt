@@ -5,6 +5,7 @@
 
 from Prim.Native.Nat use eq, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌^◌
 from Prim.Native.String use String, compare
+use RattleDarwin.PairRead as PR
 from RattleDarwin.Rows use
     DarwinRow, ParamKind, ResultKind, darwin_rows, exit_r, in_buf, in_fixed, in_iov, inout_fixed,
     out_buf, out_fixed, out_iov, path, pointer_r, pollfds, small_r, wide_r, zero_r
@@ -214,19 +215,21 @@ success_reply r ex = cond (same_name r.name "getentropy")
      leb size 256 &&
      (eqb (length ex.received) 1 && eqb (length (get_or ex.received 0 [])) size ||
       eqb size 0 && eqb (length ex.received) 0))
+    (cond (same_name r.name "preadv") (PR.success ex)
     (cond (same_name r.name "fcntl")
       (allowed_arguments r ex.request.arguments && eqb (length ex.received) 0 &&
         (let command = get_or ex.request.arguments 1 255 in
          cond (eqb command 2 || eqb command 4)
            (elim ex.result [ pos n ↦ eqb n 0 | negsuc _ ↦ false ]) true))
-      true)
+      true))
 
 abbrev pub to_system_call : DarwinRow → SystemCall
 to_system_call r = record {
   header = λ _. empty_buffer;
-  list = λ _ _. empty_buffer;
-  footprint = λ _ _ ops. guard_footprint r (collect_params ops 0 (length r.params) r.params);
-  accepts = has_paths r.params;
+  list = λ _ ops. cond (same_name r.name "preadv") (PR.pair_list ops) empty_buffer;
+  footprint = λ _ list ops. cond (same_name r.name "preadv") (PR.pair_footprint list ops)
+    (guard_footprint r (collect_params ops 0 (length r.params) r.params));
+  accepts = λ sent. cond (same_name r.name "preadv") (eqb (length sent) 0) (has_paths r.params sent);
   exits = r.exits;
   allows = λ _ ex.
       is_valid_result r.result ex.result

@@ -1,0 +1,101 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Darwin's strictly bounded two-iovec positional-read call.
+from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌, ◌%◌, ◌^◌
+from RattleDenotation.Intrinsics use null
+from RattleDenotation.Platform use Buffer, Exchange, Footprint, SystemCall
+from RattleIntegers.Integer use negsuc, pos
+from RattleLanguage.Bytes use Bytes, from_offset, read_digits, read_provenance
+from RattleLanguage.Options use all, only_if, ◌>>=◌
+from RattleLanguage.Syntax use u32, u64
+from RattleLanguage.Value use Pointer, Value, Provenance, ptr, int
+from native.Bool use eqb, leb, ltb
+from native.List use length
+from std.Bool use cond, true, false, Bool, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+from std.Path use refl
+
+abbrev pub limit : ℕ
+limit = 67108864
+
+abbrev pub empty : Buffer
+empty = record { start = null; size = 0 }
+
+abbrev pub list_at : Pointer → Buffer
+list_at start = record {start = start; size = 32}
+
+abbrev pub buffer_shape : Buffer → Bool
+buffer_shape b = ltb 0 b.start.address && ltb 0 b.size && leb b.size limit && leb (b.start.address + b.size) (2 ^ 64)
+
+abbrev pub separate : Buffer → Buffer → Bool
+separate a b = leb (a.start.address + a.size) b.start.address || leb (b.start.address + b.size) a.start.address
+
+abbrev pub pair_shape : (fd offset : ℕ) → (descriptors a b : Buffer) → Bool
+pair_shape fd offset descriptors a b =
+  ltb fd (2 ^ 31) && ltb offset (2 ^ 63) && ltb 0 descriptors.start.address &&
+  eqb descriptors.size 32 && eqb (descriptors.start.address % 8) 0 &&
+  leb (descriptors.start.address + 32) (2 ^ 64) && buffer_shape a && buffer_shape b &&
+  separate descriptors a && separate descriptors b && separate a b &&
+  leb (a.size + b.size) limit && leb (offset + a.size + b.size) (2 ^ 63 - 1)
+
+abbrev pub pair_list : List Value → Buffer
+pair_list [ int u32 (pos _), ptr list, int u32 (pos count), int u64 (pos _) ] =
+  cond (eqb count 2) (list_at list) empty
+pair_list _ = empty
+
+abbrev pub pair_fp : (fd off : ℕ) (a b : Buffer) → Footprint
+pair_fp fd off a b = record { arguments = [ fd, 2, off, a.size, b.size ]; sent = []; filled = [ a, b ] }
+
+-- Like Linux Vectored.buffers_in, the numeric address and provenance
+-- fields are read separately; pointer provenance does not come from bits.
+abbrev pub decoded_pair : (fd off : ℕ) → (list : Pointer)
+  → (first second : Provenance)
+  → Option ℕ → Option ℕ → Option ℕ → Option ℕ → Option Footprint
+decoded_pair fd off list first second (some a) (some n) (some b) (some m) =
+  let ba : Buffer = record { start = record { address = a; provenance = first }; size = n } in
+  let bb : Buffer = record { start = record { address = b; provenance = second }; size = m } in
+  only_if (pair_shape fd off (list_at list) ba bb) (pair_fp fd off ba bb)
+decoded_pair _ _ _ _ _ _ _ _ _ = none
+
+abbrev pub pair_footprint : Bytes → List Value → Option Footprint
+pair_footprint bytes [ int u32 (pos fd), ptr list, int u32 (pos count), int u64 (pos off) ] =
+  cond (eqb count 2)
+    (decoded_pair fd off list (read_provenance 8 bytes) (read_provenance 8 (from_offset 16 bytes))
+      (read_digits 8 bytes) (read_digits 8 (from_offset 8 bytes))
+      (read_digits 8 (from_offset 16 bytes)) (read_digits 8 (from_offset 8 (from_offset 16 bytes))))
+    none
+pair_footprint _ _ = none
+
+abbrev pub exact_prefixes : (count size_a size_b : ℕ) → List ℕ → List ℕ → Bool
+exact_prefixes count size_a size_b a b =
+  leb count (size_a + size_b) && eqb (length a) (min count size_a) &&
+  eqb (length b) (count - size_a) && all (λ x. ltb x 256) a && all (λ x. ltb x 256) b
+
+abbrev pub success : Exchange → Bool
+success call = elim call.result [
+  | pos count ↦ elim call.request.arguments [
+    | [ _, count_tag, _, size_a, size_b ] ↦ elim call.received [
+      | [ a, b ] ↦ eqb count_tag 2 && exact_prefixes count size_a size_b a b
+      | _ ↦ false
+    ]
+    | _ ↦ false
+  ]
+  | _ ↦ false
+]
+
+abbrev pub allows : Exchange → Bool
+allows ex = elim ex.result [
+  | negsuc n ↦ ltb n 4095 && eqb (length ex.received) 0
+  | pos _ ↦ success ex
+]
+
+abbrev pub pair_call : SystemCall
+pair_call = record {
+  header = λ _. empty;
+  list = λ _. pair_list;
+  footprint = λ _. pair_footprint;
+  accepts = λ sent. eqb (length sent) 0;
+  exits = false;
+  allows = λ _ ex. allows ex;
+  can_answer = λ _ _. (negsuc 0, refl, refl)
+}
