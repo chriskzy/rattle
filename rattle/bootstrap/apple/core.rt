@@ -445,9 +445,49 @@ pub mod frozen_file {
         pub fn into_request(self) -> ReadOnlyRequest { self.request }
     }
 
+    /// Owned reusable positional pair plan. Fixed positive buffer lengths
+    /// and signed file extent are checked once, without exposing a descriptor.
+    pub struct ReadOnlyPairPlan<const A: usize, const B: usize> {
+        request: ReadOnlyRequest,
+        last_start: usize,
+    }
+
+    impl<const A: usize, const B: usize> ReadOnlyPairPlan<A, B> {
+        /// Return the actual byte count, possibly a partial reply, or errno.
+        /// A refused relative offset leaves both arrays unchanged.
+        pub fn read_prefix(&self, at: usize, first: &mut [u8; A], second: &mut [u8; B]) -> isize {
+            if at > self.last_start { return -22; }
+            let list = [
+                PairIoVec {base: &raw mut (*first)[0], length: A},
+                PairIoVec {base: &raw mut (*second)[0], length: B},
+            ];
+            unsafe { preadv_pair(
+                self.request.owner.fd as u32, &raw const list, 2, self.request.offset + at as u64
+            ) }
+        }
+
+        pub fn into_request(self) -> ReadOnlyRequest { self.request }
+    }
+
     impl ReadOnlyRequest {
         pub fn len(&self) -> usize { self.size }
         pub fn offset(&self) -> u64 { self.offset }
+
+        /// Validate reusable pair geometry once and move the owning request.
+        /// Shape failure returns the intact original owner.
+        pub fn prepare_pair<const A: usize, const B: usize>(
+            self
+        ) -> Result<ReadOnlyPairPlan<A, B>, (ReadOnlyRequest, isize)> {
+            if A == 0 || B == 0 || A > 67108864 || B > 67108864 - A
+                || A > self.size || B > self.size - A
+                || self.offset > 9223372036854775807u64
+                || self.size as u64 > 9223372036854775807u64 - self.offset {
+                return Result::Err((self, -22));
+            }
+            let last_start = self.size - A - B;
+            Result::Ok(ReadOnlyPairPlan {request: self, last_start})
+        }
+
 
         /// One positional read over a bounded contiguous logical interval,
         /// gathered into two caller-owned arrays without another allocation.

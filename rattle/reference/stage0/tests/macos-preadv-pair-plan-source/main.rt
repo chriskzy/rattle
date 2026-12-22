@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use core::{darwin, frozen_file, process_inputs, time};
+
+fn value(i: usize) -> u8 {
+    ((i * 17 + (i / 256) * 13 + (i / 65536) * 71 + 3) % 256) as u8
+}
+
+fn main() -> u8 {
+    let mode = match process_inputs::argument(1) { Some(m) => m, _ => return 1 };
+    match mode.byte(0) { Some(112) => {}, _ => return 2 }
+    let dir_name = b"pair-fixture\0";
+    if unsafe { darwin::mkdir(&raw const dir_name[0], 0x1c0, 13) } != 0 { return 3; }
+    let d = unsafe { darwin::open(&raw const dir_name[0], 0x01100000, 0, 13) };
+    if d < 0 { return 4; }
+    let dir = d as i32;
+    let mut data = [0u8; 262144];
+    let mut i = 0usize;
+    while i < 262144 { data[i] = value(i); i = i + 1; }
+    let file = match unsafe { frozen_file::create(dir, &data) } { Ok(f) => f, _ => return 5 };
+    let mut a = [170u8; 3]; let mut b = [187u8; 4];
+    if file.read_pair_prefix(17, &mut a, &mut b) != 7 { return 6; }
+    if a[0] != data[17] || a[2] != data[19] || b[0] != data[20] || b[3] != data[23] { return 7; }
+    a = [170u8; 3]; b = [187u8; 4];
+    if file.read_pair_prefix(262139, &mut a, &mut b) != 5 { return 8; }
+    if a[0] != data[262139] || a[2] != data[262141] || b[0] != data[262142] ||
+        b[1] != data[262143] || b[2] != 187 || b[3] != 187 { return 9; }
+    a = [170u8; 3]; b = [187u8; 4];
+    if file.read_pair_prefix(262143, &mut a, &mut b) != 1 { return 10; }
+    if a[0] != data[262143] || a[1] != 170 || a[2] != 170 || b[0] != 187 || b[3] != 187 { return 11; }
+    a = [170u8; 3]; b = [187u8; 4];
+    if file.read_pair_prefix(262144, &mut a, &mut b) != 0 || a[0] != 170 || b[0] != 187 { return 12; }
+    if file.read_pair_prefix(9223372036854775807u64, &mut a, &mut b) != -22 || a[0] != 170 || b[0] != 187 { return 13; }
+    if frozen_file::fixture_pair_bad_fd(&mut a, &mut b) != -9 || a[0] != 170 || b[3] != 187 { return 14; }
+    let plan = match file.prepare_map(0, 262144) { Ok(p) => p, _ => return 15 };
+    if plan.copy_into_pair_prefix(262140, &mut a, &mut b) != -22 || a[0] != 170 || b[3] != 187 { return 16; }
+    let plan = match plan.prepare_pair::<0, 4>() { Err((p, -22)) => p, _ => return 31 };
+    let plan = match plan.prepare_pair::<262144, 1>() { Err((p, -22)) => p, _ => return 32 };
+    let fast = match plan.prepare_pair::<128, 128>() { Ok(f) => f, _ => return 33 };
+    let mut left = [0u8; 128]; let mut right = [0u8; 128];
+    if fast.read_prefix(261888, &mut left, &mut right) != 256 || left[0] != data[261888] || right[127] != data[262143] { return 34; }
+    left[0] = 111; right[0] = 222;
+    if fast.read_prefix(261889, &mut left, &mut right) != -22 || left[0] != 111 || right[0] != 222 { return 35; }
+    let mut sum = 0u64;
+    let cpu0 = match time::now(time::PROCESS_CPU) { Ok(t) => t, _ => return 17 };
+    let wall0 = match time::now(time::MONOTONIC) { Ok(t) => t, _ => return 18 };
+    let mut round = 0usize;
+    while round < 16384 {
+        let off = ((round * 31 + 17) % 1024) * 256;
+        if fast.read_prefix(off, &mut left, &mut right) != 256 { return 19; }
+        let idx = (round * 17 + 3) % 128;
+        if left[idx] != data[off + idx] || right[idx] != data[off + 128 + idx] { return 22; }
+        sum = sum + left[idx] as u64 + right[idx] as u64;
+        round = round + 1;
+    }
+    let cpu1 = match time::now(time::PROCESS_CPU) { Ok(t) => t, _ => return 23 };
+    let wall1 = match time::now(time::MONOTONIC) { Ok(t) => t, _ => return 24 };
+    let cpu = match cpu1.elapsed_since(&cpu0) { Ok(t) => t, _ => return 25 };
+    let wall = match wall1.elapsed_since(&wall0) { Ok(t) => t, _ => return 26 };
+    let result = [cpu, wall, sum];
+    if fast.into_request().into_file().release() != 0 { return 27; }
+    if unsafe { darwin::close(dir) } != 0 { return 28; }
+    if unsafe { darwin::rmdir(&raw const dir_name[0], 13) } != 0 { return 29; }
+    if unsafe { darwin::write(1, &raw const result[0] as *const u8, 24) } != 24 { return 30; }
+    37
+}

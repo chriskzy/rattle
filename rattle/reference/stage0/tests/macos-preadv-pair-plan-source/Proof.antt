@@ -1,0 +1,77 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Prevalidation of a two-buffer positional plan; address disjointness is a
+-- separate ownership obligation of the actual caller's mutable borrows.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌^◌, ◌<◌, ◌≤◌
+from RattleDarwin.PairRead use limit
+from native.Bool use leb, ltb, eqb
+from std.Bool use Bool, cond, true, false, ◌&&◌
+from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
+
+pub record Plan : Type 0 where
+  pub extent : ℕ
+  pub offset : ℕ
+  pub size : ℕ
+  pub a : ℕ
+  pub b : ℕ
+  pub last : ℕ
+
+abbrev pub request_shape : (extent offset size : ℕ) → Bool
+request_shape extent offset size =
+  leb (offset + size) extent && ltb extent (2 ^ 63)
+
+abbrev pub plan_shape : Plan → Bool
+plan_shape p =
+  request_shape p.extent p.offset p.size && ltb 0 p.a && ltb 0 p.b &&
+  leb (p.a + p.b) limit && leb (p.a + p.b) p.size &&
+  eqb p.last (p.size - p.a - p.b)
+
+abbrev pub prepare : (extent offset size a b : ℕ) → Option Plan
+prepare extent offset size a b =
+  let p : Plan = record {extent = extent; offset = offset; size = size; a = a; b = b; last = size - a - b} in
+  cond (plan_shape p) (some p) none
+
+abbrev pub start : Plan → ℕ → Option ℕ
+start p at = cond (leb at p.last) (some (p.offset + at)) none
+
+pub prepared_shape : (extent offset size a b : ℕ) (p : Plan)
+  → prepare extent offset size a b ≡ some p → plan_shape p ≡ true
+prepared_shape extent offset size a b p admitted = grind_qf only admitted
+
+pub reusable_bounds : (p : Plan) (at off : ℕ) → plan_shape p ≡ true → start p at ≡ some off
+  → (0 < p.a) × (0 < p.b) × (p.a + p.b ≤ limit) ×
+      (at + p.a + p.b ≤ p.size) × (off ≡ p.offset + at) ×
+      (off + p.a + p.b ≤ p.extent) × (off + p.a + p.b < 2 ^ 63)
+reusable_bounds p at off shape accepted = grind_qf only (shape, accepted)
+
+pub refuses_outside : (p : Plan) (at : ℕ) → p.last < at → start p at ≡ none
+refuses_outside p at outside = grind_qf only outside
+
+pub exact_last_start : (p : Plan) → plan_shape p ≡ true → start p p.last ≡ some (p.offset + p.last)
+exact_last_start p shape = grind_qf
+
+pub positive_fixture : prepare 16400 16384 16 3 4 ≡ some
+  (record {extent = 16400; offset = 16384; size = 16; a = 3; b = 4; last = 9})
+positive_fixture = refl
+
+pub zero_refused : prepare 16400 16384 16 0 4 ≡ none
+zero_refused = refl
+
+pub short_refused : prepare 16400 16384 16 14 3 ≡ none
+short_refused = refl
+
+-- Exact numeric checks in the source constructor, independent of the
+-- request's ownership invariant established by the earlier frozen-file API.
+abbrev pub source_guard : (offset size a b : ℕ) → Bool
+source_guard offset size a b =
+  ltb 0 a && ltb 0 b && leb a limit && leb b (limit - a) &&
+  leb a size && leb b (size - a) &&
+  leb offset (2 ^ 63 - 1) && leb size (2 ^ 63 - 1 - offset)
+
+pub source_admits_plan : (extent offset size a b : ℕ)
+  → request_shape extent offset size ≡ true → source_guard offset size a b ≡ true
+  → plan_shape (record {extent = extent; offset = offset; size = size; a = a; b = b; last = size - a - b}) ≡ true
+source_admits_plan extent offset size a b owned admitted = grind_qf only (owned, admitted)
+
+pub model_checks_source : (p : Plan) → plan_shape p ≡ true → source_guard p.offset p.size p.a p.b ≡ true
+model_checks_source p valid = grind_qf only valid
