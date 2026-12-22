@@ -1,0 +1,62 @@
+{
+  "raw": {
+    "baseline": {
+      "start": "0x100004604",
+      "end": "0x100005150",
+      "instructions": 724,
+      "memory_ops": 361,
+      "fp_subtractions": 325,
+      "sp_memory_ops": 0,
+      "artifact_sha256": "bae3bc50a4a7d8eca1b626e4801021415d9b8f38e4f27db7e821b6df710256f0"
+    },
+    "candidate": {
+      "start": "0x1000045b0",
+      "end": "0x100004d8c",
+      "instructions": 504,
+      "memory_ops": 361,
+      "fp_subtractions": 105,
+      "sp_memory_ops": 220,
+      "artifact_sha256": "1a90da41234a4ef9de546a6612b7524b3ee2416a89f517c1b2b070ef640ca6bb"
+    }
+  },
+  "identity": {
+    "baseline": {
+      "start": "0x100004604",
+      "end": "0x1000057a4",
+      "instructions": 1129,
+      "memory_ops": 582,
+      "fp_subtractions": 479,
+      "sp_memory_ops": 0,
+      "artifact_sha256": "d4552ec72e6756e380b0afeccf686104f68a811aa32faab420020284fb68e0b4"
+    },
+    "candidate": {
+      "start": "0x1000045b0",
+      "end": "0x100005250",
+      "instructions": 809,
+      "memory_ops": 582,
+      "fp_subtractions": 159,
+      "sp_memory_ops": 320,
+      "artifact_sha256": "b441c7c2f4022e92779a62a543d33ef6d508236b934d6b2bf1c8c758d90cf455"
+    }
+  },
+  "cast": {
+    "baseline": {
+      "start": "0x100004604",
+      "end": "0x100005a18",
+      "instructions": 1286,
+      "memory_ops": 669,
+      "fp_subtractions": 547,
+      "sp_memory_ops": 0,
+      "artifact_sha256": "538b0cf6f86bcb51c092429cc9c37493ddabc00044caad8aa20e3e356cf90aea"
+    },
+    "candidate": {
+      "start": "0x1000045b0",
+      "end": "0x100005444",
+      "instructions": 934,
+      "memory_ops": 669,
+      "fp_subtractions": 195,
+      "sp_memory_ops": 352,
+      "artifact_sha256": "4b835a5c8a1b161afe668250c4a0af6a861876459fee501f8bc4500b5493ad26"
+    }
+  }
+}
