@@ -29,8 +29,11 @@ action.add_argument("--emit",type=Path)
 action.add_argument("--verify",type=Path)
 schedule=parser.add_mutually_exclusive_group()
 schedule.add_argument("--grouped",action="store_true",help="prove the exact four-step weighted schedule")
+schedule.add_argument("--vector4",action="store_true",help="prove the full-model delayed four-lane schedule")
 schedule.add_argument("--scalar",action="store_true",help="prove the original scalar schedule (default)")
 options = parser.parse_args()
+if options.vector4 and not (options.emit or options.verify):
+    parser.error("--vector4 requires --emit or --verify of actual Mach-O bytes")
 source = options.source.resolve()
 
 out = Path(tempfile.mkdtemp(prefix="adler-mir-study-"))
@@ -123,26 +126,44 @@ exact_whole_mir = refl
 """)
 (src/"Mir.antt").write_bytes((here/"Mir.antt").read_bytes())
 modules = ("Small","Direct","Abi") + (("GroupMath","GroupMachine","GroupDirect") if options.grouped else ())
+if options.vector4:
+    modules += ("GroupMath","VectorExport","PackedFour","LaneFour","VectorHot","VectorTrace","VectorProgram")
 for module in modules:
     (src/f"{module}.antt").write_bytes((here/f"{module}.antt").read_bytes())
-(src/"Lib.antt").write_text("pub mod Captured\npub mod Match\npub mod Mir\n"+"".join(f"pub mod {module}\n" for module in modules))
-for module in ("Match","Mir")+modules:
+
+def check_module(module):
     with (out/f"{module}.log").open("w") as log:
         subprocess.run([checker,"check","--no-cache",str(src/f"{module}.antt")],stdout=log,stderr=subprocess.STDOUT,check=True)
-    print((out/f"{module}.log").read_text().splitlines()[-1],flush=True)
-print("Exact frontend shape and full captured MIR matched, entry",entry,flush=True)
+    receipt=(out/f"{module}.log").read_text().splitlines()[-1]
+    if not re.search(r"\b[1-9]\d* declaration\(s\) admitted, 0 rejected, 0 with holes;",receipt):
+        raise ValueError(f"Refused: incomplete proof receipt for {module}: {receipt}")
+    print(receipt,flush=True)
 
 # Object materialization is guarded by the actual typed source shape and
 # proven compositional certificate. No bytes are installed before proof.
 if options.emit or options.verify:
     artifact = options.verify.resolve() if options.verify else (out/"candidate.o")
     if options.emit:
+        assembly="adler-vector4.s" if options.vector4 else ("adler-group.s" if options.grouped else "adler.s")
         subprocess.run(["xcrun","--sdk","macosx","clang","-target","arm64-apple-macos11.0",
-                        "-c","-x","assembler",str(here/("adler-group.s" if options.grouped else "adler.s")),"-o",str(artifact)],check=True)
+                        "-c","-x","assembler",str(here/assembly),"-o",str(artifact)],check=True)
     raw_file=artifact.read_bytes()
     if len(raw_file)%4: raise ValueError("Refused: partial object word")
     words=struct.unpack("<"+"I"*(len(raw_file)//4),raw_file)
     file="[\n"+"".join("  [ "+", ".join(map(str,words[i:i+64]))+" ],\n" for i in range(0,len(words),64))+"]"
+    if options.vector4:
+        template=(here/"VectorBytes.antt.in").read_text()
+        if template.count("@FILE@")!=1: raise ValueError("Refused: malformed vector byte proof template")
+        (src/"VectorBytes.antt").write_text(template.replace("@FILE@",file))
+
+if options.vector4:
+    modules += ("VectorBytes",)
+(src/"Lib.antt").write_text("pub mod Captured\npub mod Match\npub mod Mir\n"+"".join(f"pub mod {module}\n" for module in modules))
+for module in ("Match","Mir")+modules:
+    check_module(module)
+print("Exact frontend shape and full captured MIR matched, entry",entry,flush=True)
+
+if (options.emit or options.verify) and not options.vector4:
     with (src/"Lib.antt").open("a") as header: header.write("pub mod Object\n")
     object_proof = """use RattleApple as A
 use AdlerMirStudy.Captured as C
@@ -167,9 +188,9 @@ compiled = A.verified_exports mac C.mir relocatable file omega
     if options.grouped:
         object_proof=object_proof.replace("AdlerMirStudy.Direct as D","AdlerMirStudy.GroupDirect as D").replace("AdlerMirStudy.Small as S","AdlerMirStudy.GroupMachine as S")
     (src/"Object.antt").write_text(object_proof)
-    with (out/"Object.log").open("w") as log:
-        subprocess.run([checker,"check","--no-cache",str(src/"Object.antt")],stdout=log,stderr=subprocess.STDOUT,check=True)
-    print((out/"Object.log").read_text().splitlines()[-1],flush=True)
+    check_module("Object")
+
+if options.emit or options.verify:
     print("Verified object SHA-256",hashlib.sha256(raw_file).hexdigest(),flush=True)
     if options.emit:
         target=options.emit.absolute()

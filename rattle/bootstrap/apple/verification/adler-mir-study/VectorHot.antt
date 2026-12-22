@@ -1,0 +1,129 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use RattleArm64.Step as S
+use RattleArm64.Simd as Sm
+use RattleArm64.Decode as Dec
+use RattleArm64.Syntax as I
+use AdlerMirStudy.VectorExport as E
+use AdlerMirStudy.PackedFour as F
+use AdlerMirStudy.LaneFour as L
+use AdlerMirStudy.GroupMath as G
+use AdlerResidencyStudy as M
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, ◌<◌, ◌≤◌
+from RattleFunction.Processor use Cpu, Rights
+from native.Nat use mod-eq_of_lt, mod-mod
+from std.Option use some, none
+from std.Bool use false
+from std.Path use refl, ap, sym, ◌∙◌, ◌≡◌
+
+abbrev pub act : ℕ → Cpu S.Registers → Cpu S.Registers
+act word cpu = elim (M.word_step E.rights word cpu) [ some c ↦ c | none ↦ cpu ]
+abbrev pub mul : Cpu S.Registers → Cpu S.Registers
+mul = act 0x4ea39c00
+abbrev pub advance : Cpu S.Registers → Cpu S.Registers
+advance c = act 0x4ea48400 (mul c)
+abbrev pub prior : Cpu S.Registers → Cpu S.Registers
+prior c = act 0x4ea18442 (advance c)
+abbrev pub sums : Cpu S.Registers → Cpu S.Registers
+sums c = act 0x6f281401 (prior c)
+abbrev pub dec : Cpu S.Registers → Cpu S.Registers
+dec c = act 0x71000529 (sums c)
+abbrev pub next : Cpu S.Registers → Cpu S.Registers
+next c = act 0x54ffff61 (dec c)
+
+pub record State (c : Cpu S.Registers) (d : L.Delay) : Type 0 where
+ pub generator : c.registers.v 0 ≡ F.pack (L.window d.seed)
+ pub sum : c.registers.v 1 ≡ F.pack d.sums
+ pub prior : c.registers.v 2 ≡ F.pack d.priors
+ pub multiplier : c.registers.v 3 ≡ F.pack (F.dup 0x0979e791)
+ pub increment : c.registers.v 4 ≡ F.pack (F.dup 0xaaf95334)
+ pub sum_bound : F.bound d.sums
+ pub prior_bound : F.bound d.priors
+
+abbrev product : L.Delay → F.Four
+product d = F.zip (λ a b. a * b) (L.window d.seed) (F.dup 0x0979e791)
+pub product_bound : (d : L.Delay) → F.bound (product d)
+product_bound d = F.zip_bound (λ a b. a * b) (L.window d.seed) (F.dup 0x0979e791)
+pub product_exact : (c : Cpu S.Registers) (d : L.Delay) → State c d →
+ (mul c).registers.v 0 ≡ F.pack (product d)
+product_exact c d h =
+ let eq : Sm.vec_mul 32 4 (F.pack (L.window d.seed)) (F.pack (F.dup 0x0979e791)) ≡ F.pack (product d) =
+    F.zip4 (λ a b. (a * b) % 2 ^ 32) (L.window d.seed) (F.dup 0x0979e791) (L.window_bound d.seed) (F.dup_bound 0x0979e791) ∙
+    simp (mod-mod) refl in
+ simp (h.generator,h.multiplier,eq,F.packed_mod) refl
+abbrev updated : L.Delay → F.Four
+updated d = F.add (product d) (F.dup 0xaaf95334)
+pub updated_exact : (d : L.Delay) → updated d ≡ L.advance_lanes (L.window d.seed)
+updated_exact d = grind_qf only
+pub generator_exact : (c : Cpu S.Registers) (d : L.Delay) → State c d →
+ (advance c).registers.v 0 ≡ F.pack (L.window (L.add_delay d).seed)
+generator_exact c d h =
+ let eq : Sm.vec_add 32 4 (F.pack (product d)) (F.pack (F.dup 0xaaf95334)) ≡ F.pack (updated d) =
+   F.zip4 (λ a b. (a + b) % 2 ^ 32) (product d) (F.dup 0xaaf95334) (product_bound d) (F.dup_bound 0xaaf95334) ∙
+   simp (mod-mod) refl in
+ let before : (advance c).registers.v 0 ≡ F.pack (updated d) =
+   simp (product_exact c d h,h.increment,eq,F.packed_mod) refl in
+ before ∙ ap F.pack (updated_exact d ∙ L.advance_exact d.seed ∙ sym (L.window_after d.seed))
+
+pub prior_exact : (c : Cpu S.Registers) (d : L.Delay) → State c d →
+ (prior c).registers.v 2 ≡ F.pack (L.add_delay d).priors
+prior_exact c d h =
+ let eq : Sm.vec_add 32 4 (F.pack d.priors) (F.pack d.sums) ≡ F.pack (F.add d.priors d.sums) =
+  F.zip4 (λ a b. (a + b) % 2 ^ 32) d.priors d.sums h.prior_bound h.sum_bound ∙ simp (mod-mod) refl in
+ simp (h.prior,h.sum,eq,F.packed_mod) refl
+
+pub sums_exact : (c : Cpu S.Registers) (d : L.Delay) → State c d →
+ (sums c).registers.v 1 ≡ F.pack (L.add_delay d).sums
+sums_exact c d h =
+ let gen : (prior c).registers.v 0 ≡ F.pack (L.forward_four d.seed) =
+   generator_exact c d h ∙ ap F.pack (L.window_after d.seed) in
+ let shift : Sm.vec_ushr 32 4 24 (F.pack (L.forward_four d.seed)) ≡ F.pack (L.bytes_of (L.forward_four d.seed)) =
+   F.map4 (λ t. t / 2 ^ 24) (L.forward_four d.seed) (L.forward_bound d.seed) in
+ let eq : Sm.vec_add 32 4 (F.pack d.sums) (F.pack (L.bytes_of (L.forward_four d.seed))) ≡ F.pack (L.add_delay d).sums =
+   F.zip4 (λ a b. (a + b) % 2 ^ 32) d.sums (L.bytes_of (L.forward_four d.seed)) h.sum_bound (L.bytes_bound (L.forward_four d.seed)) ∙ simp (mod-mod) refl in
+ let same : (sums c).registers.v 1 ≡ Sm.vec_add 32 4 ((prior c).registers.v 1) (Sm.vec_ushr 32 4 24 ((prior c).registers.v 0)) % 2 ^ 128 = refl in
+ let keep : (prior c).registers.v 1 ≡ F.pack d.sums = h.sum in
+ same ∙ ap (λ x. Sm.vec_add 32 4 x (Sm.vec_ushr 32 4 24 ((prior c).registers.v 0)) % 2 ^ 128) keep
+ ∙ ap (λ x. Sm.vec_add 32 4 (F.pack d.sums) (Sm.vec_ushr 32 4 24 x) % 2 ^ 128) gen
+ ∙ ap (λ x. Sm.vec_add 32 4 (F.pack d.sums) x % 2 ^ 128) shift
+ ∙ ap (λ x. x % 2 ^ 128) eq ∙ F.packed_mod (L.add_delay d).sums
+
+pub next_state : (c : Cpu S.Registers) (d : L.Delay) → State c d → State (next c) (L.add_delay d)
+next_state c d h = record {
+ generator = generator_exact c d h;
+ sum = sums_exact c d h;
+ prior = prior_exact c d h;
+ multiplier = h.multiplier;
+ increment = h.increment;
+ sum_bound = F.zip_bound (λ a b. a + b) d.sums (L.bytes_of (L.forward_four d.seed));
+ prior_bound = F.zip_bound (λ a b. a + b) d.priors d.sums;
+}
+
+pub next_count : (c : Cpu S.Registers) (n : ℕ) → S.read_gpr_w false c.registers 9 ≡ n → 0 < n → n < 2 ^ 32 →
+ S.read_gpr_w false (next c).registers 9 ≡ n - 1
+next_count c n count positive bounded =
+ let norm : c.registers.x 9 % 2 ^ 32 ≡ n = sym (M.mod64_mod32 (c.registers.x 9)) ∙ count in
+ simp (M.mod64_mod32,mod-mod,M.decrement_normalize,norm,mod-eq_of_lt bounded,M.decrement_exact n positive bounded,mod-eq_of_lt {n = n - 1} {m = 2 ^ 32} (omega only bounded)) refl
+
+pub kept : (c : Cpu S.Registers) → E.Kept c (next c)
+kept c = record {
+ gpr = λ i safe. grind_qf only safe;
+ v_callee = λ i lo hi. grind_qf only lo;
+ v_outside = λ i safe. grind_qf only safe;
+ sp = refl; fpcr = refl; fpsr = refl; tls = refl; monitor = refl; memory = refl;
+}
+pub kept_other : (c : Cpu S.Registers) (i : ℕ) → native.Bool.eqb i 9 ≡ false →
+ (next c).registers.x i ≡ c.registers.x i
+kept_other c i neq = simp (neq) refl
+pub back_normalize : (x : ℕ) → (x + 4 + 4 + 4 + 4 + 4 + (2 ^ 64 - 20)) % 2 ^ 64 ≡ x % 2 ^ 64
+back_normalize x =
+ let exact : x + 4 + 4 + 4 + 4 + 4 + (2 ^ 64 - 20) ≡ x + 2 ^ 64 = omega in
+ rw (exact) (native.Nat.add-mod_right x (2 ^ 64))
+pub next_pc : (c : Cpu S.Registers) (n : ℕ) → S.read_gpr_w false c.registers 9 ≡ n → 0 < n → n < 2 ^ 32 →
+ (next c).registers.pc ≡ std.Bool.cond (std.Bool.not (native.Bool.eqb n 1))
+   (c.registers.pc % 2 ^ 64) ((c.registers.pc + 24) % 2 ^ 64)
+next_pc c n count positive bounded =
+ let norm : c.registers.x 9 % 2 ^ 32 ≡ n = sym (M.mod64_mod32 (c.registers.x 9)) ∙ count in
+ let branch : (c.registers.pc + 4 + 4 + 4 + 4 + 4 + 4) ≡ c.registers.pc + 24 = omega in
+ simp (M.mod64_mod32,mod-mod,native.Nat.mod-add-mod,M.decrement_normalize,norm,mod-eq_of_lt bounded,
+   M.decrement_exact n positive bounded,M.test_last_equivalent n positive,back_normalize,branch)
+    (grind_qf only positive)

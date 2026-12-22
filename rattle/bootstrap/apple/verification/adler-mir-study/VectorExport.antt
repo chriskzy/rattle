@@ -107,6 +107,10 @@ pub record ExactVectorObject (file : MO.File) : Type 0 where
    CodeMapped image file offset initial.registers.pc (length code) →
    initial.registers.x 30 % 4 ≡ 0 → initial.registers.x 30 < 2 ^ 64 →
    FullReturn image initial (source_result initial.registers)
+ pub source_refinement : (r : S.Registers) (memory : Memory) →
+   first_memory C.program (no_scripts C.program) ≡ done memory →
+   MayEnd C.program (Mir.invoke (scalar_args r).state (scalar_args r).a (scalar_args r).b (scalar_args r).remaining)
+     (returned (int u32 (pos (source_result r)))) []
 
 pub actual_source : (r : S.Registers) (memory : Memory) →
  first_memory C.program (no_scripts C.program) ≡ done memory →
@@ -115,3 +119,32 @@ pub actual_source : (r : S.Registers) (memory : Memory) →
 actual_source r memory boot =
  Mir.compositional_end (scalar_args r).state (scalar_args r).a (scalar_args r).b (scalar_args r).remaining
    (M.read32_bound r 0) (M.read32_bound r 1) (M.read32_bound r 2) (M.read32_bound r 3) memory boot
+
+pub mapped_word : (image : Image) (file : MO.File) (offset start count : ℕ) →
+ CodeMapped image file offset start count →
+ (i b0 b1 b2 b3 : ℕ) → i + 4 ≤ count → i % 4 ≡ 0 →
+ MO.byte_at file (offset + i) ≡ some b0 →
+ MO.byte_at file (offset + i + 1) ≡ some b1 →
+ MO.byte_at file (offset + i + 2) ≡ some b2 →
+ MO.byte_at file (offset + i + 3) ≡ some b3 →
+ S.fetch_word image (start + i) ≡ some (b0 + 256 * (b1 + 256 * (b2 + 256 * b3)))
+mapped_word image file offset start count mapped i b0 b1 b2 b3 fits align f0 f1 f2 f3 =
+ let align_pc : (start + i) % 4 ≡ 0 = omega only (mapped.aligned,align) in
+ let e0 = mapped.executable i (omega only fits) in
+ let e1 : in_range image.code (start + i + 1) ≡ true =
+   rw (native.Nat.add_assoc start i 1) (mapped.executable (i + 1) (omega only fits)) in
+ let e2 : in_range image.code (start + i + 2) ≡ true =
+   rw (native.Nat.add_assoc start i 2) (mapped.executable (i + 2) (omega only fits)) in
+ let e3 : in_range image.code (start + i + 3) ≡ true =
+   rw (native.Nat.add_assoc start i 3) (mapped.executable (i + 3) (omega only fits)) in
+ let v0 : image.bytes (start + i) ≡ some b0 = mapped.immutable i (omega only fits) ∙ f0 in
+ let v1 : image.bytes (start + i + 1) ≡ some b1 =
+   rw (native.Nat.add_assoc start i 1)
+     (mapped.immutable (i + 1) (omega only fits) ∙ rw (← native.Nat.add_assoc offset i 1) f1) in
+ let v2 : image.bytes (start + i + 2) ≡ some b2 =
+   rw (native.Nat.add_assoc start i 2)
+     (mapped.immutable (i + 2) (omega only fits) ∙ rw (← native.Nat.add_assoc offset i 2) f2) in
+ let v3 : image.bytes (start + i + 3) ≡ some b3 =
+   rw (native.Nat.add_assoc start i 3)
+     (mapped.immutable (i + 3) (omega only fits) ∙ rw (← native.Nat.add_assoc offset i 3) f3) in
+ simp (align_pc,native.Nat.add-zero,e0,e1,e2,e3,v0,v1,v2,v3) refl

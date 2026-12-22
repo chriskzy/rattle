@@ -1,0 +1,521 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use RattleArm64.Step as S
+use RattleArm64.Decode as D
+use RattleArm64.Syntax as I
+use RattleArm64.Simd as Sm
+use AdlerMirStudy.VectorExport as E
+use AdlerMirStudy.VectorBytes as B
+use AdlerMirStudy.VectorHot as H
+use AdlerMirStudy.LaneFour as L
+use AdlerMirStudy.PackedFour as F
+use AdlerMirStudy.GroupMath as G
+use AdlerResidencyStudy as M
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, ◌<◌, ◌≤◌
+from RattleFunction.Processor use Cpu, Image
+from native.List use length
+from native.Bool use eqb
+from native.Nat use mod-eq_of_lt, mod-mod
+from std.Bool use false, true, cond, not
+from std.Option use some, none
+from std.Path use refl, ap, sym, subst, ◌∙◌, ◌≡◌
+
+abbrev instruction : ℕ → I.Instr
+instruction w = elim (D.decode w) [ some i ↦ i | none ↦ I.branch_reg I.ret 30 ]
+pub retire : (image : Image) (c : Cpu S.Registers) (w : ℕ) →
+ S.fetch_word image c.registers.pc ≡ some w →
+ D.decode w ≡ some (instruction w) →
+ S.exec_instr E.rights (instruction w) c ≡ some (H.act w c) →
+ E.Trace image c (H.act w c)
+retire image c w fetched decoded exec =
+ E.step (S.retires w (instruction w) fetched decoded exec) (E.stop _)
+abbrev pub prep1 : Cpu S.Registers → Cpu S.Registers
+prep1 c = H.act 0x528cc1a4 c
+abbrev pub prep2 : Cpu S.Registers → Cpu S.Registers
+prep2 c = H.act 0x72a00324 (prep1 c)
+abbrev pub prep3 : Cpu S.Registers → Cpu S.Registers
+prep3 c = H.act 0x529e6be5 (prep2 c)
+abbrev pub prep4 : Cpu S.Registers → Cpu S.Registers
+prep4 c = H.act 0x72a78dc5 (prep3 c)
+abbrev pub prep5 : Cpu S.Registers → Cpu S.Registers
+prep5 c = H.act 0x53027c69 (prep4 c)
+abbrev pub prep6 : Cpu S.Registers → Cpu S.Registers
+prep6 c = H.act 0x4b090863 (prep5 c)
+abbrev pub prep : Cpu S.Registers → Cpu S.Registers
+prep = prep6
+abbrev pub dispatch : Cpu S.Registers → Cpu S.Registers
+dispatch c = H.act 0x340006a9 (prep c)
+abbrev pub setup1 : Cpu S.Registers → Cpu S.Registers
+setup1 c = H.act 0x2a0903e8 c
+abbrev pub setup2 : Cpu S.Registers → Cpu S.Registers
+setup2 c = H.act 0x528b18a6 (setup1 c)
+abbrev pub setup3 : Cpu S.Registers → Cpu S.Registers
+setup3 c = H.act 0x72bfdc06 (setup2 c)
+abbrev pub setup4 : Cpu S.Registers → Cpu S.Registers
+setup4 c = H.act 0x5281fca7 (setup3 c)
+abbrev pub setup5 : Cpu S.Registers → Cpu S.Registers
+setup5 c = H.act 0x72a4bac7 (setup4 c)
+abbrev pub setup6 : Cpu S.Registers → Cpu S.Registers
+setup6 c = H.act 0x2a0003ec (setup5 c)
+abbrev pub setup7 : Cpu S.Registers → Cpu S.Registers
+setup7 c = H.act 0x1b061c0b (setup6 c)
+abbrev pub setup8 : Cpu S.Registers → Cpu S.Registers
+setup8 c = H.act 0x1b061d6a (setup7 c)
+abbrev pub setup9 : Cpu S.Registers → Cpu S.Registers
+setup9 c = H.act 0x1b061d4d (setup8 c)
+abbrev pub setup10 : Cpu S.Registers → Cpu S.Registers
+setup10 c = H.act 0x8b0c816b (setup9 c)
+abbrev pub setup11 : Cpu S.Registers → Cpu S.Registers
+setup11 c = H.act 0x8b0a81ad (setup10 c)
+abbrev pub setup12 : Cpu S.Registers → Cpu S.Registers
+setup12 c = H.act 0x9e6701a0 (setup11 c)
+abbrev pub setup13 : Cpu S.Registers → Cpu S.Registers
+setup13 c = H.act 0x9e670161 (setup12 c)
+abbrev pub setup14 : Cpu S.Registers → Cpu S.Registers
+setup14 c = H.act 0x4ec13800 (setup13 c)
+abbrev pub setup15 : Cpu S.Registers → Cpu S.Registers
+setup15 c = H.act 0x4e040fe1 (setup14 c)
+abbrev pub setup16 : Cpu S.Registers → Cpu S.Registers
+setup16 c = H.act 0x4e040fe2 (setup15 c)
+abbrev pub setup17 : Cpu S.Registers → Cpu S.Registers
+setup17 c = H.act 0x529cf226 (setup16 c)
+abbrev pub setup18 : Cpu S.Registers → Cpu S.Registers
+setup18 c = H.act 0x72a12f26 (setup17 c)
+abbrev pub setup19 : Cpu S.Registers → Cpu S.Registers
+setup19 c = H.act 0x4e040cc3 (setup18 c)
+abbrev pub setup20 : Cpu S.Registers → Cpu S.Registers
+setup20 c = H.act 0x528a6687 (setup19 c)
+abbrev pub setup21 : Cpu S.Registers → Cpu S.Registers
+setup21 c = H.act 0x72b55f27 (setup20 c)
+abbrev pub setup22 : Cpu S.Registers → Cpu S.Registers
+setup22 c = H.act 0x4e040ce4 (setup21 c)
+abbrev pub setup : Cpu S.Registers → Cpu S.Registers
+setup = setup22
+abbrev pub finish1 : Cpu S.Registers → Cpu S.Registers
+finish1 c = H.act 0x0e1c3c00 c
+abbrev pub finish2 : Cpu S.Registers → Cpu S.Registers
+finish2 c = H.act 0x0e043c26 (finish1 c)
+abbrev pub finish3 : Cpu S.Registers → Cpu S.Registers
+finish3 c = H.act 0x0e0c3c27 (finish2 c)
+abbrev pub finish4 : Cpu S.Registers → Cpu S.Registers
+finish4 c = H.act 0x0e143c2a (finish3 c)
+abbrev pub finish5 : Cpu S.Registers → Cpu S.Registers
+finish5 c = H.act 0x0e1c3c2b (finish4 c)
+abbrev pub finish6 : Cpu S.Registers → Cpu S.Registers
+finish6 c = H.act 0x0e043c4c (finish5 c)
+abbrev pub finish7 : Cpu S.Registers → Cpu S.Registers
+finish7 c = H.act 0x0e0c3c4d (finish6 c)
+abbrev pub finish8 : Cpu S.Registers → Cpu S.Registers
+finish8 c = H.act 0x0e143c4e (finish7 c)
+abbrev pub finish9 : Cpu S.Registers → Cpu S.Registers
+finish9 c = H.act 0x0e1c3c4f (finish8 c)
+abbrev pub finish10 : Cpu S.Registers → Cpu S.Registers
+finish10 c = H.act 0x0b0d018c (finish9 c)
+abbrev pub finish11 : Cpu S.Registers → Cpu S.Registers
+finish11 c = H.act 0x0b0f01ce (finish10 c)
+abbrev pub finish12 : Cpu S.Registers → Cpu S.Registers
+finish12 c = H.act 0x0b0e018c (finish11 c)
+abbrev pub finish13 : Cpu S.Registers → Cpu S.Registers
+finish13 c = H.act 0x0b0c0842 (finish12 c)
+abbrev pub finish14 : Cpu S.Registers → Cpu S.Registers
+finish14 c = H.act 0x1b017d08 (finish13 c)
+abbrev pub finish15 : Cpu S.Registers → Cpu S.Registers
+finish15 c = H.act 0x0b080842 (finish14 c)
+abbrev pub finish16 : Cpu S.Registers → Cpu S.Registers
+finish16 c = H.act 0x0b060842 (finish15 c)
+abbrev pub finish17 : Cpu S.Registers → Cpu S.Registers
+finish17 c = H.act 0x0b0704ed (finish16 c)
+abbrev pub finish18 : Cpu S.Registers → Cpu S.Registers
+finish18 c = H.act 0x0b0d0042 (finish17 c)
+abbrev pub finish19 : Cpu S.Registers → Cpu S.Registers
+finish19 c = H.act 0x0b0a0442 (finish18 c)
+abbrev pub finish20 : Cpu S.Registers → Cpu S.Registers
+finish20 c = H.act 0x0b0b0042 (finish19 c)
+abbrev pub finish21 : Cpu S.Registers → Cpu S.Registers
+finish21 c = H.act 0x0b0700c6 (finish20 c)
+abbrev pub finish22 : Cpu S.Registers → Cpu S.Registers
+finish22 c = H.act 0x0b0b014a (finish21 c)
+abbrev pub finish23 : Cpu S.Registers → Cpu S.Registers
+finish23 c = H.act 0x0b0a00c6 (finish22 c)
+abbrev pub finish24 : Cpu S.Registers → Cpu S.Registers
+finish24 c = H.act 0x0b060021 (finish23 c)
+abbrev pub finish : Cpu S.Registers → Cpu S.Registers
+finish = finish24
+abbrev pub tail_dispatch : Cpu S.Registers → Cpu S.Registers
+tail_dispatch = H.act 0x340000c3
+abbrev pub tail1 : Cpu S.Registers → Cpu S.Registers
+tail1 c = H.act 0x1b041400 c
+abbrev pub tail2 : Cpu S.Registers → Cpu S.Registers
+tail2 c = H.act 0x0b406021 (tail1 c)
+abbrev pub tail3 : Cpu S.Registers → Cpu S.Registers
+tail3 c = H.act 0x0b010042 (tail2 c)
+abbrev pub tail4 : Cpu S.Registers → Cpu S.Registers
+tail4 c = H.act 0x71000463 (tail3 c)
+abbrev pub tail5 : Cpu S.Registers → Cpu S.Registers
+tail5 c = H.act 0x54ffff81 (tail4 c)
+abbrev pub tail : Cpu S.Registers → Cpu S.Registers
+tail = tail5
+abbrev pub ret1 : Cpu S.Registers → Cpu S.Registers
+ret1 c = H.act 0x2a0203e0 c
+abbrev pub ret2 : Cpu S.Registers → Cpu S.Registers
+ret2 c = H.act 0xd65f03c0 (ret1 c)
+abbrev pub ret : Cpu S.Registers → Cpu S.Registers
+ret = ret2
+pub prep_pc1 : (c : Cpu S.Registers) → (prep1 c).registers.pc ≡ (c.registers.pc + 4) % 2 ^ 64
+prep_pc1 c = refl
+pub prep_pc2 : (c : Cpu S.Registers) → (prep2 c).registers.pc ≡ (c.registers.pc + 8) % 2 ^ 64
+prep_pc2 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub prep_pc3 : (c : Cpu S.Registers) → (prep3 c).registers.pc ≡ (c.registers.pc + 12) % 2 ^ 64
+prep_pc3 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub prep_pc4 : (c : Cpu S.Registers) → (prep4 c).registers.pc ≡ (c.registers.pc + 16) % 2 ^ 64
+prep_pc4 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub prep_pc5 : (c : Cpu S.Registers) → (prep5 c).registers.pc ≡ (c.registers.pc + 20) % 2 ^ 64
+prep_pc5 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub prep_pc6 : (c : Cpu S.Registers) → (prep6 c).registers.pc ≡ (c.registers.pc + 24) % 2 ^ 64
+prep_pc6 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub setup_pc1 : (c : Cpu S.Registers) → (setup1 c).registers.pc ≡ (c.registers.pc + 4) % 2 ^ 64
+setup_pc1 c = refl
+pub setup_pc2 : (c : Cpu S.Registers) → (setup2 c).registers.pc ≡ (c.registers.pc + 8) % 2 ^ 64
+setup_pc2 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub setup_pc3 : (c : Cpu S.Registers) → (setup3 c).registers.pc ≡ (c.registers.pc + 12) % 2 ^ 64
+setup_pc3 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub setup_pc4 : (c : Cpu S.Registers) → (setup4 c).registers.pc ≡ (c.registers.pc + 16) % 2 ^ 64
+setup_pc4 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub setup_pc5 : (c : Cpu S.Registers) → (setup5 c).registers.pc ≡ (c.registers.pc + 20) % 2 ^ 64
+setup_pc5 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub setup_pc6 : (c : Cpu S.Registers) → (setup6 c).registers.pc ≡ (c.registers.pc + 24) % 2 ^ 64
+setup_pc6 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub setup_pc7 : (c : Cpu S.Registers) → (setup7 c).registers.pc ≡ (c.registers.pc + 28) % 2 ^ 64
+setup_pc7 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub setup_pc8 : (c : Cpu S.Registers) → (setup8 c).registers.pc ≡ (c.registers.pc + 32) % 2 ^ 64
+setup_pc8 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub setup_pc9 : (c : Cpu S.Registers) → (setup9 c).registers.pc ≡ (c.registers.pc + 36) % 2 ^ 64
+setup_pc9 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub setup_pc10 : (c : Cpu S.Registers) → (setup10 c).registers.pc ≡ (c.registers.pc + 40) % 2 ^ 64
+setup_pc10 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub setup_pc11 : (c : Cpu S.Registers) → (setup11 c).registers.pc ≡ (c.registers.pc + 44) % 2 ^ 64
+setup_pc11 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub setup_pc12 : (c : Cpu S.Registers) → (setup12 c).registers.pc ≡ (c.registers.pc + 48) % 2 ^ 64
+setup_pc12 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub setup_pc13 : (c : Cpu S.Registers) → (setup13 c).registers.pc ≡ (c.registers.pc + 52) % 2 ^ 64
+setup_pc13 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub setup_pc14 : (c : Cpu S.Registers) → (setup14 c).registers.pc ≡ (c.registers.pc + 56) % 2 ^ 64
+setup_pc14 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub setup_pc15 : (c : Cpu S.Registers) → (setup15 c).registers.pc ≡ (c.registers.pc + 60) % 2 ^ 64
+setup_pc15 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub setup_pc16 : (c : Cpu S.Registers) → (setup16 c).registers.pc ≡ (c.registers.pc + 64) % 2 ^ 64
+setup_pc16 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub setup_pc17 : (c : Cpu S.Registers) → (setup17 c).registers.pc ≡ (c.registers.pc + 68) % 2 ^ 64
+setup_pc17 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub setup_pc18 : (c : Cpu S.Registers) → (setup18 c).registers.pc ≡ (c.registers.pc + 72) % 2 ^ 64
+setup_pc18 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub setup_pc19 : (c : Cpu S.Registers) → (setup19 c).registers.pc ≡ (c.registers.pc + 76) % 2 ^ 64
+setup_pc19 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub setup_pc20 : (c : Cpu S.Registers) → (setup20 c).registers.pc ≡ (c.registers.pc + 80) % 2 ^ 64
+setup_pc20 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub setup_pc21 : (c : Cpu S.Registers) → (setup21 c).registers.pc ≡ (c.registers.pc + 84) % 2 ^ 64
+setup_pc21 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub setup_pc22 : (c : Cpu S.Registers) → (setup22 c).registers.pc ≡ (c.registers.pc + 88) % 2 ^ 64
+setup_pc22 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc1 : (c : Cpu S.Registers) → (finish1 c).registers.pc ≡ (c.registers.pc + 4) % 2 ^ 64
+finish_pc1 c = refl
+pub finish_pc2 : (c : Cpu S.Registers) → (finish2 c).registers.pc ≡ (c.registers.pc + 8) % 2 ^ 64
+finish_pc2 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc3 : (c : Cpu S.Registers) → (finish3 c).registers.pc ≡ (c.registers.pc + 12) % 2 ^ 64
+finish_pc3 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc4 : (c : Cpu S.Registers) → (finish4 c).registers.pc ≡ (c.registers.pc + 16) % 2 ^ 64
+finish_pc4 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc5 : (c : Cpu S.Registers) → (finish5 c).registers.pc ≡ (c.registers.pc + 20) % 2 ^ 64
+finish_pc5 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc6 : (c : Cpu S.Registers) → (finish6 c).registers.pc ≡ (c.registers.pc + 24) % 2 ^ 64
+finish_pc6 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc7 : (c : Cpu S.Registers) → (finish7 c).registers.pc ≡ (c.registers.pc + 28) % 2 ^ 64
+finish_pc7 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc8 : (c : Cpu S.Registers) → (finish8 c).registers.pc ≡ (c.registers.pc + 32) % 2 ^ 64
+finish_pc8 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc9 : (c : Cpu S.Registers) → (finish9 c).registers.pc ≡ (c.registers.pc + 36) % 2 ^ 64
+finish_pc9 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc10 : (c : Cpu S.Registers) → (finish10 c).registers.pc ≡ (c.registers.pc + 40) % 2 ^ 64
+finish_pc10 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc11 : (c : Cpu S.Registers) → (finish11 c).registers.pc ≡ (c.registers.pc + 44) % 2 ^ 64
+finish_pc11 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc12 : (c : Cpu S.Registers) → (finish12 c).registers.pc ≡ (c.registers.pc + 48) % 2 ^ 64
+finish_pc12 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc13 : (c : Cpu S.Registers) → (finish13 c).registers.pc ≡ (c.registers.pc + 52) % 2 ^ 64
+finish_pc13 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc14 : (c : Cpu S.Registers) → (finish14 c).registers.pc ≡ (c.registers.pc + 56) % 2 ^ 64
+finish_pc14 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc15 : (c : Cpu S.Registers) → (finish15 c).registers.pc ≡ (c.registers.pc + 60) % 2 ^ 64
+finish_pc15 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc16 : (c : Cpu S.Registers) → (finish16 c).registers.pc ≡ (c.registers.pc + 64) % 2 ^ 64
+finish_pc16 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc17 : (c : Cpu S.Registers) → (finish17 c).registers.pc ≡ (c.registers.pc + 68) % 2 ^ 64
+finish_pc17 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc18 : (c : Cpu S.Registers) → (finish18 c).registers.pc ≡ (c.registers.pc + 72) % 2 ^ 64
+finish_pc18 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc19 : (c : Cpu S.Registers) → (finish19 c).registers.pc ≡ (c.registers.pc + 76) % 2 ^ 64
+finish_pc19 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc20 : (c : Cpu S.Registers) → (finish20 c).registers.pc ≡ (c.registers.pc + 80) % 2 ^ 64
+finish_pc20 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc21 : (c : Cpu S.Registers) → (finish21 c).registers.pc ≡ (c.registers.pc + 84) % 2 ^ 64
+finish_pc21 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc22 : (c : Cpu S.Registers) → (finish22 c).registers.pc ≡ (c.registers.pc + 88) % 2 ^ 64
+finish_pc22 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc23 : (c : Cpu S.Registers) → (finish23 c).registers.pc ≡ (c.registers.pc + 92) % 2 ^ 64
+finish_pc23 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub finish_pc24 : (c : Cpu S.Registers) → (finish24 c).registers.pc ≡ (c.registers.pc + 96) % 2 ^ 64
+finish_pc24 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub hot_pc1 : (c : Cpu S.Registers) → (H.mul c).registers.pc ≡ (c.registers.pc + 4) % 2 ^ 64
+hot_pc1 c = refl
+pub hot_pc2 : (c : Cpu S.Registers) → (H.advance c).registers.pc ≡ (c.registers.pc + 8) % 2 ^ 64
+hot_pc2 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub hot_pc3 : (c : Cpu S.Registers) → (H.prior c).registers.pc ≡ (c.registers.pc + 12) % 2 ^ 64
+hot_pc3 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub hot_pc4 : (c : Cpu S.Registers) → (H.sums c).registers.pc ≡ (c.registers.pc + 16) % 2 ^ 64
+hot_pc4 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub hot_pc5 : (c : Cpu S.Registers) → (H.dec c).registers.pc ≡ (c.registers.pc + 20) % 2 ^ 64
+hot_pc5 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub tail_pc1 : (c : Cpu S.Registers) → (tail1 c).registers.pc ≡ (c.registers.pc + 4) % 2 ^ 64
+tail_pc1 c = refl
+pub tail_pc2 : (c : Cpu S.Registers) → (tail2 c).registers.pc ≡ (c.registers.pc + 8) % 2 ^ 64
+tail_pc2 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub tail_pc3 : (c : Cpu S.Registers) → (tail3 c).registers.pc ≡ (c.registers.pc + 12) % 2 ^ 64
+tail_pc3 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub tail_pc4 : (c : Cpu S.Registers) → (tail4 c).registers.pc ≡ (c.registers.pc + 16) % 2 ^ 64
+tail_pc4 c = simp (native.Nat.mod-add-mod) (ap (λ t. t % 2 ^ 64) omega)
+pub ret_pc1 : (c : Cpu S.Registers) → (ret1 c).registers.pc ≡ (c.registers.pc + 4) % 2 ^ 64
+ret_pc1 c = refl
+
+mod _ (image : Image) (origin : ℕ) (mapped : E.CodeMapped image B.file 312 origin (length B.code)) where
+ abbrev fetched : (i b0 b1 b2 b3 : ℕ) → i + 4 ≤ length B.code → i % 4 ≡ 0 →
+   RattleApple.MachO.byte_at B.file (312 + i) ≡ some b0 →
+   RattleApple.MachO.byte_at B.file (312 + i + 1) ≡ some b1 →
+   RattleApple.MachO.byte_at B.file (312 + i + 2) ≡ some b2 →
+   RattleApple.MachO.byte_at B.file (312 + i + 3) ≡ some b3 →
+   S.fetch_word image (origin + i) ≡ some (b0 + 256 * (b1 + 256 * (b2 + 256 * b3)))
+ fetched = E.mapped_word image B.file 312 origin (length B.code) mapped
+
+ pub at_word : (c : Cpu S.Registers) (i w : ℕ) → c.registers.pc ≡ origin + i →
+   S.fetch_word image (origin + i) ≡ some w →
+   D.decode w ≡ some (instruction w) →
+   S.exec_instr E.rights (instruction w) c ≡ some (H.act w c) →
+   E.Trace image c (H.act w c)
+ at_word c i w pc fetch decode exec = retire image c w (subst (λ k. S.fetch_word image k ≡ some w) (sym pc) fetch) decode exec
+
+
+ abbrev pc_norm : (c : Cpu S.Registers) (start delta : ℕ) → c.registers.pc ≡ origin + start →
+   start + delta < length B.code → (c.registers.pc + delta) % 2 ^ 64 ≡ origin + (start + delta)
+ pc_norm c start delta pc within =
+   rw (pc,native.Nat.add_assoc origin start delta) (mod-eq_of_lt (omega only (within,mapped.bound)))
+
+ pub prep_trace : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 0 → E.Trace image c (prep c)
+ prep_trace c pc =
+   let t0 = at_word (c) 0 0x528cc1a4 pc (fetched 0 164 193 140 82 omega refl refl refl refl refl) refl refl in
+   let p1 : (prep1 c).registers.pc ≡ origin + 4 =
+     prep_pc1 c ∙ pc_norm c 0 4 pc omega in
+   let t1 = at_word (prep1 c) 4 0x72a00324 p1 (fetched 4 36 3 160 114 omega refl refl refl refl refl) refl refl in
+   let p2 : (prep2 c).registers.pc ≡ origin + 8 =
+     prep_pc2 c ∙ pc_norm c 0 8 pc omega in
+   let t2 = at_word (prep2 c) 8 0x529e6be5 p2 (fetched 8 229 107 158 82 omega refl refl refl refl refl) refl refl in
+   let p3 : (prep3 c).registers.pc ≡ origin + 12 =
+     prep_pc3 c ∙ pc_norm c 0 12 pc omega in
+   let t3 = at_word (prep3 c) 12 0x72a78dc5 p3 (fetched 12 197 141 167 114 omega refl refl refl refl refl) refl refl in
+   let p4 : (prep4 c).registers.pc ≡ origin + 16 =
+     prep_pc4 c ∙ pc_norm c 0 16 pc omega in
+   let t4 = at_word (prep4 c) 16 0x53027c69 p4 (fetched 16 105 124 2 83 omega refl refl refl refl refl) refl refl in
+   let p5 : (prep5 c).registers.pc ≡ origin + 20 =
+     prep_pc5 c ∙ pc_norm c 0 20 pc omega in
+   let t5 = at_word (prep5 c) 20 0x4b090863 p5 (fetched 20 99 8 9 75 omega refl refl refl refl refl) refl refl in
+   E.append_trace image t0 (E.append_trace image t1 (E.append_trace image t2 (E.append_trace image t3 (E.append_trace image t4 (t5)))))
+
+ pub setup_trace : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 28 → E.Trace image c (setup c)
+ setup_trace c pc =
+   let t0 = at_word (c) 28 0x2a0903e8 pc (fetched 28 232 3 9 42 omega refl refl refl refl refl) refl refl in
+   let p1 : (setup1 c).registers.pc ≡ origin + 32 =
+     setup_pc1 c ∙ pc_norm c 28 4 pc omega in
+   let t1 = at_word (setup1 c) 32 0x528b18a6 p1 (fetched 32 166 24 139 82 omega refl refl refl refl refl) refl refl in
+   let p2 : (setup2 c).registers.pc ≡ origin + 36 =
+     setup_pc2 c ∙ pc_norm c 28 8 pc omega in
+   let t2 = at_word (setup2 c) 36 0x72bfdc06 p2 (fetched 36 6 220 191 114 omega refl refl refl refl refl) refl refl in
+   let p3 : (setup3 c).registers.pc ≡ origin + 40 =
+     setup_pc3 c ∙ pc_norm c 28 12 pc omega in
+   let t3 = at_word (setup3 c) 40 0x5281fca7 p3 (fetched 40 167 252 129 82 omega refl refl refl refl refl) refl refl in
+   let p4 : (setup4 c).registers.pc ≡ origin + 44 =
+     setup_pc4 c ∙ pc_norm c 28 16 pc omega in
+   let t4 = at_word (setup4 c) 44 0x72a4bac7 p4 (fetched 44 199 186 164 114 omega refl refl refl refl refl) refl refl in
+   let p5 : (setup5 c).registers.pc ≡ origin + 48 =
+     setup_pc5 c ∙ pc_norm c 28 20 pc omega in
+   let t5 = at_word (setup5 c) 48 0x2a0003ec p5 (fetched 48 236 3 0 42 omega refl refl refl refl refl) refl refl in
+   let p6 : (setup6 c).registers.pc ≡ origin + 52 =
+     setup_pc6 c ∙ pc_norm c 28 24 pc omega in
+   let t6 = at_word (setup6 c) 52 0x1b061c0b p6 (fetched 52 11 28 6 27 omega refl refl refl refl refl) refl refl in
+   let p7 : (setup7 c).registers.pc ≡ origin + 56 =
+     setup_pc7 c ∙ pc_norm c 28 28 pc omega in
+   let t7 = at_word (setup7 c) 56 0x1b061d6a p7 (fetched 56 106 29 6 27 omega refl refl refl refl refl) refl refl in
+   let p8 : (setup8 c).registers.pc ≡ origin + 60 =
+     setup_pc8 c ∙ pc_norm c 28 32 pc omega in
+   let t8 = at_word (setup8 c) 60 0x1b061d4d p8 (fetched 60 77 29 6 27 omega refl refl refl refl refl) refl refl in
+   let p9 : (setup9 c).registers.pc ≡ origin + 64 =
+     setup_pc9 c ∙ pc_norm c 28 36 pc omega in
+   let t9 = at_word (setup9 c) 64 0x8b0c816b p9 (fetched 64 107 129 12 139 omega refl refl refl refl refl) refl refl in
+   let p10 : (setup10 c).registers.pc ≡ origin + 68 =
+     setup_pc10 c ∙ pc_norm c 28 40 pc omega in
+   let t10 = at_word (setup10 c) 68 0x8b0a81ad p10 (fetched 68 173 129 10 139 omega refl refl refl refl refl) refl refl in
+   let p11 : (setup11 c).registers.pc ≡ origin + 72 =
+     setup_pc11 c ∙ pc_norm c 28 44 pc omega in
+   let t11 = at_word (setup11 c) 72 0x9e6701a0 p11 (fetched 72 160 1 103 158 omega refl refl refl refl refl) refl refl in
+   let p12 : (setup12 c).registers.pc ≡ origin + 76 =
+     setup_pc12 c ∙ pc_norm c 28 48 pc omega in
+   let t12 = at_word (setup12 c) 76 0x9e670161 p12 (fetched 76 97 1 103 158 omega refl refl refl refl refl) refl refl in
+   let p13 : (setup13 c).registers.pc ≡ origin + 80 =
+     setup_pc13 c ∙ pc_norm c 28 52 pc omega in
+   let t13 = at_word (setup13 c) 80 0x4ec13800 p13 (fetched 80 0 56 193 78 omega refl refl refl refl refl) refl refl in
+   let p14 : (setup14 c).registers.pc ≡ origin + 84 =
+     setup_pc14 c ∙ pc_norm c 28 56 pc omega in
+   let t14 = at_word (setup14 c) 84 0x4e040fe1 p14 (fetched 84 225 15 4 78 omega refl refl refl refl refl) refl refl in
+   let p15 : (setup15 c).registers.pc ≡ origin + 88 =
+     setup_pc15 c ∙ pc_norm c 28 60 pc omega in
+   let t15 = at_word (setup15 c) 88 0x4e040fe2 p15 (fetched 88 226 15 4 78 omega refl refl refl refl refl) refl refl in
+   let p16 : (setup16 c).registers.pc ≡ origin + 92 =
+     setup_pc16 c ∙ pc_norm c 28 64 pc omega in
+   let t16 = at_word (setup16 c) 92 0x529cf226 p16 (fetched 92 38 242 156 82 omega refl refl refl refl refl) refl refl in
+   let p17 : (setup17 c).registers.pc ≡ origin + 96 =
+     setup_pc17 c ∙ pc_norm c 28 68 pc omega in
+   let t17 = at_word (setup17 c) 96 0x72a12f26 p17 (fetched 96 38 47 161 114 omega refl refl refl refl refl) refl refl in
+   let p18 : (setup18 c).registers.pc ≡ origin + 100 =
+     setup_pc18 c ∙ pc_norm c 28 72 pc omega in
+   let t18 = at_word (setup18 c) 100 0x4e040cc3 p18 (fetched 100 195 12 4 78 omega refl refl refl refl refl) refl refl in
+   let p19 : (setup19 c).registers.pc ≡ origin + 104 =
+     setup_pc19 c ∙ pc_norm c 28 76 pc omega in
+   let t19 = at_word (setup19 c) 104 0x528a6687 p19 (fetched 104 135 102 138 82 omega refl refl refl refl refl) refl refl in
+   let p20 : (setup20 c).registers.pc ≡ origin + 108 =
+     setup_pc20 c ∙ pc_norm c 28 80 pc omega in
+   let t20 = at_word (setup20 c) 108 0x72b55f27 p20 (fetched 108 39 95 181 114 omega refl refl refl refl refl) refl refl in
+   let p21 : (setup21 c).registers.pc ≡ origin + 112 =
+     setup_pc21 c ∙ pc_norm c 28 84 pc omega in
+   let t21 = at_word (setup21 c) 112 0x4e040ce4 p21 (fetched 112 228 12 4 78 omega refl refl refl refl refl) refl refl in
+   E.append_trace image t0 (E.append_trace image t1 (E.append_trace image t2 (E.append_trace image t3 (E.append_trace image t4 (E.append_trace image t5 (E.append_trace image t6 (E.append_trace image t7 (E.append_trace image t8 (E.append_trace image t9 (E.append_trace image t10 (E.append_trace image t11 (E.append_trace image t12 (E.append_trace image t13 (E.append_trace image t14 (E.append_trace image t15 (E.append_trace image t16 (E.append_trace image t17 (E.append_trace image t18 (E.append_trace image t19 (E.append_trace image t20 (t21)))))))))))))))))))))
+
+ pub hot_trace : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 116 → E.Trace image c (H.next c)
+ hot_trace c pc =
+   let t0 = at_word (c) 116 0x4ea39c00 pc (fetched 116 0 156 163 78 omega refl refl refl refl refl) refl refl in
+   let p1 : (H.mul c).registers.pc ≡ origin + 120 =
+     hot_pc1 c ∙ pc_norm c 116 4 pc omega in
+   let t1 = at_word (H.mul c) 120 0x4ea48400 p1 (fetched 120 0 132 164 78 omega refl refl refl refl refl) refl refl in
+   let p2 : (H.advance c).registers.pc ≡ origin + 124 =
+     hot_pc2 c ∙ pc_norm c 116 8 pc omega in
+   let t2 = at_word (H.advance c) 124 0x4ea18442 p2 (fetched 124 66 132 161 78 omega refl refl refl refl refl) refl refl in
+   let p3 : (H.prior c).registers.pc ≡ origin + 128 =
+     hot_pc3 c ∙ pc_norm c 116 12 pc omega in
+   let t3 = at_word (H.prior c) 128 0x6f281401 p3 (fetched 128 1 20 40 111 omega refl refl refl refl refl) refl refl in
+   let p4 : (H.sums c).registers.pc ≡ origin + 132 =
+     hot_pc4 c ∙ pc_norm c 116 16 pc omega in
+   let t4 = at_word (H.sums c) 132 0x71000529 p4 (fetched 132 41 5 0 113 omega refl refl refl refl refl) refl refl in
+   let p5 : (H.dec c).registers.pc ≡ origin + 136 =
+     hot_pc5 c ∙ pc_norm c 116 20 pc omega in
+   let t5 = at_word (H.dec c) 136 0x54ffff61 p5 (fetched 136 97 255 255 84 omega refl refl refl refl refl) refl refl in
+   E.append_trace image t0 (E.append_trace image t1 (E.append_trace image t2 (E.append_trace image t3 (E.append_trace image t4 (t5)))))
+
+ pub finish_trace : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 140 → E.Trace image c (finish c)
+ finish_trace c pc =
+   let t0 = at_word (c) 140 0x0e1c3c00 pc (fetched 140 0 60 28 14 omega refl refl refl refl refl) refl refl in
+   let p1 : (finish1 c).registers.pc ≡ origin + 144 =
+     finish_pc1 c ∙ pc_norm c 140 4 pc omega in
+   let t1 = at_word (finish1 c) 144 0x0e043c26 p1 (fetched 144 38 60 4 14 omega refl refl refl refl refl) refl refl in
+   let p2 : (finish2 c).registers.pc ≡ origin + 148 =
+     finish_pc2 c ∙ pc_norm c 140 8 pc omega in
+   let t2 = at_word (finish2 c) 148 0x0e0c3c27 p2 (fetched 148 39 60 12 14 omega refl refl refl refl refl) refl refl in
+   let p3 : (finish3 c).registers.pc ≡ origin + 152 =
+     finish_pc3 c ∙ pc_norm c 140 12 pc omega in
+   let t3 = at_word (finish3 c) 152 0x0e143c2a p3 (fetched 152 42 60 20 14 omega refl refl refl refl refl) refl refl in
+   let p4 : (finish4 c).registers.pc ≡ origin + 156 =
+     finish_pc4 c ∙ pc_norm c 140 16 pc omega in
+   let t4 = at_word (finish4 c) 156 0x0e1c3c2b p4 (fetched 156 43 60 28 14 omega refl refl refl refl refl) refl refl in
+   let p5 : (finish5 c).registers.pc ≡ origin + 160 =
+     finish_pc5 c ∙ pc_norm c 140 20 pc omega in
+   let t5 = at_word (finish5 c) 160 0x0e043c4c p5 (fetched 160 76 60 4 14 omega refl refl refl refl refl) refl refl in
+   let p6 : (finish6 c).registers.pc ≡ origin + 164 =
+     finish_pc6 c ∙ pc_norm c 140 24 pc omega in
+   let t6 = at_word (finish6 c) 164 0x0e0c3c4d p6 (fetched 164 77 60 12 14 omega refl refl refl refl refl) refl refl in
+   let p7 : (finish7 c).registers.pc ≡ origin + 168 =
+     finish_pc7 c ∙ pc_norm c 140 28 pc omega in
+   let t7 = at_word (finish7 c) 168 0x0e143c4e p7 (fetched 168 78 60 20 14 omega refl refl refl refl refl) refl refl in
+   let p8 : (finish8 c).registers.pc ≡ origin + 172 =
+     finish_pc8 c ∙ pc_norm c 140 32 pc omega in
+   let t8 = at_word (finish8 c) 172 0x0e1c3c4f p8 (fetched 172 79 60 28 14 omega refl refl refl refl refl) refl refl in
+   let p9 : (finish9 c).registers.pc ≡ origin + 176 =
+     finish_pc9 c ∙ pc_norm c 140 36 pc omega in
+   let t9 = at_word (finish9 c) 176 0x0b0d018c p9 (fetched 176 140 1 13 11 omega refl refl refl refl refl) refl refl in
+   let p10 : (finish10 c).registers.pc ≡ origin + 180 =
+     finish_pc10 c ∙ pc_norm c 140 40 pc omega in
+   let t10 = at_word (finish10 c) 180 0x0b0f01ce p10 (fetched 180 206 1 15 11 omega refl refl refl refl refl) refl refl in
+   let p11 : (finish11 c).registers.pc ≡ origin + 184 =
+     finish_pc11 c ∙ pc_norm c 140 44 pc omega in
+   let t11 = at_word (finish11 c) 184 0x0b0e018c p11 (fetched 184 140 1 14 11 omega refl refl refl refl refl) refl refl in
+   let p12 : (finish12 c).registers.pc ≡ origin + 188 =
+     finish_pc12 c ∙ pc_norm c 140 48 pc omega in
+   let t12 = at_word (finish12 c) 188 0x0b0c0842 p12 (fetched 188 66 8 12 11 omega refl refl refl refl refl) refl refl in
+   let p13 : (finish13 c).registers.pc ≡ origin + 192 =
+     finish_pc13 c ∙ pc_norm c 140 52 pc omega in
+   let t13 = at_word (finish13 c) 192 0x1b017d08 p13 (fetched 192 8 125 1 27 omega refl refl refl refl refl) refl refl in
+   let p14 : (finish14 c).registers.pc ≡ origin + 196 =
+     finish_pc14 c ∙ pc_norm c 140 56 pc omega in
+   let t14 = at_word (finish14 c) 196 0x0b080842 p14 (fetched 196 66 8 8 11 omega refl refl refl refl refl) refl refl in
+   let p15 : (finish15 c).registers.pc ≡ origin + 200 =
+     finish_pc15 c ∙ pc_norm c 140 60 pc omega in
+   let t15 = at_word (finish15 c) 200 0x0b060842 p15 (fetched 200 66 8 6 11 omega refl refl refl refl refl) refl refl in
+   let p16 : (finish16 c).registers.pc ≡ origin + 204 =
+     finish_pc16 c ∙ pc_norm c 140 64 pc omega in
+   let t16 = at_word (finish16 c) 204 0x0b0704ed p16 (fetched 204 237 4 7 11 omega refl refl refl refl refl) refl refl in
+   let p17 : (finish17 c).registers.pc ≡ origin + 208 =
+     finish_pc17 c ∙ pc_norm c 140 68 pc omega in
+   let t17 = at_word (finish17 c) 208 0x0b0d0042 p17 (fetched 208 66 0 13 11 omega refl refl refl refl refl) refl refl in
+   let p18 : (finish18 c).registers.pc ≡ origin + 212 =
+     finish_pc18 c ∙ pc_norm c 140 72 pc omega in
+   let t18 = at_word (finish18 c) 212 0x0b0a0442 p18 (fetched 212 66 4 10 11 omega refl refl refl refl refl) refl refl in
+   let p19 : (finish19 c).registers.pc ≡ origin + 216 =
+     finish_pc19 c ∙ pc_norm c 140 76 pc omega in
+   let t19 = at_word (finish19 c) 216 0x0b0b0042 p19 (fetched 216 66 0 11 11 omega refl refl refl refl refl) refl refl in
+   let p20 : (finish20 c).registers.pc ≡ origin + 220 =
+     finish_pc20 c ∙ pc_norm c 140 80 pc omega in
+   let t20 = at_word (finish20 c) 220 0x0b0700c6 p20 (fetched 220 198 0 7 11 omega refl refl refl refl refl) refl refl in
+   let p21 : (finish21 c).registers.pc ≡ origin + 224 =
+     finish_pc21 c ∙ pc_norm c 140 84 pc omega in
+   let t21 = at_word (finish21 c) 224 0x0b0b014a p21 (fetched 224 74 1 11 11 omega refl refl refl refl refl) refl refl in
+   let p22 : (finish22 c).registers.pc ≡ origin + 228 =
+     finish_pc22 c ∙ pc_norm c 140 88 pc omega in
+   let t22 = at_word (finish22 c) 228 0x0b0a00c6 p22 (fetched 228 198 0 10 11 omega refl refl refl refl refl) refl refl in
+   let p23 : (finish23 c).registers.pc ≡ origin + 232 =
+     finish_pc23 c ∙ pc_norm c 140 92 pc omega in
+   let t23 = at_word (finish23 c) 232 0x0b060021 p23 (fetched 232 33 0 6 11 omega refl refl refl refl refl) refl refl in
+   E.append_trace image t0 (E.append_trace image t1 (E.append_trace image t2 (E.append_trace image t3 (E.append_trace image t4 (E.append_trace image t5 (E.append_trace image t6 (E.append_trace image t7 (E.append_trace image t8 (E.append_trace image t9 (E.append_trace image t10 (E.append_trace image t11 (E.append_trace image t12 (E.append_trace image t13 (E.append_trace image t14 (E.append_trace image t15 (E.append_trace image t16 (E.append_trace image t17 (E.append_trace image t18 (E.append_trace image t19 (E.append_trace image t20 (E.append_trace image t21 (E.append_trace image t22 (t23)))))))))))))))))))))))
+
+ pub tail_trace : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 240 → E.Trace image c (tail c)
+ tail_trace c pc =
+   let t0 = at_word (c) 240 0x1b041400 pc (fetched 240 0 20 4 27 omega refl refl refl refl refl) refl refl in
+   let p1 : (tail1 c).registers.pc ≡ origin + 244 =
+     tail_pc1 c ∙ pc_norm c 240 4 pc omega in
+   let t1 = at_word (tail1 c) 244 0x0b406021 p1 (fetched 244 33 96 64 11 omega refl refl refl refl refl) refl refl in
+   let p2 : (tail2 c).registers.pc ≡ origin + 248 =
+     tail_pc2 c ∙ pc_norm c 240 8 pc omega in
+   let t2 = at_word (tail2 c) 248 0x0b010042 p2 (fetched 248 66 0 1 11 omega refl refl refl refl refl) refl refl in
+   let p3 : (tail3 c).registers.pc ≡ origin + 252 =
+     tail_pc3 c ∙ pc_norm c 240 12 pc omega in
+   let t3 = at_word (tail3 c) 252 0x71000463 p3 (fetched 252 99 4 0 113 omega refl refl refl refl refl) refl refl in
+   let p4 : (tail4 c).registers.pc ≡ origin + 256 =
+     tail_pc4 c ∙ pc_norm c 240 16 pc omega in
+   let t4 = at_word (tail4 c) 256 0x54ffff81 p4 (fetched 256 129 255 255 84 omega refl refl refl refl refl) refl refl in
+   E.append_trace image t0 (E.append_trace image t1 (E.append_trace image t2 (E.append_trace image t3 (t4))))
+
+ pub ret_trace : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 260 → E.Trace image c (ret c)
+ ret_trace c pc =
+   let t0 = at_word (c) 260 0x2a0203e0 pc (fetched 260 224 3 2 42 omega refl refl refl refl refl) refl refl in
+   let p1 : (ret1 c).registers.pc ≡ origin + 264 =
+     ret_pc1 c ∙ pc_norm c 260 4 pc omega in
+   let t1 = at_word (ret1 c) 264 0xd65f03c0 p1 (fetched 264 192 3 95 214 omega refl refl refl refl refl) refl refl in
+   E.append_trace image t0 (t1)
+
+ pub dispatch_trace : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 24 → E.Trace image c (H.act 0x340006a9 c)
+ dispatch_trace c pc = at_word c 24 0x340006a9 pc (fetched 24 169 6 0 52 omega refl refl refl refl refl) refl refl
+
+ pub tail_dispatch_trace : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 236 → E.Trace image c (tail_dispatch c)
+ tail_dispatch_trace c pc = at_word c 236 0x340000c3 pc (fetched 236 195 0 0 52 omega refl refl refl refl refl) refl refl
