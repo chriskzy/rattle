@@ -60,7 +60,7 @@ using the existing `Holds`, layout, field and target-bridge proofs rather
 than assuming scalar bits. The vector theorem takes a positive layout
 type-depth bound. Run independently from `rattle/bootstrap/arm64/proof`:
 ```sh
-"$ANTT" check --no-cache --step-limit 400000000000 --memory-limit 256GiB src/PackedLaneHolds.antt
+"$ANTT" check --no-cache src/PackedLaneHolds.antt
 ```
 Remaining: compose these typed lane reads with the full packed load and
 rounded MIR result encoding; construct the new float aggregate's
@@ -82,3 +82,24 @@ the result typing and bounds from the MIR execution itself, lifting the
 result into the enclosing local/heap/frame agreement, and establishing
 default FPCR along reachable call entry/return paths before selecting
 ordinary source code.
+
+### Complete typed frame-byte conversion
+
+The integer source aggregate now establishes each lane's range from its
+existing typed Holds relation. A successful strict MIR integer rounding
+operation produces a word below 2^32, by the IEEE format-fit and bit-pattern
+lemmas. The ordinary layout encoder proves the resulting four-lane
+binary32 aggregate is well-typed. The signed and unsigned cast/store
+lemmas compose those facts with the actual packed load and exact 16-byte
+store, establishing the destination Holds without additional lane range
+or result typing premises. Positive layout depth and well-formed input
+bytes remain required.
+
+Cold check: 23 declarations admitted, zero rejected or holes, 5,597
+kernel checks. The native regression passed 1,048,576 scalar-oracle lanes.
+A deliberate swap of the first two output lanes in the signed theorem
+was rejected; restoring the theorem passed.
+
+This does not yet establish the enclosing local/heap/frame Ready relation
+or default FPCR across calls. The normal source-to-NEON path remains
+disabled; native fixture speed is not ordinary Rattled source throughput.
