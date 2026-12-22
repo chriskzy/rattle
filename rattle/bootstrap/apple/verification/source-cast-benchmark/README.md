@@ -67,3 +67,36 @@ control edges, default FPCR and exact output on fresh data before enabling
 each optimisation. The scalar conversion unsupported gap is separate.
 This is one compute-heavy reference-compiler experiment, not a general
 comparison to the full, optimizing production compiler.
+
+## 22 December, later pass: scalar path now proved and executable
+
+The previously unsupported 32-bit signed/unsigned scalar casts to FP32 have
+been wired through the supported MIR backend and its activation/continuation
+proof. See [source smoke and recognizer](../../../../reference/stage0/tests/macos-scalar-cast/README.md).
+The fresh scalar-only comparison (exact `13d7e70c0ee0a3b980f57f1e56dade50b783a0f4`)
+used the same workload and 15 rotated process launches per arm. All 45 timed
+runs passed the independently derived 4M-cast expected checksum. Stage 0 strict
+receipt: backend 64/0/0, generated image 9/0/0, zero skipped/stub functions,
+verified code signature. Four native UCVTF instructions in the scalar loop.
+
+| Executable | Median wall ms | Range ms | Static loop instructions | Static loads/stores |
+|---|---:|---:|---:|---:|
+| Rattled scalar source | 108.120 | 106.925–124.100 | 916 | 461 |
+| Rust -O3 scalar | 4.271 | 3.817–9.746 | 20 | 2 |
+| Rust -O3 explicit NEON | 3.326 | 2.889–3.769 | 15 | 2 |
+
+Rattled remains 25.3× slower than Rust scalar and 32.5× slower than explicit
+NEON in this deliberately narrow reference-compiler workload. Its static loop
+has 413 SUBs, versus 547 in the earlier packed source build. Compared to the
+historical packed baseline, the scalar form has 28.8% fewer static instructions,
+31.1% fewer loads/stores and a lower observed wall time (108 vs 148 ms); this is
+**not a contemporaneous packed/scalar A/B speedup**. The first attempted
+contemporaneous packed build was discarded when the source-identity guard
+correctly detected a test file added mid-build, and the scalar was rebuilt in
+fresh WORK after the tree was frozen. No gate was bypassed. Raw timing
+observations: [timings-scalar-dec22.json](timings-scalar-dec22.json).
+
+The bottleneck remains hundreds of stack-home copies and address computations,
+not the one native cast itself. The native cast instruction leaf equals Rust,
+while the full verified reference source compiler still needs register-resident
+induction, checksum, and SIMD/scalar intermediates before parity.
