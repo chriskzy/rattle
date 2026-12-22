@@ -1,0 +1,370 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use RattleArm64.Step as S
+use AdlerMirStudy.VectorExport as E
+use AdlerMirStudy.VectorHot as H
+use AdlerMirStudy.VectorTrace as V
+use AdlerMirStudy.VectorProgram as P
+use AdlerMirStudy.WideBytes as B
+use AdlerMirStudy.WideTrace as T
+use AdlerMirStudy.WideInit as J
+use AdlerMirStudy.WideLoop as W
+use AdlerMirStudy.WideFinish as K
+use AdlerMirStudy.Hot24 as Hot
+use AdlerMirStudy.Lane24 as N
+use AdlerMirStudy.GroupMath as G
+use AdlerResidencyStudy as M
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, ◌<◌, ◌≤◌
+from RattleFunction.Processor use Cpu, Image
+from native.Nat use mod-mod, mod-eq_of_lt
+from native.Bool use eqb, ltb
+from std.Bool use false, true, cond, not
+from std.Path use refl, ap, sym, subst, ◌∙◌, ◌≡◌
+from native.List use length
+
+abbrev r : Cpu S.Registers → ℕ → ℕ
+r c = S.read_gpr_w false c.registers
+abbrev m32 : ℕ
+m32 = 2 ^ 32
+abbrev m64 : ℕ
+m64 = 2 ^ 64
+abbrev pub group_count : Cpu S.Registers → ℕ
+group_count c = r c 3 / 24
+abbrev pub remain : Cpu S.Registers → ℕ
+remain c = r c 3 % 24
+abbrev pub dispatch : Cpu S.Registers → Cpu S.Registers
+dispatch c = H.act 0x34001a89 (J.prep c)
+abbrev pub groups_entry : Cpu S.Registers → Cpu S.Registers
+groups_entry c = W.entry (J.setup (dispatch c))
+abbrev pub grouped : ℕ → Cpu S.Registers → Cpu S.Registers
+grouped g c = W.odd_phase (g % 2) (W.run_pairs (g / 2) (groups_entry c))
+abbrev pub group_phase : ℕ → Cpu S.Registers → Cpu S.Registers
+group_phase zero c = dispatch c
+group_phase (suc g) c = K.finish (grouped (suc g) c)
+
+pub delay_append : (p e : ℕ) (d : N.Delay) → N.repeat_delay e (N.repeat_delay p d) ≡ N.repeat_delay (p + e) d
+delay_append zero e d = rw (native.Nat.zero-add e) refl
+delay_append (suc p) e d = delay_append p e (N.advance d) ∙ ap (λ n. N.repeat_delay n d) {x = suc (p + e)} {y = suc p + e} omega
+pub delay_bound : (g : ℕ) (d : N.Delay) → d.seed < m32 → (N.repeat_delay g d).seed < m32
+delay_bound zero d bounded = bounded
+delay_bound (suc g) d bounded = delay_bound g (N.advance d) omega
+pub dispatch_pc : (c : Cpu S.Registers) → (dispatch c).registers.pc ≡
+ cond (eqb (group_count c) 0) ((c.registers.pc + 876) % m64) ((c.registers.pc + 32) % m64)
+dispatch_pc c = grind_qf only (J.prep_count c)
+pub groups_entry_state : (c : Cpu S.Registers) → Hot.State (groups_entry c) Hot.normal (N.initial (r c 0))
+groups_entry_state c =
+ let start = J.setup (dispatch c) in
+ W.same_vectors start (W.entry start) (N.initial (r c 0)) Hot.normal (λ i. refl) (J.setup_state (dispatch c))
+pub groups_state : (g : ℕ) (c : Cpu S.Registers) → Hot.State (grouped g c) Hot.normal (N.repeat_delay g (N.initial (r c 0)))
+groups_state g c =
+ let d = N.initial (r c 0) in
+ let p = g / 2 in let e = g % 2 in
+ let done = W.run_pairs p (groups_entry c) in
+ let h = W.odd_state e done (N.repeat_delay (2 * p) d) omega (W.pairs_state p (groups_entry c) d (groups_entry_state c)) in
+ subst (λ t. Hot.State (grouped g c) Hot.normal t) (delay_append (2 * p) e d ∙ ap (λ n. N.repeat_delay n d) {x = 2 * p + e} {y = g} omega) h
+pub grouped_other : (g : ℕ) (c : Cpu S.Registers) (i : ℕ) → eqb i 9 ≡ false →
+ (grouped g c).registers.x i ≡ (groups_entry c).registers.x i
+grouped_other g c i ne =
+ W.odd_other (g % 2) (W.run_pairs (g / 2) (groups_entry c)) i ∙ W.pairs_other (g / 2) (groups_entry c) i ne
+pub group_count_saved : (g : ℕ) (c : Cpu S.Registers) → r (grouped g c) 8 ≡ group_count c
+group_count_saved g c =
+ ap (λ t. (t % m64) % m32) (grouped_other g c 8 refl) ∙
+ (simp (M.mod64_mod32,mod-mod,native.Bits.zero-bit_or,native.Nat.mul-one) (grind_qf only))
+pub group_a : (g : ℕ) (c : Cpu S.Registers) → r (grouped g c) 1 ≡ r c 1
+group_a g c = ap (λ t. (t % m64) % m32) (grouped_other g c 1 refl)
+pub group_b : (g : ℕ) (c : Cpu S.Registers) → r (grouped g c) 2 ≡ r c 2
+group_b g c = ap (λ t. (t % m64) % m32) (grouped_other g c 2 refl)
+pub phase_first : (g : ℕ) (c : Cpu S.Registers) → r (group_phase g c) 4 ≡ 1664525
+phase_first zero c = refl
+phase_first (suc g) c = ap (λ t. (t % m64) % m32) (grouped_other (suc g) c 4 refl)
+pub phase_inc : (g : ℕ) (c : Cpu S.Registers) → r (group_phase g c) 5 ≡ 1013904223
+phase_inc zero c = refl
+phase_inc (suc g) c = ap (λ t. (t % m64) % m32) (grouped_other (suc g) c 5 refl)
+pub phase_remain : (g : ℕ) (c : Cpu S.Registers) → r (group_phase g c) 3 ≡ remain c
+phase_remain zero c = J.prep_remainder c
+phase_remain (suc g) c = ap (λ t. (t % m64) % m32) (grouped_other (suc g) c 3 refl) ∙ J.prep_remainder c
+pub phase_math : (g : ℕ) (c : Cpu S.Registers) → g ≡ group_count c →
+ E.scalar_args (group_phase g c).registers ≡ M.repeat_scalar (24 * g) 1664525 1013904223 (E.scalar_args c.registers)
+phase_math zero c index =
+ let q : r c 3 / 24 ≡ 0 = sym index in
+ let rem : remain c ≡ r c 3 = omega only q in
+ ap (λ t. record (E.scalar_args c.registers) {remaining = t}) (J.prep_remainder c ∙ rem)
+phase_math (suc g) c index =
+ let seed = r c 0 in let a = r c 1 in let b = r c 2 in let n = r c 3 in
+ let d = N.repeat_delay (suc g) (N.initial seed) in
+ let done = grouped (suc g) c in let after = K.finish done in
+ let hs = groups_state (suc g) c in
+ let bound = delay_bound (suc g) (N.initial seed) omega in
+ let a_same = group_a (suc g) c in let b_same = group_b (suc g) c in
+ let g_same = group_count_saved (suc g) c ∙ sym index in
+ let d_same : d.groups ≡ suc g = N.groups_exact (suc g) (N.initial seed) ∙ omega in
+ let c_state : (E.scalar_args after.registers).state ≡ (N.reconstruct a b n d).state = K.finish_seed done d hs bound in
+ let c_a : (E.scalar_args after.registers).a ≡ (N.reconstruct a b n d).a =
+   K.finish_a done d hs ∙ ap (λ t. (t + N.sum d.sums) % m32) a_same in
+ let c_b : (E.scalar_args after.registers).b ≡ (N.reconstruct a b n d).b =
+   K.finish_b done d hs ∙ rw (a_same,b_same,g_same,d_same) refl in
+ let c_count : (E.scalar_args after.registers).remaining ≡ (N.reconstruct a b n d).remaining =
+   phase_remain (suc g) c ∙ rw (d_same,index) omega in
+ let lhs = E.scalar_args after.registers in let rhs = N.reconstruct a b n d in
+ let rec : lhs ≡ rhs = ap (λ t. record lhs {state = t}) c_state
+ ∙ ap (λ t. record lhs {state = rhs.state;a = t}) c_a
+ ∙ ap (λ t. record lhs {state = rhs.state;a = rhs.a;b = t}) c_b
+ ∙ ap (λ t. record rhs {remaining = t}) c_count in
+ rec ∙ ap (λ x. N.reconstruct a b n (N.repeat_delay x (N.initial seed))) index
+ ∙ N.initial_exact seed a b n (M.read32_bound c.registers 0) (M.read32_bound c.registers 1) (M.read32_bound c.registers 2) (M.read32_bound c.registers 3)
+ ∙ ap (λ x. M.repeat_scalar (24 * x) 1664525 1013904223 (E.scalar_args c.registers)) (sym index)
+
+pub header_kept : (c : Cpu S.Registers) → E.Kept c (J.header c)
+header_kept c = record {gpr = λ i hi. grind_qf only hi;v_callee = λ i lo hi. grind_qf only (lo,hi);v_outside = λ i hi. grind_qf only hi;sp = refl;fpcr = refl;fpsr = refl;tls = refl;monitor = refl;memory = refl}
+
+pub init5_kept : (c : Cpu S.Registers) → E.Kept c (J.init5 c)
+init5_kept c = record {gpr = λ i hi. grind_qf only hi;v_callee = λ i lo hi. grind_qf only (lo,hi);v_outside = λ i hi. grind_qf only hi;sp = refl;fpcr = refl;fpsr = refl;tls = refl;monitor = refl;memory = refl}
+
+pub init4_kept : (c : Cpu S.Registers) → E.Kept c (J.init4 c)
+init4_kept c = record {gpr = λ i hi. grind_qf only hi;v_callee = λ i lo hi. grind_qf only (lo,hi);v_outside = λ i hi. grind_qf only hi;sp = refl;fpcr = refl;fpsr = refl;tls = refl;monitor = refl;memory = refl}
+
+pub init3_kept : (c : Cpu S.Registers) → E.Kept c (J.init3 c)
+init3_kept c = record {gpr = λ i hi. grind_qf only hi;v_callee = λ i lo hi. grind_qf only (lo,hi);v_outside = λ i hi. grind_qf only hi;sp = refl;fpcr = refl;fpsr = refl;tls = refl;monitor = refl;memory = refl}
+
+pub init2_kept : (c : Cpu S.Registers) → E.Kept c (J.init2 c)
+init2_kept c = record {gpr = λ i hi. grind_qf only hi;v_callee = λ i lo hi. grind_qf only (lo,hi);v_outside = λ i hi. grind_qf only hi;sp = refl;fpcr = refl;fpsr = refl;tls = refl;monitor = refl;memory = refl}
+
+pub init1_kept : (c : Cpu S.Registers) → E.Kept c (J.init1 c)
+init1_kept c = record {gpr = λ i hi. grind_qf only hi;v_callee = λ i lo hi. grind_qf only (lo,hi);v_outside = λ i hi. grind_qf only hi;sp = refl;fpcr = refl;fpsr = refl;tls = refl;monitor = refl;memory = refl}
+
+pub init0_kept : (c : Cpu S.Registers) → E.Kept c (J.init0 c)
+init0_kept c = record {gpr = λ i hi. grind_qf only hi;v_callee = λ i lo hi. grind_qf only (lo,hi);v_outside = λ i hi. grind_qf only hi;sp = refl;fpcr = refl;fpsr = refl;tls = refl;monitor = refl;memory = refl}
+
+pub constants_kept : (c : Cpu S.Registers) → E.Kept c (J.constants c)
+constants_kept c = record {gpr = λ i hi. grind_qf only hi;v_callee = λ i lo hi. grind_qf only (lo,hi);v_outside = λ i hi. grind_qf only hi;sp = refl;fpcr = refl;fpsr = refl;tls = refl;monitor = refl;memory = refl}
+pub setup_kept : (c : Cpu S.Registers) → E.Kept c (J.setup c)
+setup_kept c =
+ let c1 = J.header c in
+ let k0 = header_kept c in
+ let c2 = J.init5 c1 in
+ let k1 = init5_kept c1 in
+ let c3 = J.init4 c2 in
+ let k2 = init4_kept c2 in
+ let c4 = J.init3 c3 in
+ let k3 = init3_kept c3 in
+ let c5 = J.init2 c4 in
+ let k4 = init2_kept c4 in
+ let c6 = J.init1 c5 in
+ let k5 = init1_kept c5 in
+ let c7 = J.init0 c6 in
+ let k6 = init0_kept c6 in
+ let c8 = J.constants c7 in
+ let k7 = constants_kept c7 in
+ E.trans_kept k0 (E.trans_kept k1 (E.trans_kept k2 (E.trans_kept k3 (E.trans_kept k4 (E.trans_kept k5 (E.trans_kept k6 (k7)))))))
+
+pub prior_kept : (c : Cpu S.Registers) → E.Kept c (K.prior c)
+prior_kept c = record {gpr = λ i hi. grind_qf only hi;v_callee = λ i lo hi. grind_qf only (lo,hi);v_outside = λ i hi. grind_qf only hi;sp = refl;fpcr = refl;fpsr = refl;tls = refl;monitor = refl;memory = refl}
+
+pub base_kept : (c : Cpu S.Registers) → E.Kept c (K.base c)
+base_kept c = record {gpr = λ i hi. grind_qf only hi;v_callee = λ i lo hi. grind_qf only (lo,hi);v_outside = λ i hi. grind_qf only hi;sp = refl;fpcr = refl;fpsr = refl;tls = refl;monitor = refl;memory = refl}
+
+pub sum0_kept : (c : Cpu S.Registers) → E.Kept c (K.sum0 c)
+sum0_kept c = record {gpr = λ i hi. grind_qf only hi;v_callee = λ i lo hi. grind_qf only (lo,hi);v_outside = λ i hi. grind_qf only hi;sp = refl;fpcr = refl;fpsr = refl;tls = refl;monitor = refl;memory = refl}
+
+pub sum1_kept : (c : Cpu S.Registers) → E.Kept c (K.sum1 c)
+sum1_kept c = record {gpr = λ i hi. grind_qf only hi;v_callee = λ i lo hi. grind_qf only (lo,hi);v_outside = λ i hi. grind_qf only hi;sp = refl;fpcr = refl;fpsr = refl;tls = refl;monitor = refl;memory = refl}
+
+pub sum2_kept : (c : Cpu S.Registers) → E.Kept c (K.sum2 c)
+sum2_kept c = record {gpr = λ i hi. grind_qf only hi;v_callee = λ i lo hi. grind_qf only (lo,hi);v_outside = λ i hi. grind_qf only hi;sp = refl;fpcr = refl;fpsr = refl;tls = refl;monitor = refl;memory = refl}
+
+pub sum3_kept : (c : Cpu S.Registers) → E.Kept c (K.sum3 c)
+sum3_kept c = record {gpr = λ i hi. grind_qf only hi;v_callee = λ i lo hi. grind_qf only (lo,hi);v_outside = λ i hi. grind_qf only hi;sp = refl;fpcr = refl;fpsr = refl;tls = refl;monitor = refl;memory = refl}
+
+pub sum4_kept : (c : Cpu S.Registers) → E.Kept c (K.sum4 c)
+sum4_kept c = record {gpr = λ i hi. grind_qf only hi;v_callee = λ i lo hi. grind_qf only (lo,hi);v_outside = λ i hi. grind_qf only hi;sp = refl;fpcr = refl;fpsr = refl;tls = refl;monitor = refl;memory = refl}
+
+pub sum5_kept : (c : Cpu S.Registers) → E.Kept c (K.sum5 c)
+sum5_kept c = record {gpr = λ i hi. grind_qf only hi;v_callee = λ i lo hi. grind_qf only (lo,hi);v_outside = λ i hi. grind_qf only hi;sp = refl;fpcr = refl;fpsr = refl;tls = refl;monitor = refl;memory = refl}
+
+pub correct_kept : (c : Cpu S.Registers) → E.Kept c (K.correct c)
+correct_kept c = record {gpr = λ i hi. grind_qf only hi;v_callee = λ i lo hi. grind_qf only (lo,hi);v_outside = λ i hi. grind_qf only hi;sp = refl;fpcr = refl;fpsr = refl;tls = refl;monitor = refl;memory = refl}
+pub finish_kept : (c : Cpu S.Registers) → E.Kept c (K.finish c)
+finish_kept c =
+ let c1 = K.prior c in
+ let k0 = prior_kept c in
+ let c2 = K.base c1 in
+ let k1 = base_kept c1 in
+ let c3 = K.sum0 c2 in
+ let k2 = sum0_kept c2 in
+ let c4 = K.sum1 c3 in
+ let k3 = sum1_kept c3 in
+ let c5 = K.sum2 c4 in
+ let k4 = sum2_kept c4 in
+ let c6 = K.sum3 c5 in
+ let k5 = sum3_kept c5 in
+ let c7 = K.sum4 c6 in
+ let k6 = sum4_kept c6 in
+ let c8 = K.sum5 c7 in
+ let k7 = sum5_kept c7 in
+ let c9 = K.correct c8 in
+ let k8 = correct_kept c8 in
+ E.trans_kept k0 (E.trans_kept k1 (E.trans_kept k2 (E.trans_kept k3 (E.trans_kept k4 (E.trans_kept k5 (E.trans_kept k6 (E.trans_kept k7 (k8))))))))
+
+pub dispatch_kept : (c : Cpu S.Registers) → E.Kept c (dispatch c)
+dispatch_kept c = record {gpr = λ i hi. grind_qf only hi;v_callee = λ i lo hi. refl;v_outside = λ i hi. refl;sp = refl;fpcr = refl;fpsr = refl;tls = refl;monitor = refl;memory = refl}
+pub entry_kept : (c : Cpu S.Registers) → E.Kept c (W.entry c)
+entry_kept c = record {gpr = λ i hi. refl;v_callee = λ i lo hi. refl;v_outside = λ i hi. refl;sp = refl;fpcr = refl;fpsr = refl;tls = refl;monitor = refl;memory = refl}
+pub phase_kept : (g : ℕ) (c : Cpu S.Registers) → E.Kept c (group_phase g c)
+phase_kept zero c = dispatch_kept c
+phase_kept (suc g) c =
+ let pre = dispatch c in let setup = J.setup pre in
+ let start = groups_entry c in let done = W.run_pairs (suc g / 2) start in
+ E.trans_kept (dispatch_kept c) (E.trans_kept (setup_kept pre) (E.trans_kept (entry_kept setup)
+ (E.trans_kept (W.pairs_kept (suc g / 2) start) (E.trans_kept (W.odd_kept (suc g % 2) done) (finish_kept (grouped (suc g) c))))))
+pub setup_pc : (c : Cpu S.Registers) → (J.setup c).registers.pc ≡ (c.registers.pc + 308) % m64
+setup_pc c = simp (native.Nat.mod-add-mod) (ap (λ t. t % m64) omega)
+pub finish_pc : (c : Cpu S.Registers) → (K.finish c).registers.pc ≡ (c.registers.pc + 224) % m64
+finish_pc c = simp (native.Nat.mod-add-mod) (ap (λ t. t % m64) omega)
+pub entry_count : (c : Cpu S.Registers) → r (groups_entry c) 9 ≡ group_count c
+entry_count c = J.prep_count c
+
+mod _ (image : Image) (c : Cpu S.Registers) (mapped : E.CodeMapped image B.file 312 c.registers.pc (length B.code)) where
+ abbrev origin : ℕ
+ origin = c.registers.pc
+ pub dispatch_trace : E.Trace image c (dispatch c)
+ dispatch_trace =
+  let pre = J.prep c in
+  let pc : pre.registers.pc ≡ origin + 28 = T.prep_pc7 c ∙ (mod-eq_of_lt (omega only mapped.bound)) in
+  E.append_trace image (T.prep_mapped image origin mapped c (sym (native.Nat.add-zero origin)))
+    (T.dispatch_mapped image origin mapped pre pc)
+ pub setup_trace : (g : ℕ) → 0 < g → g ≡ group_count c →
+  E.Trace image (dispatch c) (groups_entry c)
+ setup_trace g pos index =
+  let pre = dispatch c in
+  let pp : pre.registers.pc ≡ origin + 32 = dispatch_pc c ∙ rw (sym index) (grind_qf only (pos,mapped.bound)) in
+  let setup = J.setup pre in
+  let sp : setup.registers.pc ≡ origin + 340 = setup_pc pre ∙ rw pp (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
+  let compare = H.act 0x7100093f setup in
+  let cp : compare.registers.pc ≡ origin + 344 = rw sp (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
+  E.append_trace image (T.setup_mapped image origin mapped pre pp)
+   (E.append_trace image (T.compare2_mapped image origin mapped setup sp)
+    (T.first_pair_branch_mapped image origin mapped compare cp))
+ pub start_pc : (g : ℕ) → 0 < g → g ≡ group_count c →
+  (groups_entry c).registers.pc ≡ cond (eqb (g / 2) 0) (origin + 552) (origin + 348)
+ start_pc g pos index =
+  let pre = dispatch c in
+  let pp : pre.registers.pc ≡ origin + 32 = dispatch_pc c ∙ rw (sym index) (grind_qf only (pos,mapped.bound)) in
+  let setup = J.setup pre in
+  let sp : setup.registers.pc ≡ origin + 340 = setup_pc pre ∙ rw pp (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
+  W.entry_pc setup g (entry_count c ∙ sym index) (rw index (omega only (M.read32_bound c.registers 3)))
+    ∙ rw sp (grind_qf only mapped.bound)
+ pub group_end : (g : ℕ) → 0 < g → g ≡ group_count c →
+   (grouped g c).registers.pc ≡ origin + 652
+ group_end g pos index =
+  let p = g / 2 in let e = g % 2 in
+  let start = groups_entry c in
+  let done = W.run_pairs p start in
+  let count : r start 9 ≡ 2 * p + e = entry_count c ∙ sym index ∙ omega in
+  let bound : 2 * p + e < m32 = rw index (omega only (M.read32_bound c.registers 3)) in
+  W.odd_end image origin mapped e done (W.pairs_count image origin mapped p e start count bound) omega
+   (W.pairs_end image origin mapped p e start count omega bound (start_pc g pos index))
+ pub group_run_trace : (g : ℕ) → 0 < g → g ≡ group_count c →
+   E.Trace image (groups_entry c) (grouped g c)
+ group_run_trace g pos index =
+  let p = g / 2 in let e = g % 2 in
+  let start = groups_entry c in let done = W.run_pairs p start in
+  let count : r start 9 ≡ 2 * p + e = entry_count c ∙ sym index ∙ omega in
+  let bound : 2 * p + e < m32 = rw index (omega only (M.read32_bound c.registers 3)) in
+  let pc = start_pc g pos index in
+  E.append_trace image (W.pairs_trace image origin mapped p e start count omega bound pc)
+    (W.odd_trace image origin mapped e done (W.pairs_count image origin mapped p e start count bound) omega
+      (W.pairs_end image origin mapped p e start count omega bound pc))
+ pub phase_pc : (g : ℕ) → g ≡ group_count c → (group_phase g c).registers.pc ≡ origin + 876
+ phase_pc zero index = dispatch_pc c ∙ rw (sym index) (mod-eq_of_lt (omega only mapped.bound))
+ phase_pc (suc g) index = finish_pc (grouped (suc g) c) ∙ rw (group_end (suc g) omega index) (mod-eq_of_lt (omega only mapped.bound) ∙ omega)
+ pub phase_trace : (g : ℕ) → g ≡ group_count c → E.Trace image c (group_phase g c)
+ phase_trace zero index = dispatch_trace
+ phase_trace (suc g) index =
+  E.append_trace image dispatch_trace
+   (E.append_trace image (setup_trace (suc g) omega index)
+    (E.append_trace image (group_run_trace (suc g) omega index)
+      (T.finish_mapped image origin mapped (grouped (suc g) c) (group_end (suc g) omega index))))
+
+pub tail_trace_count : (image : Image) (origin : ℕ) (mapped : E.CodeMapped image B.file 312 origin (length B.code)) →
+ (n : ℕ) (c : Cpu S.Registers) → c.registers.pc ≡ origin + 880 →
+ r c 3 ≡ n → n < m32 → E.Trace image c (P.run_tail n c)
+tail_trace_count image origin mapped zero c pc index bounded = E.stop _
+tail_trace_count image origin mapped (suc zero) c pc index bounded =
+ T.tail_mapped image origin mapped c pc
+tail_trace_count image origin mapped (suc (suc n)) c pc index bounded =
+ let count : r (V.tail c) 3 ≡ suc n = P.tail_count c (suc (suc n)) index omega bounded ∙ omega in
+ let nextpc : (V.tail c).registers.pc ≡ origin + 880 =
+   P.tail_pc c (suc (suc n)) index omega bounded ∙ (let neq : eqb (suc (suc n)) 1 ≡ false = grind_qf in rw (neq,pc) (mod-eq_of_lt (omega only mapped.bound))) in
+ E.append_trace image (T.tail_mapped image origin mapped c pc)
+   (tail_trace_count image origin mapped (suc n) (V.tail c) nextpc count (omega only bounded))
+
+pub tail_phase_pc : (origin : ℕ) (n : ℕ) (c : Cpu S.Registers) →
+ c.registers.pc ≡ origin + 876 → r c 3 ≡ n → n < m32 → origin + length B.code ≤ m64 →
+ (P.tail_phase n c).registers.pc ≡ origin + 900
+tail_phase_pc origin zero c pc index bounded fits =
+ P.tail_dispatch_pc c ∙ rw (index,pc) (mod-eq_of_lt (omega only fits) ∙ omega)
+tail_phase_pc origin (suc n) c pc index bounded fits =
+ let d = V.tail_dispatch c in
+ let nz : eqb (suc n) 0 ≡ false = grind_qf in
+ let dp : d.registers.pc ≡ origin + 880 =
+   P.tail_dispatch_pc c ∙ rw (index,nz,pc) (mod-eq_of_lt (omega only fits) ∙ omega) in
+ P.tails_exit_pc n d index bounded ∙ rw (dp) (mod-eq_of_lt (omega only fits) ∙ omega)
+pub tail_phase_trace : (image : Image) (origin : ℕ) (mapped : E.CodeMapped image B.file 312 origin (length B.code)) →
+ (n : ℕ) (c : Cpu S.Registers) → c.registers.pc ≡ origin + 876 → r c 3 ≡ n → n < m32 →
+ E.Trace image c (P.tail_phase n c)
+tail_phase_trace image origin mapped zero c pc index bounded = T.tail_dispatch_mapped image origin mapped c pc
+tail_phase_trace image origin mapped (suc n) c pc index bounded =
+ let d = V.tail_dispatch c in
+ let nz : eqb (suc n) 0 ≡ false = grind_qf in
+ let dp : d.registers.pc ≡ origin + 880 =
+   P.tail_dispatch_pc c ∙ rw (index,nz,pc) (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
+ E.append_trace image (T.tail_dispatch_mapped image origin mapped c pc)
+    (tail_trace_count image origin mapped (suc n) d dp index bounded)
+
+abbrev pub full_end : Cpu S.Registers → Cpu S.Registers
+full_end c = V.ret (P.tail_phase (remain c) (group_phase (group_count c) c))
+
+pub full_kept : (c : Cpu S.Registers) → E.Kept c (full_end c)
+full_kept c =
+ let group = group_phase (group_count c) c in let tail = P.tail_phase (remain c) group in
+ E.trans_kept (phase_kept (group_count c) c)
+   (E.trans_kept (P.tail_phase_kept (remain c) group) (P.ret_kept tail))
+pub full_link : (c : Cpu S.Registers) → (full_end c).registers.pc ≡ c.registers.x 30 % m64
+full_link c =
+ let group = group_phase (group_count c) c in let tail = P.tail_phase (remain c) group in
+ P.ret_pc tail ∙ ap (λ x. x % m64)
+    ((P.tail_phase_kept (remain c) group).gpr 30 omega ∙ (phase_kept (group_count c) c).gpr 30 omega)
+pub full_result : (c : Cpu S.Registers) → r (full_end c) 0 ≡ E.source_result c.registers
+full_result c =
+ let group = group_phase (group_count c) c in let tail = P.tail_phase (remain c) group in
+ let split : 24 * group_count c + remain c ≡ r c 3 = omega in
+ let exact : E.scalar_args tail.registers ≡ M.repeat_scalar (r c 3) 1664525 1013904223 (E.scalar_args c.registers) =
+   P.tail_phase_math (remain c) group (phase_first (group_count c) c) (phase_inc (group_count c) c)
+   ∙ ap (M.repeat_scalar (remain c) 1664525 1013904223) (phase_math (group_count c) c refl)
+   ∙ G.repeat_append (24 * group_count c) (remain c) (E.scalar_args c.registers)
+   ∙ ap (λ n. M.repeat_scalar n 1664525 1013904223 (E.scalar_args c.registers)) split in
+ P.ret_result tail ∙ ap (λ z. z.b) exact
+
+pub full_trace : (image : Image) (c : Cpu S.Registers)
+ (mapped : E.CodeMapped image B.file 312 c.registers.pc (length B.code)) → E.Trace image c (full_end c)
+full_trace image c mapped =
+ let group = group_phase (group_count c) c in let tail = P.tail_phase (remain c) group in
+ let gp : group.registers.pc ≡ c.registers.pc + 876 = phase_pc image c mapped (group_count c) refl in
+ let count : r group 3 ≡ remain c = phase_remain (group_count c) c in
+ let tp : tail.registers.pc ≡ c.registers.pc + 900 =
+   tail_phase_pc c.registers.pc (remain c) group gp count omega mapped.bound in
+ E.append_trace image (phase_trace image c mapped (group_count c) refl)
+   (E.append_trace image (tail_phase_trace image c.registers.pc mapped (remain c) group gp count omega)
+      (T.ret_mapped image c.registers.pc mapped tail tp))
+
+pub passes : (image : Image) (c : Cpu S.Registers) →
+ E.CodeMapped image B.file 312 c.registers.pc (length B.code) →
+ c.registers.x 30 % 4 ≡ 0 → c.registers.x 30 < m64 →
+ E.FullReturn image c (E.source_result c.registers)
+passes image c mapped _ _ = record {
+ after = full_end c;retired = full_trace image c mapped;kept = full_kept c;
+ returned_to_link = full_link c;result32 = full_result c;
+}
+
+pub exact_object : E.ExactVectorObject B.file
+exact_object = record {code = B.code;offset = 312;target = refl;shape = refl;signature = refl;
+ symbol = B.symbol;read = B.exact;bytes = refl;object_exact = B.object;passes = passes;source_refinement = E.actual_source}

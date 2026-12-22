@@ -1,0 +1,214 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use RattleArm64.Step as S
+use AdlerMirStudy.VectorExport as E
+use AdlerMirStudy.VectorHot as H
+use AdlerMirStudy.WideTrace as T
+use AdlerMirStudy.Hot24 as W
+use AdlerMirStudy.Lane24 as N
+use AdlerMirStudy.WideBytes as B
+use AdlerResidencyStudy as M
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, ◌<◌, ◌≤◌
+from RattleFunction.Processor use Cpu, Image
+from native.Nat use mod-mod, mod-eq_of_lt
+from native.Bool use eqb, ltb
+from std.Bool use false, true, cond, not
+from std.Path use refl, ap, sym, ◌∙◌, ◌≡◌
+from native.List use length
+
+abbrev r : Cpu S.Registers → ℕ → ℕ
+r c = S.read_gpr_w false c.registers
+abbrev m32 : ℕ
+m32 = 2 ^ 32
+abbrev m64 : ℕ
+m64 = 2 ^ 64
+abbrev pub entry : Cpu S.Registers → Cpu S.Registers
+entry c = H.act 0x54000683 (H.act 0x7100093f c)
+abbrev pub data_pair : Cpu S.Registers → Cpu S.Registers
+data_pair c = W.rev_run (W.fwd_run c)
+abbrev pub pair_sub : Cpu S.Registers → Cpu S.Registers
+pair_sub = H.act 0x51000929
+abbrev pub pair_cmp : Cpu S.Registers → Cpu S.Registers
+pair_cmp c = H.act 0x7100093f (pair_sub c)
+abbrev pub pair_branch : Cpu S.Registers → Cpu S.Registers
+pair_branch c = H.act 0x54fff9c2 (pair_cmp c)
+abbrev pub pair : Cpu S.Registers → Cpu S.Registers
+pair c = pair_branch (data_pair c)
+abbrev pub odd_gate : Cpu S.Registers → Cpu S.Registers
+odd_gate = H.act 0x34000329
+pub entry_pc : (c : Cpu S.Registers) (n : ℕ) → r c 9 ≡ n → n < m32 →
+ (entry c).registers.pc ≡ cond (ltb n 2) ((c.registers.pc + 212) % m64) ((c.registers.pc + 8) % m64)
+entry_pc c n count bound = grind_qf only (count,bound)
+pub data_count : (c : Cpu S.Registers) → r (data_pair c) 9 ≡ r c 9
+data_count c = refl
+pub pair_count : (c : Cpu S.Registers) (n : ℕ) → r c 9 ≡ n → 2 ≤ n → n < m32 →
+ r (pair c) 9 ≡ n - 2
+pair_count c n count positive bound = grind_qf only (count,positive,bound)
+pub data_pc : (c : Cpu S.Registers) → (data_pair c).registers.pc ≡ (c.registers.pc + 192) % m64
+data_pc c = simp (native.Nat.mod-add-mod) (ap (λ t. t % m64) omega)
+pub pair_pc : (c : Cpu S.Registers) (n : ℕ) → r c 9 ≡ n → 2 ≤ n → n < m32 →
+ (pair c).registers.pc ≡ cond (ltb n 4) ((c.registers.pc + 204) % m64) (c.registers.pc % m64)
+pair_pc c n count positive bound = grind_qf only (count,positive,bound)
+pub retarget_state : (c after : Cpu S.Registers) (d : N.Delay) (l : W.Layout) → (i : ℕ) → Type 0
+retarget_state c after d l i = after.registers.v i ≡ c.registers.v i
+pub same_vectors : (c after : Cpu S.Registers) (d : N.Delay) (l : W.Layout) → ((i : ℕ) → after.registers.v i ≡ c.registers.v i) → W.State c l d → W.State after l d
+same_vectors c after d l eq h = record {
+ x0 = eq l.g0 ∙ h.x0;a0 = eq 6 ∙ h.a0;b0 = eq 20 ∙ h.b0;
+ x1 = eq l.g1 ∙ h.x1;a1 = eq 7 ∙ h.a1;b1 = eq 21 ∙ h.b1;
+ x2 = eq l.g2 ∙ h.x2;a2 = eq 16 ∙ h.a2;b2 = eq 22 ∙ h.b2;
+ x3 = eq l.g3 ∙ h.x3;a3 = eq 17 ∙ h.a3;b3 = eq 23 ∙ h.b3;
+ x4 = eq l.g4 ∙ h.x4;a4 = eq 18 ∙ h.a4;b4 = eq 24 ∙ h.b4;
+ x5 = eq l.g5 ∙ h.x5;a5 = eq 19 ∙ h.a5;b5 = eq 25 ∙ h.b5;
+ mult = eq 26 ∙ h.mult;inc = eq 27 ∙ h.inc;xb = h.xb;ab = h.ab;bb = h.bb;
+}
+pub pair_state : (c : Cpu S.Registers) (d : N.Delay) → W.State c W.normal d → W.State (pair c) W.normal (N.advance (N.advance d))
+pair_state c d h =
+ let after = data_pair c in
+ let delay = N.advance (N.advance d) in
+ same_vectors after (pair_branch after) delay W.normal (λ i. refl) (W.rev_state (W.fwd_run c) (N.advance d) (W.fwd_state c d h))
+
+pub fwd_pc : (c : Cpu S.Registers) → (W.fwd_run c).registers.pc ≡ (c.registers.pc + 96) % m64
+fwd_pc c = simp (native.Nat.mod-add-mod) (ap (λ t. t % m64) omega)
+pub fwd_kept : (c : Cpu S.Registers) → E.Kept c (W.fwd_run c)
+fwd_kept c =
+ let c1 = W.fwd0_run c in
+ let k0 = T.fw0_kept c in
+ let c2 = W.fwd1_run c1 in
+ let k1 = T.fw1_kept c1 in
+ let c3 = W.fwd2_run c2 in
+ let k2 = T.fw2_kept c2 in
+ let c4 = W.fwd3_run c3 in
+ let k3 = T.fw3_kept c3 in
+ let c5 = W.fwd4_run c4 in
+ let k4 = T.fw4_kept c4 in
+ let c6 = W.fwd5_run c5 in
+ let k5 = T.fw5_kept c5 in
+ E.trans_kept k0 (E.trans_kept k1 (E.trans_kept k2 (E.trans_kept k3 (E.trans_kept k4 (k5)))))
+pub rev_kept : (c : Cpu S.Registers) → E.Kept c (W.rev_run c)
+rev_kept c =
+ let c1 = W.rev0_run c in
+ let k0 = T.rv0_kept c in
+ let c2 = W.rev1_run c1 in
+ let k1 = T.rv1_kept c1 in
+ let c3 = W.rev2_run c2 in
+ let k2 = T.rv2_kept c2 in
+ let c4 = W.rev3_run c3 in
+ let k3 = T.rv3_kept c3 in
+ let c5 = W.rev4_run c4 in
+ let k4 = T.rv4_kept c4 in
+ let c6 = W.rev5_run c5 in
+ let k5 = T.rv5_kept c5 in
+ E.trans_kept k0 (E.trans_kept k1 (E.trans_kept k2 (E.trans_kept k3 (E.trans_kept k4 (k5)))))
+pub one_kept : (c : Cpu S.Registers) → E.Kept c (W.one_run c)
+one_kept c =
+ let c1 = W.one0_run c in
+ let k0 = T.one0_kept c in
+ let c2 = W.one1_run c1 in
+ let k1 = T.one1_kept c1 in
+ let c3 = W.one2_run c2 in
+ let k2 = T.one2_kept c2 in
+ let c4 = W.one3_run c3 in
+ let k3 = T.one3_kept c3 in
+ let c5 = W.one4_run c4 in
+ let k4 = T.one4_kept c4 in
+ let c6 = W.one5_run c5 in
+ let k5 = T.one5_kept c5 in
+ E.trans_kept k0 (E.trans_kept k1 (E.trans_kept k2 (E.trans_kept k3 (E.trans_kept k4 (k5)))))
+pub control_kept : (c : Cpu S.Registers) → E.Kept c (pair_branch c)
+control_kept c = record {gpr = λ i hi. grind_qf only hi;v_callee = λ i lo hi. refl;v_outside = λ i hi. refl;
+ sp = refl;fpcr = refl;fpsr = refl;tls = refl;monitor = refl;memory = refl}
+pub pair_kept : (c : Cpu S.Registers) → E.Kept c (pair c)
+pair_kept c = E.trans_kept (fwd_kept c) (E.trans_kept (rev_kept (W.fwd_run c)) (control_kept (data_pair c)))
+pub pair_other : (c : Cpu S.Registers) (i : ℕ) → eqb i 9 ≡ false → (pair c).registers.x i ≡ c.registers.x i
+pair_other c i ne = simp (ne) refl
+abbrev pub run_pairs : ℕ → Cpu S.Registers → Cpu S.Registers
+run_pairs zero c = c
+run_pairs (suc p) c = run_pairs p (pair c)
+pub pairs_state : (p : ℕ) (c : Cpu S.Registers) (d : N.Delay) → W.State c W.normal d → W.State (run_pairs p c) W.normal (N.repeat_delay (2 * p) d)
+pairs_state zero c d h = h
+pairs_state (suc p) c d h =
+ let eq : 2 * suc p ≡ suc (suc (2 * p)) = omega in
+ rw eq (pairs_state p (pair c) (N.advance (N.advance d)) (pair_state c d h))
+pub pairs_kept : (p : ℕ) (c : Cpu S.Registers) → E.Kept c (run_pairs p c)
+pairs_kept zero c = E.self_kept c
+pairs_kept (suc p) c = E.trans_kept (pair_kept c) (pairs_kept p (pair c))
+pub pairs_other : (p : ℕ) (c : Cpu S.Registers) (i : ℕ) → eqb i 9 ≡ false → (run_pairs p c).registers.x i ≡ c.registers.x i
+pairs_other zero c i ne = refl
+pairs_other (suc p) c i ne = pairs_other p (pair c) i ne ∙ pair_other c i ne
+
+mod _ (image : Image) (origin : ℕ) (mapped : E.CodeMapped image B.file 312 origin (length B.code)) where
+ pub pair_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 348 → E.Trace image c (pair c)
+ pair_mapped c pc =
+  let f = W.fwd_run c in
+  let fp : f.registers.pc ≡ origin + 444 = fwd_pc c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
+  let d = data_pair c in
+  let dp : d.registers.pc ≡ origin + 540 = data_pc c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
+  let sp : (pair_sub d).registers.pc ≡ origin + 544 = rw dp (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
+  let cp : (pair_cmp d).registers.pc ≡ origin + 548 = rw sp (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
+  E.append_trace image (T.fwd_mapped image origin mapped c pc)
+   (E.append_trace image (T.rev_mapped image origin mapped f fp)
+    (E.append_trace image (T.decrement2_mapped image origin mapped d dp)
+     (E.append_trace image (T.compare_pair_mapped image origin mapped (pair_sub d) sp)
+      (T.repeat_branch_mapped image origin mapped (pair_cmp d) cp))))
+
+ pub pair_exit : (p e : ℕ) (c : Cpu S.Registers) → r c 9 ≡ 2 * suc p + e → e < 2 → 2 * suc p + e < m32 → c.registers.pc ≡ origin + 348 →
+  (pair c).registers.pc ≡ cond (eqb p 0) (origin + 552) (origin + 348)
+ pair_exit p e c count edge bound pc =
+  pair_pc c (2 * suc p + e) count omega bound ∙
+   rw pc (grind_qf only (edge,mapped.bound))
+ pub pairs_trace : (p e : ℕ) (c : Cpu S.Registers) →
+  r c 9 ≡ 2 * p + e → e < 2 → 2 * p + e < m32 →
+  c.registers.pc ≡ cond (eqb p 0) (origin + 552) (origin + 348) →
+  E.Trace image c (run_pairs p c)
+ pairs_trace zero e c count edge bound pc = E.stop c
+ pairs_trace (suc p) e c count edge bound pc =
+  let next_count : r (pair c) 9 ≡ 2 * p + e = pair_count c (2 * suc p + e) count omega bound ∙ omega in
+  let next_pc = pair_exit p e c count edge bound (pc ∙ grind_qf only) in
+  E.append_trace image (pair_mapped c (pc ∙ grind_qf only))
+    (pairs_trace p e (pair c) next_count edge (omega only bound) next_pc)
+ pub pairs_count : (p e : ℕ) (c : Cpu S.Registers) → r c 9 ≡ 2 * p + e → 2 * p + e < m32 →
+  r (run_pairs p c) 9 ≡ e
+ pairs_count zero e c count bound = count ∙ omega
+ pairs_count (suc p) e c count bound =
+  pairs_count p e (pair c) (pair_count c (2 * suc p + e) count omega bound ∙ omega) (omega only bound)
+ pub pairs_end : (p e : ℕ) (c : Cpu S.Registers) → r c 9 ≡ 2 * p + e → e < 2 → 2 * p + e < m32 →
+  c.registers.pc ≡ cond (eqb p 0) (origin + 552) (origin + 348) →
+  (run_pairs p c).registers.pc ≡ origin + 552
+ pairs_end zero e c count edge bound pc = pc
+ pairs_end (suc p) e c count edge bound pc =
+  pairs_end p e (pair c) (pair_count c (2 * suc p + e) count omega bound ∙ omega) edge (omega only bound)
+   (pair_exit p e c count edge bound (pc ∙ grind_qf only))
+
+abbrev pub odd_phase : ℕ → Cpu S.Registers → Cpu S.Registers
+odd_phase zero c = odd_gate c
+odd_phase (suc e) c = W.one_run (odd_gate c)
+pub odd_pc : (c : Cpu S.Registers) (n : ℕ) → r c 9 ≡ n →
+ (odd_gate c).registers.pc ≡ cond (eqb n 0) ((c.registers.pc + 100) % m64) ((c.registers.pc + 4) % m64)
+odd_pc c n count = grind_qf only count
+pub one_pc : (c : Cpu S.Registers) → (W.one_run c).registers.pc ≡ (c.registers.pc + 96) % m64
+one_pc c = simp (native.Nat.mod-add-mod) (ap (λ t. t % m64) omega)
+pub gate_kept : (c : Cpu S.Registers) → E.Kept c (odd_gate c)
+gate_kept c = record {gpr = λ i hi. refl;v_callee = λ i lo hi. refl;v_outside = λ i hi. refl;sp = refl;fpcr = refl;fpsr = refl;tls = refl;monitor = refl;memory = refl}
+pub odd_kept : (e : ℕ) (c : Cpu S.Registers) → E.Kept c (odd_phase e c)
+odd_kept zero c = gate_kept c
+odd_kept (suc e) c = E.trans_kept (gate_kept c) (one_kept (odd_gate c))
+pub odd_state : (e : ℕ) (c : Cpu S.Registers) (d : N.Delay) → e < 2 → W.State c W.normal d → W.State (odd_phase e c) W.normal (N.repeat_delay e d)
+odd_state zero c d edge h = same_vectors c (odd_gate c) d W.normal (λ i. refl) h
+odd_state (suc e) c d edge h =
+ let z : e ≡ 0 = omega only edge in
+ rw z (W.one_state (odd_gate c) d (same_vectors c (odd_gate c) d W.normal (λ i. refl) h))
+pub odd_other : (e : ℕ) (c : Cpu S.Registers) (i : ℕ) → (odd_phase e c).registers.x i ≡ c.registers.x i
+odd_other zero c i = refl
+odd_other (suc e) c i = refl
+
+mod _ (image : Image) (origin : ℕ) (mapped : E.CodeMapped image B.file 312 origin (length B.code)) where
+ pub odd_trace : (e : ℕ) (c : Cpu S.Registers) → r c 9 ≡ e → e < 2 → c.registers.pc ≡ origin + 552 →
+  E.Trace image c (odd_phase e c)
+ odd_trace zero c count edge pc = T.odd_branch_mapped image origin mapped c pc
+ odd_trace (suc e) c count edge pc =
+  let here : (odd_gate c).registers.pc ≡ origin + 556 = odd_pc c (suc e) count ∙ rw pc (grind_qf only mapped.bound) in
+  E.append_trace image (T.odd_branch_mapped image origin mapped c pc) (T.one_mapped image origin mapped (odd_gate c) here)
+ pub odd_end : (e : ℕ) (c : Cpu S.Registers) → r c 9 ≡ e → e < 2 → c.registers.pc ≡ origin + 552 →
+  (odd_phase e c).registers.pc ≡ origin + 652
+ odd_end zero c count edge pc = odd_pc c 0 count ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega)
+ odd_end (suc e) c count edge pc =
+  one_pc (odd_gate c) ∙ rw (odd_pc c (suc e) count,pc) (grind_qf only mapped.bound)

@@ -1,0 +1,29 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use AdlerMirStudy.PackedFour as F
+use AdlerMirStudy.Lane24 as N
+use RattleArm64.Simd as Sm
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌%◌, ◌^◌, ◌<◌
+from std.Path use refl, ap, ◌∙◌, ◌≡◌
+
+abbrev m32 : ℕ
+m32 = 2 ^ 32
+abbrev pub collapse : N.Six → F.Four
+collapse s = F.add (F.add (F.add (F.add (F.add s.f0 s.f1) s.f2) s.f3) s.f4) s.f5
+abbrev pub correction : F.Four → ℕ
+correction f = f.y + 2 * f.z + 3 * f.w
+abbrev pub coarse_weight : N.Six → ℕ
+coarse_weight s = 24 * F.sum s.f0 + 20 * F.sum s.f1 + 16 * F.sum s.f2 + 12 * F.sum s.f3 + 8 * F.sum s.f4 + 4 * F.sum s.f5
+pub reduce_four : (f : F.Four) → F.bound f → Sm.vec_addv32 (F.pack f) ≡ F.sum f % m32
+reduce_four f bounded = grind_qf only bounded
+pub sum_collapse : (s : N.Six) → F.sum (collapse s) % m32 ≡ N.sum s % m32
+sum_collapse s = grind_qf only
+pub weight_identity : (s : N.Six) → (N.weighted s + correction (collapse s)) % m32 ≡ coarse_weight s % m32
+weight_identity s = grind_qf only
+pub wrap_sub_add : (a b : ℕ) → a < m32 → b < m32 → ((m32 + a - b) % m32 + b) % m32 ≡ a
+wrap_sub_add a b ba bb = grind_qf only (ba,bb)
+pub collapse_bound : (s : N.Six) → F.bound (collapse s)
+collapse_bound s = F.zip_bound (λ x y. x + y) (F.add (F.add (F.add (F.add s.f0 s.f1) s.f2) s.f3) s.f4) s.f5
+pub weight_cancel : (base : ℕ) (s : N.Six) →
+ (((base + coarse_weight s) % m32 + m32 - ((collapse s).y % m32)) % m32 + m32 - ((2 * (collapse s).z) % m32)) % m32 ≡
+ ((base + N.weighted s + 3 * (collapse s).w) % m32)
+weight_cancel base s = grind_qf only (weight_identity s)

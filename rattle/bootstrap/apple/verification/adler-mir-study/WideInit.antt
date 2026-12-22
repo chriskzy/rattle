@@ -1,0 +1,365 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use RattleArm64.Step as S
+use RattleArm64.Simd as Sm
+use AdlerMirStudy.VectorHot as H
+use AdlerMirStudy.LaneFour as L
+use AdlerMirStudy.PackedFour as F
+use AdlerMirStudy.AffineGeneral as A
+use AdlerMirStudy.Lane24 as N
+use AdlerMirStudy.Hot24 as W
+use AdlerResidencyStudy as M
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, ◌<◌, ◌≤◌
+from RattleFunction.Processor use Cpu
+from native.Nat use mod-mod, mod-eq_of_lt
+from std.Bool use false
+from std.Path use refl, ap, sym, ◌∙◌, ◌≡◌
+
+abbrev r : Cpu S.Registers → ℕ → ℕ
+r c = S.read_gpr_w false c.registers
+abbrev v : Cpu S.Registers → ℕ → ℕ
+v c = c.registers.v
+abbrev m32 : ℕ
+m32 = 2 ^ 32
+abbrev pub prep1 : Cpu S.Registers → Cpu S.Registers
+prep1 c = H.act 0x528cc1a4 c
+abbrev pub prep2 : Cpu S.Registers → Cpu S.Registers
+prep2 c = H.act 0x72a00324 (prep1 c)
+abbrev pub prep3 : Cpu S.Registers → Cpu S.Registers
+prep3 c = H.act 0x529e6be5 (prep2 c)
+abbrev pub prep4 : Cpu S.Registers → Cpu S.Registers
+prep4 c = H.act 0x72a78dc5 (prep3 c)
+abbrev pub prep5 : Cpu S.Registers → Cpu S.Registers
+prep5 c = H.act 0x5280030a (prep4 c)
+abbrev pub prep6 : Cpu S.Registers → Cpu S.Registers
+prep6 c = H.act 0x1aca0869 (prep5 c)
+abbrev pub prep7 : Cpu S.Registers → Cpu S.Registers
+prep7 c = H.act 0x1b0a8d23 (prep6 c)
+abbrev pub prep : Cpu S.Registers → Cpu S.Registers
+prep = prep7
+abbrev pub header1 : Cpu S.Registers → Cpu S.Registers
+header1 c = H.act 0x2a0903e8 c
+abbrev pub header2 : Cpu S.Registers → Cpu S.Registers
+header2 c = H.act 0x528b18a6 (header1 c)
+abbrev pub header3 : Cpu S.Registers → Cpu S.Registers
+header3 c = H.act 0x72bfdc06 (header2 c)
+abbrev pub header4 : Cpu S.Registers → Cpu S.Registers
+header4 c = H.act 0x5281fca7 (header3 c)
+abbrev pub header5 : Cpu S.Registers → Cpu S.Registers
+header5 c = H.act 0x72a4bac7 (header4 c)
+abbrev pub header6 : Cpu S.Registers → Cpu S.Registers
+header6 c = H.act 0x2a0003eb (header5 c)
+abbrev pub header : Cpu S.Registers → Cpu S.Registers
+header = header6
+abbrev pub init51 : Cpu S.Registers → Cpu S.Registers
+init51 c = H.act 0x1b061d6a c
+abbrev pub init52 : Cpu S.Registers → Cpu S.Registers
+init52 c = H.act 0x1b061d4c (init51 c)
+abbrev pub init53 : Cpu S.Registers → Cpu S.Registers
+init53 c = H.act 0x1b061d8d (init52 c)
+abbrev pub init54 : Cpu S.Registers → Cpu S.Registers
+init54 c = H.act 0x8b0b814a (init53 c)
+abbrev pub init55 : Cpu S.Registers → Cpu S.Registers
+init55 c = H.act 0x8b0c81ad (init54 c)
+abbrev pub init56 : Cpu S.Registers → Cpu S.Registers
+init56 c = H.act 0x9e6701a5 (init55 c)
+abbrev pub init57 : Cpu S.Registers → Cpu S.Registers
+init57 c = H.act 0x9e67015a (init56 c)
+abbrev pub init58 : Cpu S.Registers → Cpu S.Registers
+init58 c = H.act 0x4eda38a5 (init57 c)
+abbrev pub init59 : Cpu S.Registers → Cpu S.Registers
+init59 c = H.act 0x1b061dab (init58 c)
+abbrev pub init5 : Cpu S.Registers → Cpu S.Registers
+init5 = init59
+abbrev pub init41 : Cpu S.Registers → Cpu S.Registers
+init41 c = H.act 0x1b061d6a c
+abbrev pub init42 : Cpu S.Registers → Cpu S.Registers
+init42 c = H.act 0x1b061d4c (init41 c)
+abbrev pub init43 : Cpu S.Registers → Cpu S.Registers
+init43 c = H.act 0x1b061d8d (init42 c)
+abbrev pub init44 : Cpu S.Registers → Cpu S.Registers
+init44 c = H.act 0x8b0b814a (init43 c)
+abbrev pub init45 : Cpu S.Registers → Cpu S.Registers
+init45 c = H.act 0x8b0c81ad (init44 c)
+abbrev pub init46 : Cpu S.Registers → Cpu S.Registers
+init46 c = H.act 0x9e6701a4 (init45 c)
+abbrev pub init47 : Cpu S.Registers → Cpu S.Registers
+init47 c = H.act 0x9e67015a (init46 c)
+abbrev pub init48 : Cpu S.Registers → Cpu S.Registers
+init48 c = H.act 0x4eda3884 (init47 c)
+abbrev pub init49 : Cpu S.Registers → Cpu S.Registers
+init49 c = H.act 0x1b061dab (init48 c)
+abbrev pub init4 : Cpu S.Registers → Cpu S.Registers
+init4 = init49
+abbrev pub init31 : Cpu S.Registers → Cpu S.Registers
+init31 c = H.act 0x1b061d6a c
+abbrev pub init32 : Cpu S.Registers → Cpu S.Registers
+init32 c = H.act 0x1b061d4c (init31 c)
+abbrev pub init33 : Cpu S.Registers → Cpu S.Registers
+init33 c = H.act 0x1b061d8d (init32 c)
+abbrev pub init34 : Cpu S.Registers → Cpu S.Registers
+init34 c = H.act 0x8b0b814a (init33 c)
+abbrev pub init35 : Cpu S.Registers → Cpu S.Registers
+init35 c = H.act 0x8b0c81ad (init34 c)
+abbrev pub init36 : Cpu S.Registers → Cpu S.Registers
+init36 c = H.act 0x9e6701a3 (init35 c)
+abbrev pub init37 : Cpu S.Registers → Cpu S.Registers
+init37 c = H.act 0x9e67015a (init36 c)
+abbrev pub init38 : Cpu S.Registers → Cpu S.Registers
+init38 c = H.act 0x4eda3863 (init37 c)
+abbrev pub init39 : Cpu S.Registers → Cpu S.Registers
+init39 c = H.act 0x1b061dab (init38 c)
+abbrev pub init3 : Cpu S.Registers → Cpu S.Registers
+init3 = init39
+abbrev pub init21 : Cpu S.Registers → Cpu S.Registers
+init21 c = H.act 0x1b061d6a c
+abbrev pub init22 : Cpu S.Registers → Cpu S.Registers
+init22 c = H.act 0x1b061d4c (init21 c)
+abbrev pub init23 : Cpu S.Registers → Cpu S.Registers
+init23 c = H.act 0x1b061d8d (init22 c)
+abbrev pub init24 : Cpu S.Registers → Cpu S.Registers
+init24 c = H.act 0x8b0b814a (init23 c)
+abbrev pub init25 : Cpu S.Registers → Cpu S.Registers
+init25 c = H.act 0x8b0c81ad (init24 c)
+abbrev pub init26 : Cpu S.Registers → Cpu S.Registers
+init26 c = H.act 0x9e6701a2 (init25 c)
+abbrev pub init27 : Cpu S.Registers → Cpu S.Registers
+init27 c = H.act 0x9e67015a (init26 c)
+abbrev pub init28 : Cpu S.Registers → Cpu S.Registers
+init28 c = H.act 0x4eda3842 (init27 c)
+abbrev pub init29 : Cpu S.Registers → Cpu S.Registers
+init29 c = H.act 0x1b061dab (init28 c)
+abbrev pub init2 : Cpu S.Registers → Cpu S.Registers
+init2 = init29
+abbrev pub init11 : Cpu S.Registers → Cpu S.Registers
+init11 c = H.act 0x1b061d6a c
+abbrev pub init12 : Cpu S.Registers → Cpu S.Registers
+init12 c = H.act 0x1b061d4c (init11 c)
+abbrev pub init13 : Cpu S.Registers → Cpu S.Registers
+init13 c = H.act 0x1b061d8d (init12 c)
+abbrev pub init14 : Cpu S.Registers → Cpu S.Registers
+init14 c = H.act 0x8b0b814a (init13 c)
+abbrev pub init15 : Cpu S.Registers → Cpu S.Registers
+init15 c = H.act 0x8b0c81ad (init14 c)
+abbrev pub init16 : Cpu S.Registers → Cpu S.Registers
+init16 c = H.act 0x9e6701a1 (init15 c)
+abbrev pub init17 : Cpu S.Registers → Cpu S.Registers
+init17 c = H.act 0x9e67015a (init16 c)
+abbrev pub init18 : Cpu S.Registers → Cpu S.Registers
+init18 c = H.act 0x4eda3821 (init17 c)
+abbrev pub init19 : Cpu S.Registers → Cpu S.Registers
+init19 c = H.act 0x1b061dab (init18 c)
+abbrev pub init1 : Cpu S.Registers → Cpu S.Registers
+init1 = init19
+abbrev pub init01 : Cpu S.Registers → Cpu S.Registers
+init01 c = H.act 0x1b061d6a c
+abbrev pub init02 : Cpu S.Registers → Cpu S.Registers
+init02 c = H.act 0x1b061d4c (init01 c)
+abbrev pub init03 : Cpu S.Registers → Cpu S.Registers
+init03 c = H.act 0x1b061d8d (init02 c)
+abbrev pub init04 : Cpu S.Registers → Cpu S.Registers
+init04 c = H.act 0x8b0b814a (init03 c)
+abbrev pub init05 : Cpu S.Registers → Cpu S.Registers
+init05 c = H.act 0x8b0c81ad (init04 c)
+abbrev pub init06 : Cpu S.Registers → Cpu S.Registers
+init06 c = H.act 0x9e6701a0 (init05 c)
+abbrev pub init07 : Cpu S.Registers → Cpu S.Registers
+init07 c = H.act 0x9e67015a (init06 c)
+abbrev pub init08 : Cpu S.Registers → Cpu S.Registers
+init08 c = H.act 0x4eda3800 (init07 c)
+abbrev pub init0 : Cpu S.Registers → Cpu S.Registers
+init0 = init08
+abbrev pub constants1 : Cpu S.Registers → Cpu S.Registers
+constants1 c = H.act 0x4e040fe6 c
+abbrev pub constants2 : Cpu S.Registers → Cpu S.Registers
+constants2 c = H.act 0x4e040fe7 (constants1 c)
+abbrev pub constants3 : Cpu S.Registers → Cpu S.Registers
+constants3 c = H.act 0x4e040ff0 (constants2 c)
+abbrev pub constants4 : Cpu S.Registers → Cpu S.Registers
+constants4 c = H.act 0x4e040ff1 (constants3 c)
+abbrev pub constants5 : Cpu S.Registers → Cpu S.Registers
+constants5 c = H.act 0x4e040ff2 (constants4 c)
+abbrev pub constants6 : Cpu S.Registers → Cpu S.Registers
+constants6 c = H.act 0x4e040ff3 (constants5 c)
+abbrev pub constants7 : Cpu S.Registers → Cpu S.Registers
+constants7 c = H.act 0x4e040ff4 (constants6 c)
+abbrev pub constants8 : Cpu S.Registers → Cpu S.Registers
+constants8 c = H.act 0x4e040ff5 (constants7 c)
+abbrev pub constants9 : Cpu S.Registers → Cpu S.Registers
+constants9 c = H.act 0x4e040ff6 (constants8 c)
+abbrev pub constants10 : Cpu S.Registers → Cpu S.Registers
+constants10 c = H.act 0x4e040ff7 (constants9 c)
+abbrev pub constants11 : Cpu S.Registers → Cpu S.Registers
+constants11 c = H.act 0x4e040ff8 (constants10 c)
+abbrev pub constants12 : Cpu S.Registers → Cpu S.Registers
+constants12 c = H.act 0x4e040ff9 (constants11 c)
+abbrev pub constants13 : Cpu S.Registers → Cpu S.Registers
+constants13 c = H.act 0x52918c26 (constants12 c)
+abbrev pub constants14 : Cpu S.Registers → Cpu S.Registers
+constants14 c = H.act 0x72a24b66 (constants13 c)
+abbrev pub constants15 : Cpu S.Registers → Cpu S.Registers
+constants15 c = H.act 0x4e040cda (constants14 c)
+abbrev pub constants16 : Cpu S.Registers → Cpu S.Registers
+constants16 c = H.act 0x5293bf07 (constants15 c)
+abbrev pub constants17 : Cpu S.Registers → Cpu S.Registers
+constants17 c = H.act 0x72a7e8c7 (constants16 c)
+abbrev pub constants18 : Cpu S.Registers → Cpu S.Registers
+constants18 c = H.act 0x4e040cfb (constants17 c)
+abbrev pub constants : Cpu S.Registers → Cpu S.Registers
+constants = constants18
+
+pub prep_count : (c : Cpu S.Registers) → r (prep c) 9 ≡ r c 3 / 24
+prep_count c = grind_qf only (M.read32_bound c.registers 3)
+pub prep_remainder : (c : Cpu S.Registers) → r (prep c) 3 ≡ r c 3 % 24
+prep_remainder c = grind_qf only (M.read32_bound c.registers 3)
+pub header_seed : (c : Cpu S.Registers) → r (header c) 11 ≡ r c 0
+header_seed c = simp (M.mod64_mod32,mod-mod,native.Bits.zero-bit_or,native.Nat.mul-one) refl
+
+pub init0_low : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ v (init06 c) 0 ≡ (L.window (r c 11)).x + (L.window (r c 11)).y * m32
+init0_low c mul inc = grind_qf only (mul,inc,M.read32_bound c.registers 11)
+pub init0_high : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ v (init07 c) 26 ≡ (L.window (r c 11)).z + (L.window (r c 11)).w * m32
+init0_high c mul inc = grind_qf only (mul,inc,M.read32_bound c.registers 11)
+pub init0_window : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ v (init0 c) 0 ≡ F.pack (L.window (r c 11))
+init0_window c mul inc =
+ let w = L.window (r c 11) in let bounded = L.window_bound (r c 11) in
+ let same : v (init0 c) 0 ≡ Sm.vec_zip1 64 2 (v (init07 c) 0) (v (init07 c) 26) % 2 ^ 128 = refl in
+ same ∙ ap (λ x. Sm.vec_zip1 64 2 x (v (init07 c) 26) % 2 ^ 128) (init0_low c mul inc)
+ ∙ ap (λ x. Sm.vec_zip1 64 2 (w.x + w.y * m32) x % 2 ^ 128) (init0_high c mul inc)
+ ∙ ap (λ x. x % 2 ^ 128) (F.pack_pair w.x w.y w.z w.w bounded.0 bounded.1 bounded.2 bounded.3)
+ ∙ F.packed_mod w
+
+pub init1_low : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ v (init16 c) 1 ≡ (L.window (r c 11)).x + (L.window (r c 11)).y * m32
+init1_low c mul inc = grind_qf only (mul,inc,M.read32_bound c.registers 11)
+pub init1_high : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ v (init17 c) 26 ≡ (L.window (r c 11)).z + (L.window (r c 11)).w * m32
+init1_high c mul inc = grind_qf only (mul,inc,M.read32_bound c.registers 11)
+pub init1_window : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ v (init1 c) 1 ≡ F.pack (L.window (r c 11))
+init1_window c mul inc =
+ let w = L.window (r c 11) in let bounded = L.window_bound (r c 11) in
+ let same : v (init1 c) 1 ≡ Sm.vec_zip1 64 2 (v (init17 c) 1) (v (init17 c) 26) % 2 ^ 128 = refl in
+ same ∙ ap (λ x. Sm.vec_zip1 64 2 x (v (init17 c) 26) % 2 ^ 128) (init1_low c mul inc)
+ ∙ ap (λ x. Sm.vec_zip1 64 2 (w.x + w.y * m32) x % 2 ^ 128) (init1_high c mul inc)
+ ∙ ap (λ x. x % 2 ^ 128) (F.pack_pair w.x w.y w.z w.w bounded.0 bounded.1 bounded.2 bounded.3)
+ ∙ F.packed_mod w
+
+pub init1_next : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ r (init1 c) 11 ≡ A.rev 4 (r c 11)
+init1_next c mul inc = grind_qf only (mul,inc,M.read32_bound c.registers 11)
+
+pub init2_low : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ v (init26 c) 2 ≡ (L.window (r c 11)).x + (L.window (r c 11)).y * m32
+init2_low c mul inc = grind_qf only (mul,inc,M.read32_bound c.registers 11)
+pub init2_high : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ v (init27 c) 26 ≡ (L.window (r c 11)).z + (L.window (r c 11)).w * m32
+init2_high c mul inc = grind_qf only (mul,inc,M.read32_bound c.registers 11)
+pub init2_window : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ v (init2 c) 2 ≡ F.pack (L.window (r c 11))
+init2_window c mul inc =
+ let w = L.window (r c 11) in let bounded = L.window_bound (r c 11) in
+ let same : v (init2 c) 2 ≡ Sm.vec_zip1 64 2 (v (init27 c) 2) (v (init27 c) 26) % 2 ^ 128 = refl in
+ same ∙ ap (λ x. Sm.vec_zip1 64 2 x (v (init27 c) 26) % 2 ^ 128) (init2_low c mul inc)
+ ∙ ap (λ x. Sm.vec_zip1 64 2 (w.x + w.y * m32) x % 2 ^ 128) (init2_high c mul inc)
+ ∙ ap (λ x. x % 2 ^ 128) (F.pack_pair w.x w.y w.z w.w bounded.0 bounded.1 bounded.2 bounded.3)
+ ∙ F.packed_mod w
+
+pub init2_next : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ r (init2 c) 11 ≡ A.rev 4 (r c 11)
+init2_next c mul inc = grind_qf only (mul,inc,M.read32_bound c.registers 11)
+
+pub init3_low : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ v (init36 c) 3 ≡ (L.window (r c 11)).x + (L.window (r c 11)).y * m32
+init3_low c mul inc = grind_qf only (mul,inc,M.read32_bound c.registers 11)
+pub init3_high : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ v (init37 c) 26 ≡ (L.window (r c 11)).z + (L.window (r c 11)).w * m32
+init3_high c mul inc = grind_qf only (mul,inc,M.read32_bound c.registers 11)
+pub init3_window : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ v (init3 c) 3 ≡ F.pack (L.window (r c 11))
+init3_window c mul inc =
+ let w = L.window (r c 11) in let bounded = L.window_bound (r c 11) in
+ let same : v (init3 c) 3 ≡ Sm.vec_zip1 64 2 (v (init37 c) 3) (v (init37 c) 26) % 2 ^ 128 = refl in
+ same ∙ ap (λ x. Sm.vec_zip1 64 2 x (v (init37 c) 26) % 2 ^ 128) (init3_low c mul inc)
+ ∙ ap (λ x. Sm.vec_zip1 64 2 (w.x + w.y * m32) x % 2 ^ 128) (init3_high c mul inc)
+ ∙ ap (λ x. x % 2 ^ 128) (F.pack_pair w.x w.y w.z w.w bounded.0 bounded.1 bounded.2 bounded.3)
+ ∙ F.packed_mod w
+
+pub init3_next : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ r (init3 c) 11 ≡ A.rev 4 (r c 11)
+init3_next c mul inc = grind_qf only (mul,inc,M.read32_bound c.registers 11)
+
+pub init4_low : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ v (init46 c) 4 ≡ (L.window (r c 11)).x + (L.window (r c 11)).y * m32
+init4_low c mul inc = grind_qf only (mul,inc,M.read32_bound c.registers 11)
+pub init4_high : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ v (init47 c) 26 ≡ (L.window (r c 11)).z + (L.window (r c 11)).w * m32
+init4_high c mul inc = grind_qf only (mul,inc,M.read32_bound c.registers 11)
+pub init4_window : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ v (init4 c) 4 ≡ F.pack (L.window (r c 11))
+init4_window c mul inc =
+ let w = L.window (r c 11) in let bounded = L.window_bound (r c 11) in
+ let same : v (init4 c) 4 ≡ Sm.vec_zip1 64 2 (v (init47 c) 4) (v (init47 c) 26) % 2 ^ 128 = refl in
+ same ∙ ap (λ x. Sm.vec_zip1 64 2 x (v (init47 c) 26) % 2 ^ 128) (init4_low c mul inc)
+ ∙ ap (λ x. Sm.vec_zip1 64 2 (w.x + w.y * m32) x % 2 ^ 128) (init4_high c mul inc)
+ ∙ ap (λ x. x % 2 ^ 128) (F.pack_pair w.x w.y w.z w.w bounded.0 bounded.1 bounded.2 bounded.3)
+ ∙ F.packed_mod w
+
+pub init4_next : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ r (init4 c) 11 ≡ A.rev 4 (r c 11)
+init4_next c mul inc = grind_qf only (mul,inc,M.read32_bound c.registers 11)
+
+pub init5_low : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ v (init56 c) 5 ≡ (L.window (r c 11)).x + (L.window (r c 11)).y * m32
+init5_low c mul inc = grind_qf only (mul,inc,M.read32_bound c.registers 11)
+pub init5_high : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ v (init57 c) 26 ≡ (L.window (r c 11)).z + (L.window (r c 11)).w * m32
+init5_high c mul inc = grind_qf only (mul,inc,M.read32_bound c.registers 11)
+pub init5_window : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ v (init5 c) 5 ≡ F.pack (L.window (r c 11))
+init5_window c mul inc =
+ let w = L.window (r c 11) in let bounded = L.window_bound (r c 11) in
+ let same : v (init5 c) 5 ≡ Sm.vec_zip1 64 2 (v (init57 c) 5) (v (init57 c) 26) % 2 ^ 128 = refl in
+ same ∙ ap (λ x. Sm.vec_zip1 64 2 x (v (init57 c) 26) % 2 ^ 128) (init5_low c mul inc)
+ ∙ ap (λ x. Sm.vec_zip1 64 2 (w.x + w.y * m32) x % 2 ^ 128) (init5_high c mul inc)
+ ∙ ap (λ x. x % 2 ^ 128) (F.pack_pair w.x w.y w.z w.w bounded.0 bounded.1 bounded.2 bounded.3)
+ ∙ F.packed_mod w
+
+pub init5_next : (c : Cpu S.Registers) → r c 6 ≡ 4276115653 → r c 7 ≡ 634785765 →
+ r (init5 c) 11 ≡ A.rev 4 (r c 11)
+init5_next c mul inc = grind_qf only (mul,inc,M.read32_bound c.registers 11)
+
+abbrev pub setup : Cpu S.Registers → Cpu S.Registers
+setup c = constants (init0 (init1 (init2 (init3 (init4 (init5 (header c)))))))
+pub setup_state : (c : Cpu S.Registers) → W.State (setup c) W.normal (N.initial (r c 0))
+setup_state c =
+ let c6 = header c in
+ let s = r c 0 in
+ let seed6 : r c6 11 ≡ A.rev 0 s = header_seed c ∙ sym (mod-eq_of_lt (M.read32_bound c.registers 0)) in
+ let c5 = init5 c6 in
+ let x5 : v c5 5 ≡ F.pack (L.window (A.rev 0 s)) = init5_window c6 refl refl ∙ ap (λ t. F.pack (L.window t)) seed6 in
+ let seed5 : r c5 11 ≡ A.rev 4 s = init5_next c6 refl refl ∙ ap (A.rev 4) seed6 ∙ A.rev_add 4 0 s in
+ let c4 = init4 c5 in
+ let x4 : v c4 4 ≡ F.pack (L.window (A.rev 4 s)) = init4_window c5 refl refl ∙ ap (λ t. F.pack (L.window t)) seed5 in
+ let seed4 : r c4 11 ≡ A.rev 8 s = init4_next c5 refl refl ∙ ap (A.rev 4) seed5 ∙ A.rev_add 4 4 s in
+ let c3 = init3 c4 in
+ let x3 : v c3 3 ≡ F.pack (L.window (A.rev 8 s)) = init3_window c4 refl refl ∙ ap (λ t. F.pack (L.window t)) seed4 in
+ let seed3 : r c3 11 ≡ A.rev 12 s = init3_next c4 refl refl ∙ ap (A.rev 4) seed4 ∙ A.rev_add 4 8 s in
+ let c2 = init2 c3 in
+ let x2 : v c2 2 ≡ F.pack (L.window (A.rev 12 s)) = init2_window c3 refl refl ∙ ap (λ t. F.pack (L.window t)) seed3 in
+ let seed2 : r c2 11 ≡ A.rev 16 s = init2_next c3 refl refl ∙ ap (A.rev 4) seed3 ∙ A.rev_add 4 12 s in
+ let c1 = init1 c2 in
+ let x1 : v c1 1 ≡ F.pack (L.window (A.rev 16 s)) = init1_window c2 refl refl ∙ ap (λ t. F.pack (L.window t)) seed2 in
+ let seed1 : r c1 11 ≡ A.rev 20 s = init1_next c2 refl refl ∙ ap (A.rev 4) seed2 ∙ A.rev_add 4 16 s in
+ let c0 = init0 c1 in
+ let x0 : v c0 0 ≡ F.pack (L.window (A.rev 20 s)) = init0_window c1 refl refl ∙ ap (λ t. F.pack (L.window t)) seed1 in
+ record {
+  x0 = x0 ∙ ap (λ t. F.pack (L.window t)) (sym (A.rev_mod 20 s));a0 = refl;b0 = refl;
+  x1 = x1 ∙ ap (λ t. F.pack (L.window t)) (sym (A.rev_mod 16 s));a1 = refl;b1 = refl;
+  x2 = x2 ∙ ap (λ t. F.pack (L.window t)) (sym (A.rev_mod 12 s));a2 = refl;b2 = refl;
+  x3 = x3 ∙ ap (λ t. F.pack (L.window t)) (sym (A.rev_mod 8 s));a3 = refl;b3 = refl;
+  x4 = x4 ∙ ap (λ t. F.pack (L.window t)) (sym (A.rev_mod 4 s));a4 = refl;b4 = refl;
+  x5 = x5 ∙ ap (λ t. F.pack (L.window t)) (sym (A.rev_mod 0 s));a5 = refl;b5 = refl;
+  mult = refl;inc = refl;xb = N.window_bound (N.initial s).seed;ab = N.zeros_bound;bb = N.zeros_bound;
+ }
