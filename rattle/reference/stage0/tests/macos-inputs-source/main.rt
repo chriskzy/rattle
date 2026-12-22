@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: Apache-2.0
+use core::process_inputs as inputs;
+
+fn main() -> u8 {
+    let n = match inputs::argument_count() { Some(x) => x, None => return 1 };
+    let e = match inputs::environment_count() { Some(x) => x, None => return 2 };
+    let executable = match inputs::argument(0) { Some(x) => x, None => return 3 };
+    if executable.len() == 0 { return 4; }
+    match executable.byte(executable.len()) { None => {}, _ => return 5 }
+    match inputs::argument(n) { None => {}, _ => return 6 }
+    match inputs::environment(e) { None => {}, _ => return 7 }
+    match inputs::argument(18446744073709551615usize) { None => {}, _ => return 8 }
+    if n == 1 && e == 0 { return 37; }
+    if n != 4 || e != 2 { return 9; }
+    let alpha = match inputs::argument(1) { Some(x) => x, None => return 10 };
+    if alpha.len() != 5 { return 11; }
+    let expected = b"alpha";
+    let mut i = 0usize;
+    while i < 5 {
+        match alpha.byte(i) { Some(x) => { if x != expected[i] { return 12; } }, _ => return 13 }
+        i = i + 1;
+    }
+    let empty = match inputs::argument(2) { Some(x) => x, None => return 14 };
+    if empty.len() != 0 { return 15; }
+    match empty.byte(0) { None => {}, _ => return 16 }
+    let spaces = match inputs::argument(3) { Some(x) => x, None => return 17 };
+    if spaces.len() != 3 { return 18; }
+    match spaces.byte(1) { Some(32) => {}, _ => return 19 }
+    // Environment vector order is not assumed. Only the two supplied
+    // synthetic fixture strings are touched; the caller uses env -i.
+    let mut mask = 0u8;
+    let mut j = 0usize;
+    while j < e {
+        let var = match inputs::environment(j) { Some(x) => x, None => return 20 };
+        match var.byte(0) {
+            Some(82) => {
+                if var.len() != 18 { return 21; }
+                match var.byte(12) { Some(61) => {}, _ => return 22 }
+                match var.byte(13) { Some(97) => {}, _ => return 23 }
+                if mask & 1 != 0 { return 24; }
+                mask = mask | 1;
+            },
+            Some(69) => {
+                if var.len() != 6 { return 25; }
+                match var.byte(5) { Some(61) => {}, _ => return 26 }
+                if mask & 2 != 0 { return 27; }
+                mask = mask | 2;
+            },
+            _ => return 28,
+        }
+        j = j + 1;
+    }
+    if mask != 3 { return 29; }
+    37
+}

@@ -468,3 +468,95 @@ pub mod time {
         unsafe { nanosleep(&raw const request, remaining) }
     }
 }
+
+/// Read-only process arguments/environment from the existing loader-proved
+/// six startup bounds. No allocation, environment mutation or raw pointer
+/// escapes; byte strings are not assumed to be UTF-8.
+pub mod process_inputs {
+    use crate::{intrinsics, operations, Option};
+    use crate::ptr::NonNull;
+
+    struct Region {
+        strings_start: *const u8,
+        strings_end: *const u8,
+        pointers_start: *const u8,
+        pointers_end: *const u8,
+    }
+
+    fn region(environment: bool) -> Region {
+        unsafe {
+            let bounds: *const [NonNull<u8>; 6] = intrinsics::retype(operations::inputs());
+            if environment {
+                Region {
+                    strings_start: intrinsics::retype((*bounds)[1]),
+                    strings_end: intrinsics::retype((*bounds)[2]),
+                    pointers_start: intrinsics::retype((*bounds)[4]),
+                    pointers_end: intrinsics::retype((*bounds)[5]),
+                }
+            } else {
+                Region {
+                    strings_start: intrinsics::retype((*bounds)[0]),
+                    strings_end: intrinsics::retype((*bounds)[1]),
+                    pointers_start: intrinsics::retype((*bounds)[3]),
+                    pointers_end: intrinsics::retype((*bounds)[4]),
+                }
+            }
+        }
+    }
+
+    fn count(r: &Region) -> Option<usize> {
+        let start = intrinsics::addr(r.pointers_start);
+        let end = intrinsics::addr(r.pointers_end);
+        if start % 8 != 0 || end < start || end - start < 8 || (end - start) % 8 != 0 {
+            return Option::None;
+        }
+        // Both adjacent pointer vectors include their terminal NULL.
+        let tail = intrinsics::with_addr(r.pointers_start, end - 8) as *const *const u8;
+        if intrinsics::addr(unsafe { *tail }) != 0 { return Option::None; }
+        Option::Some((end - start) / 8 - 1)
+    }
+
+    pub fn argument_count() -> Option<usize> { count(&region(false)) }
+    pub fn environment_count() -> Option<usize> { count(&region(true)) }
+
+    pub struct InputBytes {
+        start: *const u8,
+        length: usize,
+    }
+
+    impl InputBytes {
+        pub fn len(&self) -> usize { self.length }
+
+        pub fn byte(&self, index: usize) -> Option<u8> {
+            if index >= self.length { return Option::None; }
+            let at = intrinsics::with_addr(self.start, intrinsics::addr(self.start) + index);
+            Option::Some(unsafe { *at })
+        }
+    }
+
+    fn entry(r: &Region, index: usize) -> Option<InputBytes> {
+        let total = match count(r) { Option::Some(x) => x, Option::None => return Option::None };
+        if index >= total { return Option::None; }
+        let slot = intrinsics::addr(r.pointers_start) + index * 8;
+        let p = intrinsics::with_addr(r.pointers_start, slot) as *const *const u8;
+        let string = unsafe { *p };
+        let addr = intrinsics::addr(string);
+        let begin = intrinsics::addr(r.strings_start);
+        let end = intrinsics::addr(r.strings_end);
+        if addr < begin || addr >= end { return Option::None; }
+        let mut length = 0usize;
+        // Keep the original string pointer's provenance. Never scan beyond
+        // the loader's argument or environment string extent.
+        while length < end - addr {
+            let at = intrinsics::with_addr(string, addr + length);
+            if unsafe { *at } == 0 {
+                return Option::Some(InputBytes { start: string, length });
+            }
+            length = length + 1;
+        }
+        Option::None
+    }
+
+    pub fn argument(index: usize) -> Option<InputBytes> { entry(&region(false), index) }
+    pub fn environment(index: usize) -> Option<InputBytes> { entry(&region(true), index) }
+}
