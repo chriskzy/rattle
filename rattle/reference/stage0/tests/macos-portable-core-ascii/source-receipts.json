@@ -8,12 +8,20 @@
     "output_sha256": "8cf8f2dfe05299252344fa6cf89d8aea4d84629e206fa976a4e3d80802b6b339"
   },
   {
+    "source": "library/core/src/ops.rt",
+    "source_sha256": "4fddbff5e77625465738eeb95e14af17a991ffe6cd5b12e41c0e8c805192601e",
+    "start": 1256,
+    "end_exclusive": 2882,
+    "output": "core/portable_drop.rt",
+    "output_sha256": "b48418de1d1030b672beaca8c8040bcc1e8373ef62ed0f94e493b6e60f799392"
+  },
+  {
     "source": "bootstrap/apple/core.rt",
     "source_sha256": "799aa72763c3d3708a31f14911facc09da4406e62528b95238896388e65b4148",
     "start": 0,
     "end_exclusive": 22679,
     "output": "core/lib.rt",
-    "output_sha256": "1ccf004961cb98c984c56f4208471de690f55714bc98cb45a819ed33d4612d4f",
-    "appended_glue": "\nmod ascii;\npub fn test_digit_value(byte: u8) -> u8 { ascii::digit_value(byte) }\n"
+    "output_sha256": "eb55afc12b5c275e1986f6e977232c5da49f3c861d5cd8dadcfa830b73228d9e",
+    "appended_glue": "\nmod portable_drop;\npub use portable_drop::Drop;\nmod ascii;\npub fn test_digit_value(byte: u8) -> u8 { ascii::digit_value(byte) }\n"
   }
 ]

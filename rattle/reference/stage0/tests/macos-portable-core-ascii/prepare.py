@@ -48,8 +48,12 @@ def exact_slice(source: str, destination: str, start: bytes | None, end: bytes |
 # The subsequent char-specific methods depend on full Unicode scalar
 # conversion; deliberately not part of this lexical-byte smoke.
 exact_slice("library/core/src/char/ascii.rt", "core/ascii.rt", None, b"macro_rules! classes")
+# Actual source Drop contract and language-provided Copy/mutable-reference
+# implementations. No no-op impl or changed ghost contract is supplied.
+exact_slice("library/core/src/ops.rt", "core/portable_drop.rt",
+            b"/// A type without this is linear", b"impl<'a, level m, T> Drop<m> for &'a pin mut T")
 mini = (root / "bootstrap/apple/core.rt").read_bytes()
-glue = b"\nmod ascii;\npub fn test_digit_value(byte: u8) -> u8 { ascii::digit_value(byte) }\n"
+glue = b"\nmod portable_drop;\npub use portable_drop::Drop;\nmod ascii;\npub fn test_digit_value(byte: u8) -> u8 { ascii::digit_value(byte) }\n"
 (out / "core/lib.rt").write_bytes(mini + glue)
 receipts.append(dict(source="bootstrap/apple/core.rt",
                      source_sha256=sha(mini), start=0, end_exclusive=len(mini),
