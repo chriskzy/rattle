@@ -27,6 +27,40 @@ from std.Bool use Bool, true, false
 from std.Option use some, some-injective
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
+from RattleDenotation.Context use has_type
+from RattleDenotation.Denotation use write
+from RattleDenotation.Expressions use Locals, update
+from RattleFunction.Agreement use IsWellFormed
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from RattleLanguage.Syntax use Local, local_types
+from RattleLanguage.Value use Value
+from RattleMini.Frames use Home
+from RattleMini.Words use skip
+from RattleMiniArm64Proof.Invariant use HasValue, HoldsAt, IsFrame, Ready, Scope
+from RattleMiniArm64Proof.Simple use address, after_assignment
+from RattleMiniProof.Invariant use Heap
+from native.List use get_elem?
+
+from RattleIntegers.Integer use ℤ
+from RattleIeee.Float use binary32
+from RattleLanguage.Syntax use Ty, i32, u32, strict
+from RattleLanguage.Types use scalar, simd_of
+from RattleLanguage.Value use int, float, aggregate, to_values
+from RattleLanguage.Operators use rounded_value
+from RattleMiniArm64Proof.Invariant use Described
+from RattleMiniArm64Proof.Simple use on_arm64
+from RattleMiniArm64Proof.PackedLaneHolds use signed_cast_store_holds, unsigned_cast_store_holds, signed_vector_holds, unsigned_vector_holds, rounded_int_bound, float_vector_typed
+from Prim.Native.Nat use suc
+from std.List use List, [], ◌∷◌
+
+from RattleDenotation.Context use Context, concrete
+from RattleDenotation.Denotation use run_statement, finish_with, normally
+from RattleLanguage.Syntax use vector, each_lane, rounding_cast, copy
+from RattleLanguage.Value use fits
+from RattleTrees.Proofs.Tree use pure-bind
+from RattleTrees.Tree use pure
+from RattleMiniArm64Proof.TargetBridge use layout_of_as_x86
+
 abbrev pub load_i : Instr
 load_i = load_store_simd 16 true (unsigned_off 0) 0 0
 
@@ -302,3 +336,285 @@ mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} wher
              rw kept.fpcr default,
              subst (Writes dst 16 now.cpu.bytes) (sym writes) (stored_writes 16 dst value now.cpu.bytes),
              writes)
+
+-- Original Rattled additions below; MITNC-1.0 (see RATTLED.md).
+-- A direct machine write rejoins the ordinary Ready invariant using the
+-- existing frame-assignment proof, without inventing a scalar command.
+mod _ {image_base : ℕ} (this : Activation image_base)
+    {scope : Scope this} {locals : Locals} {h : Heap} {before : Cpu Registers}
+    (ready : Ready this scope locals h.memory before)
+    (wf : IsWellFormed this.host.setting h.memory before.bytes) where
+  pub ready_after_packed_write : (target : Local) (home : Home) (value : Value)
+      (changed : Locals) (after : Cpu Registers)
+      → this.prepared.plan.home target ≡ some home
+      → write this.prepared.context (local_types this.prepared.f) locals target value ≡ some changed
+      → HasRegisters this after
+      → HoldsAt this h.memory after.bytes (address this home) value
+      → Writes (address this home) home.size before.bytes after.bytes
+      → Ready this scope changed h.memory after
+  ready_after_packed_write target home value changed after is_home written kept held writes =
+      let (ty, listed, accepted) =
+          bind_found (get_elem? (local_types this.prepared.f) target) _ written in
+      let (typed, change) =
+          only_if_found (has_type this.prepared.context value ty) (update locals target value) accepted in
+      let current : HasValue this h.memory after.bytes target value = record {
+          type = ty;
+          home = home;
+          has_type_listed = listed;
+          is_home = is_home;
+          is_typed = typed;
+          holds = held;
+      } in
+      let frame = after_assignment this {h = h} ready wf target home is_home skip value
+          after.bytes current λ a _ apart. writes.keeps a apart in
+      record { registers = kept;
+        frame = subst (λ values. IsFrame this scope values h.memory after.bytes) change frame }
+
+-- Lift the machine candidate into the actual compiler frame invariant.
+-- The caller supplies its MIR result and successful local write.
+mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} where
+  pub packed_ready_runs : {image_base : ℕ} (this : Activation image_base)
+      (plan : PackedCastPlan) (from : ℕ) (now : State (arm64 abi))
+      {scope : Scope this} {locals : Locals} {h : Heap}
+      (ready : Ready this scope locals h.memory now.cpu)
+      (wf : IsWellFormed this.host.setting h.memory now.cpu.bytes)
+      (target : Local) (home : Home) (value : Value) (changed : Locals)
+      → this.prepared.plan.home target ≡ some home
+      → home.depth ≡ plan.target_depth
+      → home.size ≡ 16
+      → write this.prepared.context (local_types this.prepared.f) locals target value ≡ some changed
+      → BytesWellFormed now.cpu.bytes
+      → plan.source_depth ≤ now.cpu.registers.x r_fp
+      → plan.target_depth ≤ now.cpu.registers.x r_fp
+      → eqb now.cpu.registers.fpcr 0 ≡ true
+      → all_read (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.source_depth) 16 ≡ true
+      → all_write (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.target_depth) 16 ≡ true
+      → AtArm64 setting.image (packed_code plan) from
+      → HoldsAt this h.memory
+        (stored 16 (now.cpu.registers.x r_fp - plan.target_depth)
+          (trunc 128 (cast_lanes plan.signed (trunc 128 (read_le 16 now.cpu.bytes
+            (now.cpu.registers.x r_fp - plan.source_depth))))) now.cpu.bytes)
+        (address this home) value
+      → Runs {setting = setting} {Goal = Goal} (packed_code plan) from now
+        λ cpu. Ready this scope changed h.memory cpu × (eqb cpu.registers.fpcr 0 ≡ true)
+  packed_ready_runs this plan from now {h = h} ready wf target home value changed
+      found depth size written bf src_ok dst_ok default readable writable placed result =
+      let dst_eq : now.cpu.registers.x r_fp - plan.target_depth ≡ address this home =
+          rw (ready.registers.fp, depth) refl in
+      runs_conseq (packed_code plan) from now _ _
+        (packed_activation_runs this plan from now ready.registers bf src_ok dst_ok default readable writable placed)
+        λ cpu (registers, _, fpcr, writes, exact).
+          let held = subst (λ bytes. HoldsAt this h.memory bytes (address this home) value) (sym exact) result in
+          let only_home : Writes (address this home) home.size now.cpu.bytes cpu.bytes =
+              subst (λ addr. Writes addr home.size now.cpu.bytes cpu.bytes) dst_eq (rw size writes) in
+          (ready_after_packed_write this {h = h} ready wf target home value changed cpu found written registers held only_home,
+           fpcr)
+
+-- Match the exact MIR vector statement, rather than only its four scalar
+-- results. This discharges the lane plan and action sequencing theorem.
+pub signed_mir_statement : (ctx : Context) (types : List Ty)
+    (locals : Locals) (src dst : Local) (destination : Ty)
+    (a b c e : ℤ) (fa fb fc fe : ℕ)
+    → get_elem? types dst ≡ some destination
+    → concrete ctx destination ≡ some (simd_of (scalar (Ty.float binary32)) 4)
+    → locals src ≡ some (aggregate (simd_of (scalar (Ty.int i32)) 4) 0
+          (to_values [ int i32 a, int i32 b, int i32 c, int i32 e ]))
+    → fits i32 a ≡ true → fits i32 b ≡ true → fits i32 c ≡ true → fits i32 e ≡ true
+    → rounded_value strict (Ty.float binary32) (int i32 a) ≡ some (float binary32 fa)
+    → rounded_value strict (Ty.float binary32) (int i32 b) ≡ some (float binary32 fb)
+    → rounded_value strict (Ty.float binary32) (int i32 c) ≡ some (float binary32 fc)
+    → rounded_value strict (Ty.float binary32) (int i32 e) ≡ some (float binary32 fe)
+    → run_statement ctx types (vector dst (each_lane (rounding_cast strict (Ty.int i32) (Ty.float binary32) (copy src)))) locals
+        ≡ finish_with ctx types locals dst (aggregate (simd_of (scalar (Ty.float binary32)) 4) 0
+            (to_values [ float binary32 fa, float binary32 fb, float binary32 fc, float binary32 fe ]))
+signed_mir_statement ctx types locals src dst destination a b c e fa fb fc fe listed concrete_dest source sa sb sc se ra rb rc re =
+    rw (listed, concrete_dest, source, sa, sb, sc, se, ra, rb, rc, re) (simp pure-bind refl)
+
+pub unsigned_mir_statement : (ctx : Context) (types : List Ty)
+    (locals : Locals) (src dst : Local) (destination : Ty)
+    (a b c e : ℤ) (fa fb fc fe : ℕ)
+    → get_elem? types dst ≡ some destination
+    → concrete ctx destination ≡ some (simd_of (scalar (Ty.float binary32)) 4)
+    → locals src ≡ some (aggregate (simd_of (scalar (Ty.int u32)) 4) 0
+          (to_values [ int u32 a, int u32 b, int u32 c, int u32 e ]))
+    → fits u32 a ≡ true → fits u32 b ≡ true → fits u32 c ≡ true → fits u32 e ≡ true
+    → rounded_value strict (Ty.float binary32) (int u32 a) ≡ some (float binary32 fa)
+    → rounded_value strict (Ty.float binary32) (int u32 b) ≡ some (float binary32 fb)
+    → rounded_value strict (Ty.float binary32) (int u32 c) ≡ some (float binary32 fc)
+    → rounded_value strict (Ty.float binary32) (int u32 e) ≡ some (float binary32 fe)
+    → run_statement ctx types (vector dst (each_lane (rounding_cast strict (Ty.int u32) (Ty.float binary32) (copy src)))) locals
+        ≡ finish_with ctx types locals dst (aggregate (simd_of (scalar (Ty.float binary32)) 4) 0
+            (to_values [ float binary32 fa, float binary32 fb, float binary32 fc, float binary32 fe ]))
+unsigned_mir_statement ctx types locals src dst destination a b c e fa fb fc fe listed concrete_dest source sa sb sc se ra rb rc re =
+    rw (listed, concrete_dest, source, sa, sb, sc, se, ra, rb, rc, re) (simp pure-bind refl)
+
+
+-- Derive the typed result directly from Ready's actual live source local,
+-- then prove the exact MIR statement returns the new locals and preserve
+-- Ready across the emitted write. No independent source validity or result typing.
+mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} where
+  pub signed_packed_ready : {image_base : ℕ} (this : Activation image_base)
+      (plan : PackedCastPlan) (from : ℕ) (now : State (arm64 abi))
+      {scope : Scope this} {locals : Locals} {h : Heap}
+      (ready : Ready this scope locals h.memory now.cpu)
+      (wf : IsWellFormed this.host.setting h.memory now.cpu.bytes)
+      (src dst : Local) (input output : Home) (a b c e : ℤ)
+      (depth : ℕ)
+      → this.prepared.context.declarations.limits.max_type_depth ≡ suc depth
+      → this.prepared.plan.home src ≡ some input
+      → this.prepared.plan.home dst ≡ some output
+      → input.depth ≡ plan.source_depth
+      → output.depth ≡ plan.target_depth
+      → output.size ≡ 16
+      → output.type ≡ simd_of (scalar (Ty.float binary32)) 4
+      → plan.signed ≡ true
+      → locals src ≡ some (aggregate (simd_of (scalar (Ty.int i32)) 4) 0
+          (to_values [ int i32 a, int i32 b, int i32 c, int i32 e ]))
+      → BytesWellFormed now.cpu.bytes
+      → plan.source_depth ≤ now.cpu.registers.x r_fp
+      → plan.target_depth ≤ now.cpu.registers.x r_fp
+      → eqb now.cpu.registers.fpcr 0 ≡ true
+      → all_read (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.source_depth) 16 ≡ true
+      → all_write (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.target_depth) 16 ≡ true
+      → AtArm64 setting.image (packed_code plan) from
+      → (fa fb fc fe : ℕ)
+        × (rounded_value strict (Ty.float binary32) (int i32 a) ≡ some (float binary32 fa))
+        × (rounded_value strict (Ty.float binary32) (int i32 b) ≡ some (float binary32 fb))
+        × (rounded_value strict (Ty.float binary32) (int i32 c) ≡ some (float binary32 fc))
+        × (rounded_value strict (Ty.float binary32) (int i32 e) ≡ some (float binary32 fe))
+        × (changed : Locals)
+        × (run_statement this.prepared.context (local_types this.prepared.f)
+              (vector dst (each_lane (rounding_cast strict (Ty.int i32) (Ty.float binary32) (copy src)))) locals
+              ≡ pure (normally changed))
+        × Runs {setting = setting} {Goal = Goal} (packed_code plan) from now
+              λ cpu. Ready this scope changed h.memory cpu × (eqb cpu.registers.fpcr 0 ≡ true)
+  signed_packed_ready this plan from now {locals = locals} {h = h} ready wf src dst input output a b c e depth sized
+      in_home out_home in_depth out_depth size dest_type sign source bf src_ok dst_ok default readable writable placed =
+      let source_value = aggregate (simd_of (scalar (Ty.int i32)) 4) 0
+          (to_values [ int i32 a, int i32 b, int i32 c, int i32 e ]) in
+      let src_value = ready.frame.has_values src source_value source in
+      let same_home : src_value.home ≡ input = some-injective _ _ (sym src_value.is_home ∙ in_home) in
+      let held : HoldsAt this h.memory now.cpu.bytes (address this input) source_value = rw (← same_home) src_value.holds in
+      let src_eq : address this input ≡ now.cpu.registers.x r_fp - plan.source_depth =
+          rw (ready.registers.fp, in_depth) refl in
+      let dst_eq : now.cpu.registers.x r_fp - plan.target_depth ≡ address this output =
+          rw (ready.registers.fp, out_depth) refl in
+      let (fa, fb, fc, fe, ra, rb, rc, re, result) =
+          signed_cast_store_holds this.prepared.context.declarations (on_arm64 this) (Described this)
+            h.memory a b c e (address this input) (address this output) now.cpu.bytes depth sized bf held in
+      let value = aggregate (simd_of (scalar (Ty.float binary32)) 4) 0
+            (to_values [ float binary32 fa, float binary32 fb, float binary32 fc, float binary32 fe ]) in
+      let d = this.prepared.context.declarations in
+      let (sa, sb, sc, se, _, _, _, _) =
+          signed_vector_holds d (on_arm64 this) (Described this) h.memory a b c e
+            (address this input) now.cpu.bytes depth sized bf held in
+      let (ty, _, listed, concrete_out, _, _, _, _) =
+          this.prepared.is_planned.is_home dst output out_home in
+      let actual : concrete this.prepared.context ty ≡ some (simd_of (scalar (Ty.float binary32)) 4) =
+          concrete_out ∙ ap some dest_type in
+      let typed_x86 = float_vector_typed d fa fb fc fe depth sized
+          (rounded_int_bound i32 a fa ra) (rounded_int_bound i32 b fb rb)
+          (rounded_int_bound i32 c fc rc) (rounded_int_bound i32 e fe re) in
+      let typed : has_type this.prepared.context value ty ≡ true =
+          rw (actual, ← layout_of_as_x86 d (on_arm64 this) (simd_of (scalar (Ty.float binary32)) 4)) typed_x86 in
+      let changed = update locals dst value in
+      let written : write this.prepared.context (local_types this.prepared.f) locals dst value ≡ some changed =
+          rw (listed, typed) refl in
+      let semantic = signed_mir_statement this.prepared.context (local_types this.prepared.f)
+          locals src dst ty a b c e fa fb fc fe listed actual source sa sb sc se ra rb rc re in
+      let exact : finish_with this.prepared.context (local_types this.prepared.f) locals dst value
+          ≡ pure (normally changed) = rw written refl in
+      (fa, fb, fc, fe, ra, rb, rc, re, changed, semantic ∙ exact,
+        packed_ready_runs this plan from now {h = h} ready wf dst output value changed
+          out_home out_depth size written bf src_ok dst_ok default readable writable placed
+          (subst (λ bytes. HoldsAt this h.memory bytes (address this output) value)
+            (ap (λ at. stored 16 (address this output)
+              (trunc 128 (cast_lanes true (trunc 128 (read_le 16 now.cpu.bytes at)))) now.cpu.bytes) src_eq
+            ∙ ap (λ at. stored 16 at (trunc 128 (cast_lanes true (trunc 128
+                  (read_le 16 now.cpu.bytes (now.cpu.registers.x r_fp - plan.source_depth))))) now.cpu.bytes) (sym dst_eq)
+            ∙ ap (λ sg. stored 16 (now.cpu.registers.x r_fp - plan.target_depth)
+                  (trunc 128 (cast_lanes sg (trunc 128 (read_le 16 now.cpu.bytes
+                    (now.cpu.registers.x r_fp - plan.source_depth))))) now.cpu.bytes) (sym sign)) result))
+
+  pub unsigned_packed_ready : {image_base : ℕ} (this : Activation image_base)
+      (plan : PackedCastPlan) (from : ℕ) (now : State (arm64 abi))
+      {scope : Scope this} {locals : Locals} {h : Heap}
+      (ready : Ready this scope locals h.memory now.cpu)
+      (wf : IsWellFormed this.host.setting h.memory now.cpu.bytes)
+      (src dst : Local) (input output : Home) (a b c e : ℤ)
+      (depth : ℕ)
+      → this.prepared.context.declarations.limits.max_type_depth ≡ suc depth
+      → this.prepared.plan.home src ≡ some input
+      → this.prepared.plan.home dst ≡ some output
+      → input.depth ≡ plan.source_depth
+      → output.depth ≡ plan.target_depth
+      → output.size ≡ 16
+      → output.type ≡ simd_of (scalar (Ty.float binary32)) 4
+      → plan.signed ≡ false
+      → locals src ≡ some (aggregate (simd_of (scalar (Ty.int u32)) 4) 0
+          (to_values [ int u32 a, int u32 b, int u32 c, int u32 e ]))
+      → BytesWellFormed now.cpu.bytes
+      → plan.source_depth ≤ now.cpu.registers.x r_fp
+      → plan.target_depth ≤ now.cpu.registers.x r_fp
+      → eqb now.cpu.registers.fpcr 0 ≡ true
+      → all_read (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.source_depth) 16 ≡ true
+      → all_write (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.target_depth) 16 ≡ true
+      → AtArm64 setting.image (packed_code plan) from
+      → (fa fb fc fe : ℕ)
+        × (rounded_value strict (Ty.float binary32) (int u32 a) ≡ some (float binary32 fa))
+        × (rounded_value strict (Ty.float binary32) (int u32 b) ≡ some (float binary32 fb))
+        × (rounded_value strict (Ty.float binary32) (int u32 c) ≡ some (float binary32 fc))
+        × (rounded_value strict (Ty.float binary32) (int u32 e) ≡ some (float binary32 fe))
+        × (changed : Locals)
+        × (run_statement this.prepared.context (local_types this.prepared.f)
+              (vector dst (each_lane (rounding_cast strict (Ty.int u32) (Ty.float binary32) (copy src)))) locals
+              ≡ pure (normally changed))
+        × Runs {setting = setting} {Goal = Goal} (packed_code plan) from now
+              λ cpu. Ready this scope changed h.memory cpu × (eqb cpu.registers.fpcr 0 ≡ true)
+  unsigned_packed_ready this plan from now {locals = locals} {h = h} ready wf src dst input output a b c e depth sized
+      in_home out_home in_depth out_depth size dest_type sign source bf src_ok dst_ok default readable writable placed =
+      let source_value = aggregate (simd_of (scalar (Ty.int u32)) 4) 0
+          (to_values [ int u32 a, int u32 b, int u32 c, int u32 e ]) in
+      let src_value = ready.frame.has_values src source_value source in
+      let same_home : src_value.home ≡ input = some-injective _ _ (sym src_value.is_home ∙ in_home) in
+      let held : HoldsAt this h.memory now.cpu.bytes (address this input) source_value = rw (← same_home) src_value.holds in
+      let src_eq : address this input ≡ now.cpu.registers.x r_fp - plan.source_depth =
+          rw (ready.registers.fp, in_depth) refl in
+      let dst_eq : now.cpu.registers.x r_fp - plan.target_depth ≡ address this output =
+          rw (ready.registers.fp, out_depth) refl in
+      let (fa, fb, fc, fe, ra, rb, rc, re, result) =
+          unsigned_cast_store_holds this.prepared.context.declarations (on_arm64 this) (Described this)
+            h.memory a b c e (address this input) (address this output) now.cpu.bytes depth sized bf held in
+      let value = aggregate (simd_of (scalar (Ty.float binary32)) 4) 0
+            (to_values [ float binary32 fa, float binary32 fb, float binary32 fc, float binary32 fe ]) in
+      let d = this.prepared.context.declarations in
+      let (sa, sb, sc, se, _, _, _, _) =
+          unsigned_vector_holds d (on_arm64 this) (Described this) h.memory a b c e
+            (address this input) now.cpu.bytes depth sized bf held in
+      let (ty, _, listed, concrete_out, _, _, _, _) =
+          this.prepared.is_planned.is_home dst output out_home in
+      let actual : concrete this.prepared.context ty ≡ some (simd_of (scalar (Ty.float binary32)) 4) =
+          concrete_out ∙ ap some dest_type in
+      let typed_x86 = float_vector_typed d fa fb fc fe depth sized
+          (rounded_int_bound u32 a fa ra) (rounded_int_bound u32 b fb rb)
+          (rounded_int_bound u32 c fc rc) (rounded_int_bound u32 e fe re) in
+      let typed : has_type this.prepared.context value ty ≡ true =
+          rw (actual, ← layout_of_as_x86 d (on_arm64 this) (simd_of (scalar (Ty.float binary32)) 4)) typed_x86 in
+      let changed = update locals dst value in
+      let written : write this.prepared.context (local_types this.prepared.f) locals dst value ≡ some changed =
+          rw (listed, typed) refl in
+      let semantic = unsigned_mir_statement this.prepared.context (local_types this.prepared.f)
+          locals src dst ty a b c e fa fb fc fe listed actual source sa sb sc se ra rb rc re in
+      let exact : finish_with this.prepared.context (local_types this.prepared.f) locals dst value
+          ≡ pure (normally changed) = rw written refl in
+      (fa, fb, fc, fe, ra, rb, rc, re, changed, semantic ∙ exact,
+        packed_ready_runs this plan from now {h = h} ready wf dst output value changed
+          out_home out_depth size written bf src_ok dst_ok default readable writable placed
+          (subst (λ bytes. HoldsAt this h.memory bytes (address this output) value)
+            (ap (λ at. stored 16 (address this output)
+              (trunc 128 (cast_lanes false (trunc 128 (read_le 16 now.cpu.bytes at)))) now.cpu.bytes) src_eq
+            ∙ ap (λ at. stored 16 at (trunc 128 (cast_lanes false (trunc 128
+                  (read_le 16 now.cpu.bytes (now.cpu.registers.x r_fp - plan.source_depth))))) now.cpu.bytes) (sym dst_eq)
+            ∙ ap (λ sg. stored 16 (now.cpu.registers.x r_fp - plan.target_depth)
+                  (trunc 128 (cast_lanes sg (trunc 128 (read_le 16 now.cpu.bytes
+                    (now.cpu.registers.x r_fp - plan.source_depth))))) now.cpu.bytes) (sym sign)) result))

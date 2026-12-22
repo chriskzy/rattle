@@ -103,3 +103,21 @@ was rejected; restoring the theorem passed.
 This does not yet establish the enclosing local/heap/frame Ready relation
 or default FPCR across calls. The normal source-to-NEON path remains
 disabled; native fixture speed is not ordinary Rattled source throughput.
+
+### Ordinary compiler frame and MIR semantics
+
+The signed/unsigned packed candidate now derives the exact source from
+`Ready.frame.has_values`, computes the ordinary MIR vector statement,
+proves its successful typed local assignment, executes the emitted
+ARM64 code and re-establishes `Ready` for the new locals, unchanged heap
+and otherwise preserved frame. The proof reuses `after_assignment`, not
+a weakened or alternative frame invariant. It is conditional on the
+correct homes, shape of the typed source, readable/writable addresses,
+code placement and default FPCR. Control still does not select it.
+
+Cold: 23 declarations admitted, zero rejected/holes; 11,843 kernel
+checks. Replacing the new locals with the old locals in the postcondition
+was rejected; restoring the theorem passed. Native emitted-word and
+1,048,576-lane regression passed again. Remaining: connect recognition
+and statement selection, derive FPCR at calls and entry; run actual
+source-generated code and benchmark it.
