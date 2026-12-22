@@ -27,6 +27,9 @@ parser.add_argument("source",nargs="?",type=Path,default=here/"block.rt")
 action = parser.add_mutually_exclusive_group()
 action.add_argument("--emit",type=Path)
 action.add_argument("--verify",type=Path)
+schedule=parser.add_mutually_exclusive_group()
+schedule.add_argument("--grouped",action="store_true",help="prove the exact four-step weighted schedule")
+schedule.add_argument("--scalar",action="store_true",help="prove the original scalar schedule (default)")
 options = parser.parse_args()
 source = options.source.resolve()
 
@@ -119,10 +122,11 @@ pub exact_whole_mir : actual ≡ (("""+name+""", C.entry) ∷ [], RattleReferenc
 exact_whole_mir = refl
 """)
 (src/"Mir.antt").write_bytes((here/"Mir.antt").read_bytes())
-for module in ("Small","Direct","Abi"):
+modules = ("Small","Direct","Abi") + (("GroupMath","GroupMachine","GroupDirect") if options.grouped else ())
+for module in modules:
     (src/f"{module}.antt").write_bytes((here/f"{module}.antt").read_bytes())
-(src/"Lib.antt").write_text("pub mod Captured\npub mod Match\npub mod Mir\npub mod Small\npub mod Direct\npub mod Abi\n")
-for module in ("Match","Mir","Small","Direct","Abi"):
+(src/"Lib.antt").write_text("pub mod Captured\npub mod Match\npub mod Mir\n"+"".join(f"pub mod {module}\n" for module in modules))
+for module in ("Match","Mir")+modules:
     with (out/f"{module}.log").open("w") as log:
         subprocess.run([checker,"check","--no-cache",str(src/f"{module}.antt")],stdout=log,stderr=subprocess.STDOUT,check=True)
     print((out/f"{module}.log").read_text().splitlines()[-1],flush=True)
@@ -134,13 +138,13 @@ if options.emit or options.verify:
     artifact = options.verify.resolve() if options.verify else (out/"candidate.o")
     if options.emit:
         subprocess.run(["xcrun","--sdk","macosx","clang","-target","arm64-apple-macos11.0",
-                        "-c","-x","assembler",str(here/"adler.s"),"-o",str(artifact)],check=True)
+                        "-c","-x","assembler",str(here/("adler-group.s" if options.grouped else "adler.s")),"-o",str(artifact)],check=True)
     raw_file=artifact.read_bytes()
     if len(raw_file)%4: raise ValueError("Refused: partial object word")
     words=struct.unpack("<"+"I"*(len(raw_file)//4),raw_file)
     file="[\n"+"".join("  [ "+", ".join(map(str,words[i:i+64]))+" ],\n" for i in range(0,len(words),64))+"]"
     with (src/"Lib.antt").open("a") as header: header.write("pub mod Object\n")
-    (src/"Object.antt").write_text("""use RattleApple as A
+    object_proof = """use RattleApple as A
 use AdlerMirStudy.Captured as C
 use AdlerMirStudy.Direct as D
 use AdlerMirStudy.Small as S
@@ -159,7 +163,10 @@ compiled = A.verified_exports mac C.mir relocatable file omega
     file D.params (some (Wd.k_int u32)) S.text
     refl refl refl refl C.function C.function_exact refl D.direct)
    A.no_exports) refl
-""")
+"""
+    if options.grouped:
+        object_proof=object_proof.replace("AdlerMirStudy.Direct as D","AdlerMirStudy.GroupDirect as D").replace("AdlerMirStudy.Small as S","AdlerMirStudy.GroupMachine as S")
+    (src/"Object.antt").write_text(object_proof)
     with (out/"Object.log").open("w") as log:
         subprocess.run([checker,"check","--no-cache",str(src/"Object.antt")],stdout=log,stderr=subprocess.STDOUT,check=True)
     print((out/"Object.log").read_text().splitlines()[-1],flush=True)

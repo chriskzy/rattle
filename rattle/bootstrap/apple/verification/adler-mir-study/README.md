@@ -47,3 +47,21 @@ M4 Max, exact four-argument export, identical recurrence and output. Every timed
 |5552|5807.761|5778.531|1815.843|
 
 Near scalar Rust performance on large blocks, **not faster** than the grouped Rust control (3.2x faster at 5552). The previous independently measured complete generated-byte source program is not the same ABI/workload. Do not compare its elapsed times to this exported kernel. Both raw sweeps and actual disassemblies are retained. The previous stronger Rust grouped implementation is the next target for a verified grouped recurrence.
+
+## Four-step grouped refinement (separate opt-in mode 2)
+
+The grouped arithmetic module proves the three derived affine jumps, exact modular weighted checksums for arbitrary initial u32 values, count subtraction and group+tail decomposition including count zero. GroupMachine binds the exact 47 assembled instruction words to those semantics: all positive groups execute four mutually independent generator MADDs, then weighted accumulation, count subtract 4 and branch. The tail retains the true scalar recurrence. The branch condition, instruction fetch, preserved registers/memory/SP/vectors, actual result and return to x30 are fully proved, with all written GPRs below 16. GroupDirect binds this to the same actual original typed MIR, then the existing object theorem checks exact relocation-free Mach-O bytes. No assumptions about initial checksum range or count divisibility.
+
+Mode 2 is selectable only under the same export/latency/macOS guards; mode 1 remains the separate scalar path and default remains unchanged. Use the command above with RATTLE_COMPOSITIONAL_ADLER_STUDY=2. GroupMath 20, GroupMachine 163, GroupDirect 3, exact GroupObject 2 admitted cold; no rejects/holes. Exact verified object SHA-256 93bd48b7300a1464b81d5cbd31e4434eeb28294e77ac7c48e21a4e627ce25849. A mnemonic assembler first produced identical text but a different section attribute, correctly refused by the existing object guard; the checked object uses the same explicit instruction-word emission convention as scalar. The readable source is retained only for inspection.
+
+Four-arm exact native retest: 1,075,936 oracle checks across signed dylibs (both verified objects, scalar Rust and grouped Rust), same inputs and rotating order as prior. Median ns/call:
+
+|Count|Rattled scalar|Rattled grouped|Rust scalar|Rust grouped|
+|---:|---:|---:|---:|---:|
+|0|1.1321|1.5460|1.0746|1.2896|
+|1|1.2869|1.8029|1.1804|1.2902|
+|16|7.0529|4.8079|6.1650|4.7254|
+|256|245.7292|82.9168|243.6040|82.3648|
+|5552|5795.9375|1853.6253|5784.2710|1831.7292|
+
+Grouped Rattled is 3.13x the previous exact scalar Rattled throughput at count 5552 (68.0% less elapsed), within 1.2% of strongest grouped Rust. It is slower for tiny counts and not a Rust win. It does not imply general codegen parity. Both candidate variants remain explicit opt-ins. No comparison to the earlier complete program is claimed.

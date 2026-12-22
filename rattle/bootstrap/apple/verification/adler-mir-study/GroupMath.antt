@@ -1,0 +1,128 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use AdlerResidencyStudy as M
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, ◌<◌, ◌≤◌
+from native.Nat use add-mod-mod, mod-add-mod, mul-mod-mod, mul_comm
+from std.Path use refl, ap, sym, ◌∙◌, ◌≡◌
+
+abbrev pub modulus : ℕ
+modulus = 2 ^ 32
+abbrev pub jump1 : ℕ → ℕ
+jump1 s = (1013904223 + s * 1664525) % modulus
+abbrev pub jump2 : ℕ → ℕ
+jump2 s = (0x47502932 + s * 0x17385ca9) % modulus
+abbrev pub jump3 : ℕ → ℕ
+jump3 s = (0xd1ccf6e9 + s * 0xaf490a95) % modulus
+abbrev pub jump4 : ℕ → ℕ
+jump4 s = (0xaaf95334 + s * 0x0979e791) % modulus
+
+pub unwrap_affine : (k x m : ℕ) → (k + x % modulus * m) % modulus ≡ (k + x * m) % modulus
+unwrap_affine k x m =
+ sym (add-mod-mod k (x % modulus * m) modulus)
+ ∙ ap (λ t. (k + t) % modulus)
+      (ap (λ t. t % modulus) (mul_comm (x % modulus) m) ∙ mul-mod-mod m x modulus
+       ∙ ap (λ t. t % modulus) (mul_comm m x))
+ ∙ add-mod-mod k (x * m) modulus
+
+pub second_jump : (s : ℕ) → jump1 (jump1 s) ≡ jump2 s
+second_jump s =
+ let exact : 1013904223 + (1013904223 + s * 1664525) * 1664525
+       ≡ 0x47502932 + s * 0x17385ca9
+         + (392941 + s * 645) * modulus = omega in
+ unwrap_affine 1013904223 (1013904223 + s * 1664525) 1664525
+ ∙ ap (λ t. t % modulus) exact
+ ∙ native.Nat.add-mul-mod_self_right _ _ modulus
+pub third_jump : (s : ℕ) → jump1 (jump2 s) ≡ jump3 s
+third_jump s =
+ let exact : 1013904223 + (0x47502932 + s * 0x17385ca9) * 1664525
+       ≡ 0xd1ccf6e9 + s * 0xaf490a95
+         + (463681 + s * 150978) * modulus = omega in
+ unwrap_affine 1013904223 (0x47502932 + s * 0x17385ca9) 1664525
+ ∙ ap (λ t. t % modulus) exact
+ ∙ native.Nat.add-mul-mod_self_right _ _ modulus
+pub fourth_jump : (s : ℕ) → jump1 (jump3 s) ≡ jump4 s
+fourth_jump s =
+ let exact : 1013904223 + (0xd1ccf6e9 + s * 0xaf490a95) * 1664525
+       ≡ 0xaaf95334 + s * 0x0979e791
+         + (1364134 + s * 1139714) * modulus = omega in
+ unwrap_affine 1013904223 (0xd1ccf6e9 + s * 0xaf490a95) 1664525
+ ∙ ap (λ t. t % modulus) exact
+ ∙ native.Nat.add-mul-mod_self_right _ _ modulus
+
+abbrev acc_a : (a x y z w : ℕ) → ℕ
+acc_a a x y z w = ((((a + x) % modulus + y) % modulus + z) % modulus + w) % modulus
+abbrev acc_b : (a b x y z w : ℕ) → ℕ
+acc_b a b x y z w =
+ let a1 = (a + x) % modulus in
+ let a2 = (a1 + y) % modulus in
+ let a3 = (a2 + z) % modulus in
+ let a4 = (a3 + w) % modulus in
+ (a4 + (a3 + (a2 + (a1 + b) % modulus) % modulus) % modulus) % modulus
+
+pub weighted_a : (a x y z w : ℕ) → acc_a a x y z w ≡ (a + x + y + z + w) % modulus
+weighted_a a x y z w = simp (mod-add-mod) refl
+
+pub weighted_b : (a b x y z w : ℕ) → acc_b a b x y z w ≡ (b + 4 * a + 4 * x + 3 * y + 2 * z + w) % modulus
+weighted_b a b x y z w =
+ simp (mod-add-mod,add-mod-mod)
+   (ap (λ t. t % modulus) omega)
+
+pub count4 : (n : ℕ) → 4 ≤ n → n < modulus →
+ ((((n + modulus - 1) % modulus + modulus - 1) % modulus + modulus - 1) % modulus + modulus - 1) % modulus ≡ n - 4
+count4 n positive bounded =
+ let a : (n + modulus - 1) % modulus ≡ n - 1 = M.decrement_exact n (omega only positive) bounded in
+ let b : ((n - 1) + modulus - 1) % modulus ≡ n - 1 - 1 = M.decrement_exact (n - 1) (omega only positive) (omega only bounded) in
+ let c : ((n - 1 - 1) + modulus - 1) % modulus ≡ n - 1 - 1 - 1 = M.decrement_exact (n - 1 - 1) (omega only positive) (omega only bounded) in
+ let d : ((n - 1 - 1 - 1) + modulus - 1) % modulus ≡ n - 1 - 1 - 1 - 1 = M.decrement_exact (n - 1 - 1 - 1) (omega only positive) (omega only bounded) in
+ rw (a,b,c,d) omega
+
+abbrev pub grouped : M.Scalar → M.Scalar
+grouped s =
+ let x = jump1 s.state / 2 ^ 24 in
+ let y = jump2 s.state / 2 ^ 24 in
+ let z = jump3 s.state / 2 ^ 24 in
+ let w = jump4 s.state / 2 ^ 24 in
+ record { state = jump4 s.state; a = (s.a + x + y + z + w) % modulus;
+   b = (s.b + 4 * s.a + 4 * x + 3 * y + 2 * z + w) % modulus;
+   remaining = s.remaining - 4 }
+
+pub group4 : (s : M.Scalar) → 4 ≤ s.remaining → s.remaining < modulus →
+ M.repeat_scalar 4 1664525 1013904223 s ≡ grouped s
+group4 s positive bounded =
+ simp (second_jump s.state,third_jump s.state,fourth_jump s.state,count4 s.remaining positive bounded)
+   (simp (mod-add-mod,add-mod-mod)
+      (ap (λ t. record { state = jump4 s.state;
+          a = (s.a + jump1 s.state / 2 ^ 24 + jump2 s.state / 2 ^ 24 + jump3 s.state / 2 ^ 24 + jump4 s.state / 2 ^ 24) % modulus;
+          b = t % modulus; remaining = s.remaining - 4 }) omega))
+
+abbrev pub group_repeat : ℕ → M.Scalar → M.Scalar
+group_repeat zero s = s
+group_repeat (suc groups) s = group_repeat groups (grouped s)
+
+pub repeat_append : (first second : ℕ) (s : M.Scalar) →
+ M.repeat_scalar second 1664525 1013904223 (M.repeat_scalar first 1664525 1013904223 s)
+ ≡ M.repeat_scalar (first + second) 1664525 1013904223 s
+repeat_append zero second s = rw (native.Nat.zero-add second) refl
+repeat_append (suc first) second s =
+ let exact : suc first + second ≡ suc (first + second) = omega in
+ rw (exact) (repeat_append first second (M.next 1664525 1013904223 s))
+
+pub group_all : (g : ℕ) (s : M.Scalar) → 4 * g ≤ s.remaining → s.remaining < modulus →
+ group_repeat g s ≡ M.repeat_scalar (4 * g) 1664525 1013904223 s
+group_all zero s _ _ = refl
+group_all (suc g) s enough bounded =
+ let h : 4 ≤ s.remaining = omega only enough in
+ group_all g (grouped s) (omega only enough) (omega only bounded)
+ ∙ ap (M.repeat_scalar (4 * g) 1664525 1013904223) (sym (group4 s h bounded))
+ ∙ repeat_append 4 (4 * g) s
+ ∙ ap (λ i. M.repeat_scalar i 1664525 1013904223 s) {x = 4 + 4 * g} {y = 4 * suc g} omega
+
+pub grouped_tail : (s : M.Scalar) → s.remaining < modulus →
+ M.repeat_scalar (s.remaining % 4) 1664525 1013904223 (group_repeat (s.remaining / 4) s)
+ ≡ M.repeat_scalar s.remaining 1664525 1013904223 s
+grouped_tail s bounded =
+ let dm : s.remaining / 4 * 4 + s.remaining % 4 ≡ s.remaining = native.Nat.div-add-mod' s.remaining 4 in
+ let cm : 4 * (s.remaining / 4) ≡ s.remaining / 4 * 4 = mul_comm _ _ in
+ let count : 4 * (s.remaining / 4) + s.remaining % 4 ≡ s.remaining = ap (λ x. x + s.remaining % 4) cm ∙ dm in
+ ap (M.repeat_scalar (s.remaining % 4) 1664525 1013904223) (group_all (s.remaining / 4) s (omega only count) bounded)
+ ∙ repeat_append (4 * (s.remaining / 4)) (s.remaining % 4) s
+ ∙ ap (λ n. M.repeat_scalar n 1664525 1013904223 s) count

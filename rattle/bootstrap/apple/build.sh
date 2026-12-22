@@ -295,13 +295,15 @@ fi
 # The helper re-lowers the source, requires complete typed MIR equality,
 # and proves the actual Mach-O symbol and code bytes before publishing.
 if [[ ( "$rendered" == "none" || "$rendered" == "std.Option.none" ) &&
-      "${RATTLE_COMPOSITIONAL_ADLER_STUDY:-0}" == 1 &&
+      ("${RATTLE_COMPOSITIONAL_ADLER_STUDY:-0}" == 1 || "${RATTLE_COMPOSITIONAL_ADLER_STUDY:-0}" == 2) &&
       "$prefer_latency" == true && "$mode" = exports && "$artifact" = relocatable && "$destination" = mac ]]; then
   # build.sh emits/compares the same exact source path. Any unsupported
   # shape or changed proof is refused and follows the unchanged fallback.
   action=--emit
   if "$verify"; then action=--verify; fi
-  if ANTT="$antt" python3 "$here/verification/adler-mir-study/capture.py" "$source_path" "$action" "$output_path"; then
+  adler_flag=--scalar
+  if [ "$RATTLE_COMPOSITIONAL_ADLER_STUDY" = 2 ]; then adler_flag=--grouped; fi
+  if ANTT="$antt" python3 "$here/verification/adler-mir-study/capture.py" "$source_path" "$action" "$output_path" "$adler_flag"; then
     echo "using opt-in compositional Adler study: exact MIR and Mach-O proof"
     exit 0
   fi
