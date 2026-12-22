@@ -135,6 +135,8 @@ pub data Instr : Type 0 where
   fp_mov_gpr : (fmt : Format) (to_gpr : Bool) (rn rd : ℕ) → Instr
   -- NEON 128-bit vector
   vec_int_bin : (elem_bits : ℕ) (op : VecIntBinOp) (rm rn rd : ℕ) → Instr
+  vec_mla32 : (rm rn rd : ℕ) → Instr
+  vec_usra32 : (amount rn rd : ℕ) → Instr
   vec_int_neg : (elem_bits rn rd : ℕ) → Instr
   vec_bit : (op : VecBitOp) (rm rn rd : ℕ) → Instr
   vec_mvn : (rn rd : ℕ) → Instr

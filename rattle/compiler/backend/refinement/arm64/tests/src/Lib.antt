@@ -7,6 +7,7 @@ pub mod Litmus
 pub mod Mixed16
 pub mod DotCast
 pub mod FpArithmetic
+pub mod IntegerAccumulate
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌
 from RattleArm64.Decode use decode, encode, svc_not_decoded

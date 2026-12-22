@@ -1,0 +1,122 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ, ◌^◌, ◌+◌, ◌*◌, ◌/◌, ◌<◌, ◌≤◌, ◌%◌
+from RattleArm64.Decode use encode, decode
+from RattleArm64.Syntax use vec_mla32, vec_usra32
+from RattleArm64.Step use exec_instr, Registers, advance, write_vec
+use RattleArm64.Simd as Sm
+from RattleFunction.Processor use Rights, Cpu
+from std.List use [], ◌∷◌
+from std.Option use some, none
+from std.Path use refl, ap, ◌∙◌, ◌≡◌
+
+pub mla_enc : encode (vec_mla32 3 2 1) ≡ some 0x4ea39441
+mla_enc = refl
+pub mla_dec : decode 0x4ea39441 ≡ some (vec_mla32 3 2 1)
+mla_dec = refl
+pub mla_high : decode 0x4ebf97df ≡ some (vec_mla32 31 30 31)
+mla_high = refl
+pub mla_bad_register : encode (vec_mla32 32 0 0) ≡ none
+mla_bad_register = refl
+pub mla_other_width_rejected : decode 0x4e639441 ≡ none
+mla_other_width_rejected = refl
+
+pub usra_enc : encode (vec_usra32 24 11 0) ≡ some 0x6f281560
+usra_enc = refl
+pub usra_dec : decode 0x6f281560 ≡ some (vec_usra32 24 11 0)
+usra_dec = refl
+pub usra1 : decode 0x6f3f1420 ≡ some (vec_usra32 1 1 0)
+usra1 = refl
+pub usra32 : decode 0x6f201420 ≡ some (vec_usra32 32 1 0)
+usra32 = refl
+pub usra_invalid0 : encode (vec_usra32 0 1 0) ≡ none
+usra_invalid0 = refl
+pub usra_invalid33 : encode (vec_usra32 33 1 0) ≡ none
+usra_invalid33 = refl
+pub usra_other_width_rejected : decode 0x6f181420 ≡ none
+usra_other_width_rejected = refl
+
+abbrev mla_state : Cpu Registers → (rm rn rd : ℕ) → Cpu Registers
+mla_state cpu rm rn rd = record cpu {registers =
+ advance (write_vec rd (Sm.vec_add 32 4 (cpu.registers.v rd)
+  (Sm.vec_mul 32 4 (cpu.registers.v rn) (cpu.registers.v rm))) cpu.registers)}
+abbrev usra_state : Cpu Registers → (shift rn rd : ℕ) → Cpu Registers
+usra_state cpu shift rn rd = record cpu {registers =
+ advance (write_vec rd (Sm.vec_add 32 4 (cpu.registers.v rd)
+  (Sm.vec_ushr 32 4 shift (cpu.registers.v rn))) cpu.registers)}
+pub mla_exact : (rights : Rights) (cpu : Cpu Registers) (rm rn rd : ℕ) →
+ exec_instr rights (vec_mla32 rm rn rd) cpu ≡ some (mla_state cpu rm rn rd)
+mla_exact _ _ _ _ _ = refl
+pub usra_exact : (rights : Rights) (cpu : Cpu Registers) (shift rn rd : ℕ) →
+ exec_instr rights (vec_usra32 shift rn rd) cpu ≡ some (usra_state cpu shift rn rd)
+usra_exact _ _ _ _ _ = refl
+pub mla_wraps :
+ Sm.vec_add 32 4 (Sm.pack_lanes 32 [ 0xffffffff, 0x80000000, 1, 0 ])
+  (Sm.vec_mul 32 4 (Sm.pack_lanes 32 [ 1, 2, 0xffffffff, 0x80000000 ]) (Sm.pack_lanes 32 [ 2, 0x80000000, 0xffffffff, 2 ]))
+   ≡ Sm.pack_lanes 32 [ 1, 0x80000000, 2, 0 ]
+mla_wraps = refl
+pub usra_wraps :
+ Sm.vec_add 32 4 (Sm.pack_lanes 32 [ 0xffffffff, 0x80000000, 1, 0 ])
+   (Sm.vec_ushr 32 4 24 (Sm.pack_lanes 32 [ 0xffffffff, 0x01000000, 0x80000000, 0x00ffffff ]))
+   ≡ Sm.pack_lanes 32 [ 254, 0x80000001, 129, 0 ]
+usra_wraps = refl
+pub usra_32_nochange :
+ Sm.vec_add 32 4 (Sm.pack_lanes 32 [ 0xffffffff, 0x80000000, 1, 0 ])
+   (Sm.vec_ushr 32 4 32 (Sm.pack_lanes 32 [ 0xffffffff, 0x01000000, 0x80000000, 0x00ffffff ]))
+   ≡ Sm.pack_lanes 32 [ 0xffffffff, 0x80000000, 1, 0 ]
+usra_32_nochange = refl
+
+-- All 32-bit lane values, not just fixed test vectors.
+pub unpack_pack4 : (a b c d : ℕ) → a < 2 ^ 32 → b < 2 ^ 32 → c < 2 ^ 32 → d < 2 ^ 32 →
+ Sm.unpack_lanes 32 4 (Sm.pack_lanes 32 [ a, b, c, d ]) ≡ [ a, b, c, d ]
+unpack_pack4 a b c d ba bb bc bd = grind_qf only (ba,bb,bc,bd)
+
+pub mla_one_lane : (a b c : ℕ) → (a + b * c % 2 ^ 32) % 2 ^ 32 ≡ (a + b * c) % 2 ^ 32
+mla_one_lane a b c = native.Nat.add-mod-mod a (b * c) (2 ^ 32)
+
+pub zip4 : (f : ℕ → ℕ → ℕ) (a0 a1 a2 a3 b0 b1 b2 b3 : ℕ) →
+ a0 < 2 ^ 32 → a1 < 2 ^ 32 → a2 < 2 ^ 32 → a3 < 2 ^ 32 →
+ b0 < 2 ^ 32 → b1 < 2 ^ 32 → b2 < 2 ^ 32 → b3 < 2 ^ 32 →
+ Sm.zip_lanes 32 4 f (Sm.pack_lanes 32 [ a0, a1, a2, a3 ]) (Sm.pack_lanes 32 [ b0, b1, b2, b3 ])
+   ≡ Sm.pack_lanes 32 [ f a0 b0, f a1 b1, f a2 b2, f a3 b3 ]
+zip4 f a0 a1 a2 a3 b0 b1 b2 b3 ba0 ba1 ba2 ba3 bb0 bb1 bb2 bb3 =
+ grind_qf only (ba0,ba1,ba2,ba3,bb0,bb1,bb2,bb3)
+
+pub pack_mla_exact : (a0 a1 a2 a3 b0 b1 b2 b3 c0 c1 c2 c3 : ℕ) →
+ a0 < 2 ^ 32 → a1 < 2 ^ 32 → a2 < 2 ^ 32 → a3 < 2 ^ 32 →
+ b0 < 2 ^ 32 → b1 < 2 ^ 32 → b2 < 2 ^ 32 → b3 < 2 ^ 32 →
+ c0 < 2 ^ 32 → c1 < 2 ^ 32 → c2 < 2 ^ 32 → c3 < 2 ^ 32 →
+ Sm.vec_add 32 4 (Sm.pack_lanes 32 [ a0, a1, a2, a3 ])
+    (Sm.vec_mul 32 4 (Sm.pack_lanes 32 [ b0, b1, b2, b3 ]) (Sm.pack_lanes 32 [ c0, c1, c2, c3 ]))
+   ≡ Sm.pack_lanes 32 [ a0 + b0 * c0, a1 + b1 * c1, a2 + b2 * c2, a3 + b3 * c3 ]
+pack_mla_exact a0 a1 a2 a3 b0 b1 b2 b3 c0 c1 c2 c3 ba0 ba1 ba2 ba3 bb0 bb1 bb2 bb3 bc0 bc1 bc2 bc3 =
+ let mul : Sm.vec_mul 32 4 (Sm.pack_lanes 32 [ b0,  b1,  b2,  b3 ]) (Sm.pack_lanes 32 [ c0,  c1,  c2,  c3 ]) ≡
+    Sm.pack_lanes 32 [ b0 * c0 % 2 ^ 32,  b1 * c1 % 2 ^ 32,  b2 * c2 % 2 ^ 32,  b3 * c3 % 2 ^ 32 ] =
+    zip4 (λ x y. (x * y) % 2 ^ 32) b0 b1 b2 b3 c0 c1 c2 c3 bb0 bb1 bb2 bb3 bc0 bc1 bc2 bc3 in
+ let plus = zip4 (λ x y. (x + y) % 2 ^ 32) a0 a1 a2 a3
+    (b0 * c0 % 2 ^ 32) (b1 * c1 % 2 ^ 32) (b2 * c2 % 2 ^ 32) (b3 * c3 % 2 ^ 32)
+    ba0 ba1 ba2 ba3 (native.Nat.mod-lt _ omega) (native.Nat.mod-lt _ omega) (native.Nat.mod-lt _ omega) (native.Nat.mod-lt _ omega) in
+ ap (Sm.vec_add 32 4 (Sm.pack_lanes 32 [ a0, a1, a2, a3 ])) mul
+ ∙ plus
+ ∙ rw (mla_one_lane a0 b0 c0, mla_one_lane a1 b1 c1, mla_one_lane a2 b2 c2, mla_one_lane a3 b3 c3)
+      (simp (native.Nat.mod-mod) refl)
+
+pub map4 : (f : ℕ → ℕ) (a0 a1 a2 a3 : ℕ) →
+ a0 < 2 ^ 32 → a1 < 2 ^ 32 → a2 < 2 ^ 32 → a3 < 2 ^ 32 →
+ Sm.map_lanes 32 4 f (Sm.pack_lanes 32 [ a0, a1, a2, a3 ])
+   ≡ Sm.pack_lanes 32 [ f a0, f a1, f a2, f a3 ]
+map4 f a0 a1 a2 a3 ba0 ba1 ba2 ba3 = grind_qf only (ba0,ba1,ba2,ba3)
+
+pub pack_usra24_exact : (a0 a1 a2 a3 b0 b1 b2 b3 : ℕ) →
+ a0 < 2 ^ 32 → a1 < 2 ^ 32 → a2 < 2 ^ 32 → a3 < 2 ^ 32 →
+ b0 < 2 ^ 32 → b1 < 2 ^ 32 → b2 < 2 ^ 32 → b3 < 2 ^ 32 →
+ Sm.vec_add 32 4 (Sm.pack_lanes 32 [ a0, a1, a2, a3 ])
+    (Sm.vec_ushr 32 4 24 (Sm.pack_lanes 32 [ b0, b1, b2, b3 ]))
+    ≡ Sm.pack_lanes 32 [ a0 + b0 / 2 ^ 24, a1 + b1 / 2 ^ 24, a2 + b2 / 2 ^ 24, a3 + b3 / 2 ^ 24 ]
+pack_usra24_exact a0 a1 a2 a3 b0 b1 b2 b3 ba0 ba1 ba2 ba3 bb0 bb1 bb2 bb3 =
+ let sh = map4 (λ x. x / 2 ^ 24) b0 b1 b2 b3 bb0 bb1 bb2 bb3 in
+ let plus = zip4 (λ x y. (x + y) % 2 ^ 32) a0 a1 a2 a3
+   (b0 / 2 ^ 24) (b1 / 2 ^ 24) (b2 / 2 ^ 24) (b3 / 2 ^ 24)
+   ba0 ba1 ba2 ba3 (omega only bb0) (omega only bb1) (omega only bb2) (omega only bb3) in
+ ap (Sm.vec_add 32 4 (Sm.pack_lanes 32 [ a0, a1, a2, a3 ])) sh
+ ∙ plus
+ ∙ simp (native.Nat.mod-mod) refl
