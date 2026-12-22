@@ -17,6 +17,7 @@ from Rattle.assembler.specs.Machine use stored
 from Rattle.assembler.specs.Lemmas.Bytes use Writes, stored_writes
 from RattleMiniArm64.Statements.PackedCasts use packed_data_code, frame_address_code, PackedCastPlan, packed_code
 from RattleMiniProof.Machine.Placed use past
+from RattleMini.Code use size_of
 from RattleMiniArm64Proof.A64.State use WordsWellFormed, BytesWellFormed, wf_after_set_gpr, stored_is_bytes
 from RattleMiniArm64Proof.Invariant use Activation, HasRegisters
 from RattleMiniArm64Proof.Placed use AtArm64, ends_low_arm64, size_of_emit_mod4, split_arm64, size_of_sub_imm_mod4, size_of_join_mod4
@@ -24,7 +25,7 @@ from RattleMiniArm64Proof.Step use Runs, emit_runs, runs_join, runs_conseq, plai
 from native.Bool use eqb
 from native.Nat use mod-mod
 from std.Bool use Bool, true, false
-from std.Option use some, some-injective
+from std.Option use some, some-injective, none
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
 from RattleDenotation.Context use has_type
@@ -49,7 +50,7 @@ from RattleLanguage.Value use int, float, aggregate, to_values
 from RattleLanguage.Operators use rounded_value
 from RattleMiniArm64Proof.Invariant use Described
 from RattleMiniArm64Proof.Simple use on_arm64
-from RattleMiniArm64Proof.PackedLaneHolds use signed_cast_store_holds, unsigned_cast_store_holds, signed_vector_holds, unsigned_vector_holds, rounded_int_bound, float_vector_typed
+from RattleMiniArm64Proof.PackedLaneHolds use signed_cast_store_holds, unsigned_cast_store_holds, signed_vector_holds, unsigned_vector_holds, rounded_int_bound, float_vector_typed, signed_vector_shape, unsigned_vector_shape
 from Prim.Native.Nat use suc
 from std.List use List, [], ◌∷◌
 
@@ -57,9 +58,21 @@ from RattleDenotation.Context use Context, concrete
 from RattleDenotation.Denotation use run_statement, finish_with, normally
 from RattleLanguage.Syntax use vector, each_lane, rounding_cast, copy
 from RattleLanguage.Value use fits
-from RattleTrees.Proofs.Tree use pure-bind
-from RattleTrees.Tree use pure
-from RattleMiniArm64Proof.TargetBridge use layout_of_as_x86
+from RattleTrees.Proofs.Tree use pure-bind, fault-bind
+from RattleTrees.Tree use pure, node
+from RattleTrees.Node use fault
+from RattleMiniArm64Proof.TargetBridge use layout_of_as_x86, ctx_as_x86, concrete_as_x86, has_type_as_x86, as_x86
+
+from RattleMiniArm64.Statements.PackedCasts use plan_cast, plan_cast_sound, packed_source_ty, source_type_sound, target_type_sound, packed_statement
+from RattleMiniArm64Proof.Host use mini_abi
+from RattleMiniArm64Proof.Invariant use GoalArm64
+from RattleMiniArm64Proof.Simple use access, bounds
+from RattleMiniArm64Proof.A64.State use all_read_of_in, all_write_of_in
+from RattleMiniProof.Objects.Typing use is_of_type
+from RattleMiniProof.Objects.Claims use IsOf
+from RattleLanguage.Layout use layout_of, Layout
+from RattleLanguage.Types use Declarations
+from Prim.Native.Nat use zero
 
 abbrev pub load_i : Instr
 load_i = load_store_simd 16 true (unsigned_off 0) 0 0
@@ -617,3 +630,122 @@ mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} wher
             ∙ ap (λ sg. stored 16 (now.cpu.registers.x r_fp - plan.target_depth)
                   (trunc 128 (cast_lanes sg (trunc 128 (read_le 16 now.cpu.bytes
                     (now.cpu.registers.x r_fp - plan.source_depth))))) now.cpu.bytes) (sym sign)) result))
+
+-- A successful frame plan for either packed integer type implies a positive
+-- layout depth. No new limits are imposed on the compiler.
+pub packed_positive_depth : (d : Declarations) (signed : Bool) (layout : Layout)
+    → layout_of d (packed_source_ty signed) ≡ some layout
+    → (depth : ℕ) × d.limits.max_type_depth ≡ suc depth
+packed_positive_depth d signed layout found =
+    let decide : (n : ℕ) → d.limits.max_type_depth ≡ n
+            → (depth : ℕ) × d.limits.max_type_depth ≡ suc depth =
+        elim [
+          | zero ↦ λ eq.
+              let missing : layout_of d (packed_source_ty signed) ≡ none =
+                  elim signed as (λ flag. layout_of d (packed_source_ty flag) ≡ none) [
+                    true ↦ rw eq refl | false ↦ rw eq refl ] in
+              absurd (cc only (found, missing))
+          | suc n ↦ λ eq. (n, eq)
+        ] in
+    decide d.limits.max_type_depth refl
+
+mod _ {image_base : ℕ} (this : Activation image_base) {goal : GoalArm64 this} where
+  abbrev machine : RattleFunction.Processor.Processor
+  machine = arm64 (mini_abi image_base this.host.places)
+
+  pub recognized_packed_runs : (signed : Bool) (src dst : Local) (candidate : PackedCastPlan)
+      (from : ℕ) (now : State machine) (value : Value)
+      {scope : Scope this} {locals : Locals} {h : Heap}
+      → plan_cast this.prepared.plan signed src dst ≡ some candidate
+      → locals src ≡ some value
+      → (ready : Ready this scope locals h.memory now.cpu)
+      → IsWellFormed this.host.setting h.memory now.cpu.bytes
+      → now.memory ≡ h.memory
+      → now.touched ≡ h.touched
+      → AtArm64 this.host.setting.image (packed_code candidate) from
+      → (changed : Locals)
+        × (run_statement this.prepared.context (local_types this.prepared.f) (packed_statement signed src dst) locals ≡ pure (normally changed))
+        × Runs {setting = this.host.setting} {Goal = goal} (packed_code candidate) from now
+          λ cpu. Ready this scope changed h.memory cpu × (eqb cpu.registers.fpcr 0 ≡ true)
+  recognized_packed_runs signed src dst candidate from now value {scope = scope} {locals = locals} {h = h}
+      accepted source ready wf memory touched placed =
+      let (input, output, in_home, out_home, valid, planned) =
+          plan_cast_sound this.prepared.plan signed src dst candidate accepted in
+      let in_type = source_type_sound signed input (grind_qf only valid) in
+      let out_type = target_type_sound output (grind_qf only valid) in
+      let in_size : input.size ≡ 16 = grind_qf only valid in
+      let out_size : output.size ≡ 16 = grind_qf only valid in
+      let in_depth : input.depth ≡ candidate.source_depth = ap (λ p. p.source_depth) planned in
+      let out_depth : output.depth ≡ candidate.target_depth = ap (λ p. p.target_depth) planned in
+      let sign : candidate.signed ≡ signed = sym (ap (λ p. p.signed) planned) in
+      let ctx = this.prepared.context in
+      let d = ctx.declarations in
+      let old = ready.frame.has_values src value source in
+      let (ty, layout, listed, concrete_in, has_layout, _, _, _) =
+          this.prepared.is_planned.is_home src input in_home in
+      let same_ty = some-injective _ _ (sym listed ∙ old.has_type_listed) in
+      let typed : has_type ctx value ty ≡ true = rw same_ty old.is_typed in
+      let has_type_x86 = has_type_as_x86 ctx (on_arm64 this) value ty ∙ typed in
+      let concrete_x86 = concrete_as_x86 ctx (on_arm64 this) ty ∙ concrete_in ∙ ap some in_type in
+      let actual = is_of_type (ctx_as_x86 ctx) value ty (packed_source_ty signed) concrete_x86 has_type_x86 in
+      let (depth, sized) = packed_positive_depth d signed layout
+          (subst (λ own. layout_of d own ≡ some layout) in_type has_layout) in
+      let src_room = bounds this src input in_home in
+      let dst_room = bounds this dst output out_home in
+      let src_ok : candidate.source_depth ≤ now.cpu.registers.x r_fp =
+          omega only (src_room, ready.registers.fp, in_depth) in
+      let dst_ok : candidate.target_depth ≤ now.cpu.registers.x r_fp =
+          omega only (dst_room, ready.registers.fp, out_depth) in
+      let readable : all_read (plain_rights machine this.host.setting now) (now.cpu.registers.x r_fp - candidate.source_depth) 16 ≡ true =
+          all_read_of_in {setting = this.host.setting} {now = now} (now.cpu.registers.x r_fp - candidate.source_depth) 16 λ addr lo hi.
+              let allowed = (access this {h = h} ready wf src input in_home).0 addr
+                  (omega only (lo, src_room, ready.registers.fp, in_depth))
+                  (omega only (hi, src_room, ready.registers.fp, in_depth, in_size)) in
+              grind_qf only (allowed, memory, touched) in
+      let writable : all_write (plain_rights machine this.host.setting now) (now.cpu.registers.x r_fp - candidate.target_depth) 16 ≡ true =
+          all_write_of_in {setting = this.host.setting} {now = now} (now.cpu.registers.x r_fp - candidate.target_depth) 16 λ addr lo hi.
+              let allowed = (access this {h = h} ready wf dst output out_home).1 addr
+                  (omega only (lo, dst_room, ready.registers.fp, out_depth))
+                  (omega only (hi, dst_room, ready.registers.fp, out_depth, out_size)) in
+              grind_qf only (allowed, memory, touched) in
+      let process : (flag : Bool) → candidate.signed ≡ flag
+          → IsOf (as_x86 d) value (packed_source_ty flag)
+          → (changed : Locals)
+            × (run_statement ctx (local_types this.prepared.f) (packed_statement flag src dst) locals ≡ pure (normally changed))
+            × Runs {setting = this.host.setting} {Goal = goal} (packed_code candidate) from now
+              λ cpu. Ready this scope changed h.memory cpu × (eqb cpu.registers.fpcr 0 ≡ true) =
+          elim [
+            | true ↦ λ sign typed.
+              let (a, b, c, e, shape) = signed_vector_shape d value depth sized typed in
+              let (_, _, _, _, _, _, _, _, changed, result, runs) = signed_packed_ready this candidate from now
+                 {h = h} ready wf src dst input output a b c e depth sized in_home out_home
+                 in_depth out_depth out_size out_type sign (source ∙ ap some shape) wf.has_bytes src_ok dst_ok readable writable placed in
+              (changed, result, runs)
+            | false ↦ λ sign typed.
+              let (a, b, c, e, shape) = unsigned_vector_shape d value depth sized typed in
+              let (_, _, _, _, _, _, _, _, changed, result, runs) = unsigned_packed_ready this candidate from now
+                 {h = h} ready wf src dst input output a b c e depth sized in_home out_home
+                 in_depth out_depth out_size out_type sign (source ∙ ap some shape) wf.has_bytes src_ok dst_ok readable writable placed in
+              (changed, result, runs)
+          ] in
+      process signed sign actual
+
+-- An absent source is a MIR fault, not an uninitialized native read.
+pub packed_missing : (signed : Bool) (ctx : Context) (types : List Ty)
+    (locals : Locals) (src dst : Local) (destination : Ty)
+    → get_elem? types dst ≡ some destination
+    → concrete ctx destination ≡ some (simd_of (scalar (Ty.float binary32)) 4)
+    → locals src ≡ none
+    → run_statement ctx types (packed_statement signed src dst) locals ≡ node fault
+packed_missing true ctx types locals src dst destination listed concrete_dest missing =
+    rw (listed, concrete_dest, missing) (simp (pure-bind, fault-bind) refl)
+packed_missing false ctx types locals src dst destination listed concrete_dest missing =
+    rw (listed, concrete_dest, missing) (simp (pure-bind, fault-bind) refl)
+
+pub packed_size_mod4 : (candidate : PackedCastPlan) → size_of (packed_code candidate) % 4 ≡ 0
+packed_size_mod4 candidate =
+    size_of_join_mod4 _ _
+      (size_of_join_mod4 _ _
+        (size_of_sub_imm_mod4 0 r_fp candidate.source_depth scratch0)
+        (size_of_sub_imm_mod4 1 r_fp candidate.target_depth scratch0))
+      (size_of_join_mod4 _ _ (size_of_emit_mod4 _) (size_of_join_mod4 _ _ (size_of_emit_mod4 _) (size_of_emit_mod4 _)))

@@ -50,7 +50,7 @@ from RattleMiniArm64.A64 use jump_if_zero, r_acc, word_code
 from RattleMiniArm64.Code use emit, jump, jump_back, jump_size
 from RattleMiniArm64.Commands use branch_code, command_code, jump_over
 from RattleMiniArm64.Control use
-    before as offset_before, run_arms as compile_arms, run_body as compile_body,
+    simply, before as offset_before, run_arms as compile_arms, run_body as compile_body,
     run_statement as compile_statement
 from RattleMiniArm64.Statements.Calls use go_to
 from RattleMiniArm64Proof.A64 use jump_if_zero_runs, size_of_into_mod4, word_code_runs
@@ -81,6 +81,8 @@ from RattleMiniArm64Proof.Simple use
     after_scratch, assignment_done, faulted, from_operands, is_scalar, on_arm64, reads, scalar_done,
     scene, selection
 from RattleMiniArm64Proof.Step use jump_back_step, jump_runs, step_det
+from RattleMiniArm64Proof.PackedCasts use recognized_packed_runs, packed_missing, packed_size_mod4
+from RattleMiniArm64.Statements.PackedCasts use PackedCastPlan, packed_code, packed_statement, recognize, recognize_sound, plan_cast, plan_cast_sound, target_type_sound
 from RattleMiniArm64Proof.Storage use begin, release
 from RattleMiniArm64Proof.TargetBridge use ctx_as_arm64_eq, ctx_as_x86, read_as_x86
 from RattleMiniArm64Proof.Vectors use vector_runs
@@ -106,7 +108,7 @@ from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, some, some-injective
-from std.Path use ap, fun_ext, refl, subst⁻¹, ◌∙◌, ◌≡◌
+from std.Path use ap, fun_ext, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
 mod _ {image_base : ℕ} {host : Host image_base} (links : Linkage host) where
   abbrev by_command : Rvalue → Bool
@@ -146,7 +148,8 @@ mod _ {image_base : ℕ} {host : Host image_base} (context : Context) (plan : Pl
     supports_body (store name a ⨾ tail) =
         is_some (simple context plan host.places (store name a)) && supports_body tail
     supports_body (vector target kind ⨾ tail) =
-        is_some (simple context plan host.places (vector target kind)) && supports_body tail
+        (is_some (simple context plan host.places (vector target kind))
+          || is_some (recognize plan (vector target kind))) && supports_body tail
     supports_body (bulk target kind operands ⨾ tail) =
         is_some (simple context plan host.places (bulk target kind operands)) && supports_body tail
     supports_body (read_constant target (known term) trait index ⨾ tail) =
@@ -819,6 +822,58 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
               ]
           refl
 
+    -- The existing scalar/vector path still has priority. Only the narrow
+    -- recognised packed cast selects the new verified native statement.
+    packed_selected : (signed : Bool) (src dst : Local) (candidate : PackedCastPlan)
+        (exits : List ℕ) (position : ℕ)
+        → simple this.prepared.context this.prepared.plan this.host.places
+            (packed_statement signed src dst) ≡ none
+        → recognize this.prepared.plan (packed_statement signed src dst) ≡ some candidate
+        → statement_at scope exits (packed_statement signed src dst) position ≡ packed_code candidate
+    unfolding compile_statement simply
+    packed_selected true src dst candidate exits position missing accepted = rw (missing, accepted) refl
+    packed_selected false src dst candidate exits position missing accepted = rw (missing, accepted) refl
+
+    packed_correct : (signed : Bool) (src dst : Local) (candidate : PackedCastPlan)
+        → simple this.prepared.context this.prepared.plan this.host.places
+            (packed_statement signed src dst) ≡ none
+        → recognize this.prepared.plan (packed_statement signed src dst) ≡ some candidate
+        → plan_cast this.prepared.plan signed src dst ≡ some candidate
+        → CorrectStatement (packed_statement signed src dst)
+    packed_correct signed src dst candidate missing recognized accepted exits position rest locals pc placed next h cpu
+          ready cur thread mem frames touched current at_pc =
+        assumes λ valid.
+          let stmt = packed_statement signed src dst in
+          let compiled = packed_selected signed src dst candidate exits position missing recognized in
+          let placed_p = subst (λ code. AtArm64 this.host.setting.image code pc) compiled placed in
+          let end_eq = ap (λ code. past code pc) compiled in
+          let fall = subst (Falls rest) end_eq next.falls in
+          let aligned : past (packed_code candidate) pc % 4 ≡ 0 =
+              omega only (packed_size_mod4 candidate, placed_p.aligned) in
+          let now = subst⁻¹ (Ready this scope locals h.memory) current ready in
+          let wf : IsWellFormed this.host.setting h.memory cur.cpu.bytes = rw (← mem) valid.0 in
+          let (_, output, _, out_home, valid_cast, _) =
+              plan_cast_sound this.prepared.plan signed src dst candidate accepted in
+          let (ty, _, listed, concrete_out, _, _, _, _) =
+              this.prepared.is_planned.is_home dst output out_home in
+          let out_type = target_type_sound output (grind_qf only valid_cast) in
+          let concrete_dest = concrete_out ∙ ap some out_type in
+          by_option (locals src)
+            (λ absent.
+              let fails = packed_missing signed this.prepared.context (local_types this.prepared.f)
+                  locals src dst ty listed concrete_dest absent in
+              faulted this scope Stop h pc cpu cur (rw (fails, fault-bind rest) at thread) mem frames touched current at_pc)
+            λ value present.
+              let (changed, semantic, run) = recognized_packed_runs this {goal = Stop} signed src dst candidate
+                  pc cur value {h = h} accepted present now wf mem touched placed_p in
+              let thread_changed : cur.thread ≡ resumed (rest (normally changed)) this.site.callers =
+                  rw (semantic, pure-bind (normally changed) rest) at thread in
+              run (rw current at_pc)
+                λ later meta after (ready_after, _).
+                  fall aligned changed h later.cpu ready_after later
+                    (meta.thread ∙ thread_changed) (meta.memory ∙ mem) (meta.frames ∙ frames)
+                    (meta.touched ∙ touched) refl after
+
     simple_statement : (stmt : Statement) (command : Command)
         → simple this.prepared.context this.prepared.plan this.host.places stmt ≡ some command
         → IsDoneBy this scope stmt command
@@ -1094,13 +1149,20 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
           (grind_qf only ok) (body_correct scope tail)
     body_correct scope (vector target kind ⨾ tail) ok =
         let stmt = vector target kind in
-        let (command, compiled) =
-          some_found (simple this.prepared.context this.prepared.plan this.host.places stmt)
-            (grind_qf only ok) in
-        sequence scope stmt tail refl
-          (simple_statement scope stmt command compiled
-            (vector_runs this scope target kind command compiled))
-          (grind_qf only ok) (body_correct scope tail)
+        by_option (simple this.prepared.context this.prepared.plan this.host.places stmt)
+          (λ missing.
+            let (candidate, accepted) = some_found (recognize this.prepared.plan stmt)
+                (grind_qf only (missing, ok)) in
+            let (signed, src, dst, same, plan) = recognize_sound this.prepared.plan stmt candidate accepted in
+            let runs : CorrectStatement scope stmt =
+                subst (CorrectStatement scope) (sym same)
+                  (packed_correct scope signed src dst candidate (rw (← same) missing) (rw (← same) accepted) plan) in
+            sequence scope stmt tail refl runs (grind_qf only ok) (body_correct scope tail))
+          λ command compiled.
+            sequence scope stmt tail refl
+              (simple_statement scope stmt command compiled
+                (vector_runs this scope target kind command compiled))
+              (grind_qf only ok) (body_correct scope tail)
     body_correct scope (bulk target kind operands ⨾ tail) ok =
         let stmt = bulk target kind operands in
         let (command, compiled) =

@@ -9,13 +9,13 @@ from RattleArm64.Syntax use load_store_simd, unsigned_off, vec_icvtf32
 from RattleIeee.Float use binary32
 from RattleLanguage.Options use bind, only_if, ◌>>=◌
 from RattleLanguage.Proofs.Options use bind_found, only_if_found
-from std.Path use ◌≡◌
+from std.Path use ◌≡◌, ap, refl
 from RattleLanguage.Syntax use Local, Statement, Ty, i32, u32, strict, copy, vector, each_lane, rounding_cast
-from RattleLanguage.Types use scalar, simd_of
+from RattleLanguage.Types use Concrete, scalar, simd_of
 from RattleMini.Frames use Plan, Home
 from RattleMiniArm64.A64 use r_fp
 from RattleMiniArm64.Code use Code, emit, lea_below, ◌++◌
-from native.Bool use eqb, leb
+from native.Bool use eqb, leb, eqb-eq-true_iff
 from std.Bool use Bool, true, false, not, ◌&&◌, ◌||◌
 from std.Option use Option, some, none
 
@@ -88,3 +88,38 @@ frame_address_code plan =
 
 abbrev pub packed_code : PackedCastPlan → Code
 packed_code plan = frame_address_code plan ++ packed_data_code plan.signed
+
+-- Reflect the recognizer's Boolean type tests into exact MIR type equalities.
+abbrev pub packed_source_ty : Bool → Concrete
+packed_source_ty true = simd_of (scalar (Ty.int i32)) 4
+packed_source_ty false = simd_of (scalar (Ty.int u32)) 4
+
+pub source_type_sound : (signed : Bool) (home : Home)
+    → source_type signed home ≡ true
+    → home.type ≡ packed_source_ty signed
+source_type_sound true (record {type = simd_of (scalar (Ty.int i32)) count; ..}) accepted =
+    ap (simd_of (scalar (Ty.int i32))) ((eqb-eq-true_iff count 4).0 accepted)
+source_type_sound false (record {type = simd_of (scalar (Ty.int u32)) count; ..}) accepted =
+    ap (simd_of (scalar (Ty.int u32))) ((eqb-eq-true_iff count 4).0 accepted)
+source_type_sound _ _ never = absurd (cc only never)
+
+pub target_type_sound : (home : Home)
+    → target_type home ≡ true
+    → home.type ≡ simd_of (scalar (Ty.float binary32)) 4
+target_type_sound (record {type = simd_of (scalar (Ty.float binary32)) count; ..}) accepted =
+    ap (simd_of (scalar (Ty.float binary32))) ((eqb-eq-true_iff count 4).0 accepted)
+target_type_sound _ never = absurd (cc only never)
+
+abbrev pub packed_statement : Bool → Local → Local → Statement
+packed_statement true src dst = vector dst (each_lane (rounding_cast strict (Ty.int i32) (Ty.float binary32) (copy src)))
+packed_statement false src dst = vector dst (each_lane (rounding_cast strict (Ty.int u32) (Ty.float binary32) (copy src)))
+
+pub recognize_sound : (plan : Plan) (stmt : Statement) (candidate : PackedCastPlan)
+    → recognize plan stmt ≡ some candidate
+    → (signed : Bool) × (src dst : Local) × (stmt ≡ packed_statement signed src dst)
+      × (plan_cast plan signed src dst ≡ some candidate)
+recognize_sound plan (vector dst (each_lane (rounding_cast strict (Ty.int i32) (Ty.float binary32) (copy src)))) candidate accepted =
+    (true, src, dst, refl, accepted)
+recognize_sound plan (vector dst (each_lane (rounding_cast strict (Ty.int u32) (Ty.float binary32) (copy src)))) candidate accepted =
+    (false, src, dst, refl, accepted)
+recognize_sound _ _ _ never = absurd (cc only never)

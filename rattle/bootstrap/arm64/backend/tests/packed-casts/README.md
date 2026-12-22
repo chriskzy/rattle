@@ -146,3 +146,21 @@ arbitrary foreign callers or FFI that can change FPCR.
 Cold full library: 52 modules, 1,551 declarations, zero rejected/holes,
 52,278 kernel checks. This is still proof integration, not an enabled
 source compiler path or an end-to-end runtime benchmark.
+
+### Normal Control selection
+
+The ordinary ARM64 backend now selects the verified packed fallback for
+the exact four-lane strict i32/u32-to-binary32 MIR statement, only when
+the pre-existing simple path does not provide code. Recognizer acceptance
+reflects the exact source and destination types, valid disjoint homes
+and sizes. A typed source is decoded into four lanes by the existing
+layout round-trip; an absent source follows the ordinary fault path.
+The proof establishes actual frame rights, default FPCR, MIR execution
+and the continuation's Ready invariant. All other unsupported shapes
+remain unsupported.
+
+Cold full ARM64 proof library: 52 modules, 1,560 declarations, zero
+rejected/holes, 52,303 kernel checks. The native candidate regression
+passed all 1,048,576 scalar-oracle lanes. This establishes backend
+selection; ordinary source frontend and end-to-end performance need
+their own separate tests.

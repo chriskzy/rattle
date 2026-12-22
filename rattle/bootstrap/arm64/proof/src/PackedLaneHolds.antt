@@ -39,6 +39,18 @@ from RattleArm64.PackedCast use int_round_not_nan
 from RattleLanguage.Syntax use IntTy
 from native.Bool use ltb
 
+from RattleLanguage.Target use x86_64, little_endian
+from RattleLanguage.Bytes use read_number, from_offset
+from RattleLanguage.Layout use Layout, layout_of
+from RattleLanguage.Layout.Scalars use int_layout
+from RattleLanguage.Layout.Shapes use aggregate_layout, array_shape, decode_fields, elements
+from RattleLanguage.Value use Values, next_value, no_values
+from RattleLanguage.Proofs.Layout use layout_sound
+from RattleLanguage.Proofs.Options use bind_found
+from RattleLanguage.Options use bind
+from RattleMiniProof.Objects.Claims use IsOf
+from RattleMiniProof.Objects.Typing use encoding_of
+
 mod _ (d : Declarations) (arm : d.target ≡ apple_arm64)
     (Describes : Provenance → Type 0) (memory : Memory) where
   -- The four-byte word read by the CPU is precisely the typed scalar local
@@ -485,3 +497,108 @@ mod _ (d : Declarations) (arm : d.target ≡ apple_arm64)
           (rounded_int_bound u32 a fa ra) (rounded_int_bound u32 b fb rb)
           (rounded_int_bound u32 c fc rc) (rounded_int_bound u32 e fe re) in
       (fa, fb, fc, fe, ra, rb, rc, re, rw packed result)
+
+-- Recover the four concrete MIR integer lanes from any well-typed vector,
+-- including a value obtained from an arbitrary ordinary local.
+pub signed_vector_shape : (d : Declarations) (v : Value) (depth : ℕ)
+    → d.limits.max_type_depth ≡ suc depth
+    → IsOf (as_x86 d) v (simd_of (scalar (Ty.int i32)) 4)
+    → (a b c e : ℤ) × v ≡ aggregate (simd_of (scalar (Ty.int i32)) 4) 0
+        (to_values [ int i32 a, int i32 b, int i32 c, int i32 e ])
+signed_vector_shape d v depth sized typed =
+    let dec = as_x86 d in
+    let vector_type = simd_of (scalar (Ty.int i32)) 4 in
+    let (layout, bytes, found, encodes) = encoding_of dec v vector_type typed in
+    let exact_layout = aggregate_layout x86_64 vector_type
+          (record (array_shape (int_layout x86_64 i32) 4) { align = 16 }) in
+    let expected : layout_of dec vector_type ≡ some exact_layout = rw sized refl in
+    let layout_eq = some-injective _ _ (sym found ∙ expected) in
+    let decoded = (layout_sound dec vector_type layout found).round_trip v 0 bytes bytes encodes (λ _ _. refl) in
+    let success : exact_layout.decode bytes ≡ some v =
+        subst (λ (it : Layout). it.decode bytes ≡ some v) layout_eq decoded.0 in
+    let fields = elements (int_layout x86_64 i32) 0 4 in
+    let exact : exact_layout.decode bytes ≡ bind (decode_fields fields bytes) (λ vs. some (aggregate vector_type 0 vs)) = refl in
+    let (vs, decoded_all, result) = bind_found (decode_fields fields bytes)
+          (λ vs. some (aggregate vector_type 0 vs)) (sym exact ∙ success) in
+    let lane = int_layout x86_64 i32 in
+    let tail_a = elements lane 4 3 in
+    let tail_b = elements lane 8 2 in
+    let tail_c = elements lane 12 1 in
+    let (va, a_ok, more) = bind_found (lane.decode (from_offset 0 bytes))
+          (λ val. bind (decode_fields tail_a bytes) λ vals. some (next_value val vals)) decoded_all in
+    let (vb_tail, tail_ok, eq_a) = bind_found (decode_fields tail_a bytes) (λ vals. some (next_value va vals)) more in
+    let (vb, b_ok, more_b) = bind_found (lane.decode (from_offset 4 bytes))
+          (λ val. bind (decode_fields tail_b bytes) λ vals. some (next_value val vals)) tail_ok in
+    let (vc_tail, tail_b_ok, eq_b) = bind_found (decode_fields tail_b bytes) (λ vals. some (next_value vb vals)) more_b in
+    let (vc, c_ok, more_c) = bind_found (lane.decode (from_offset 8 bytes))
+          (λ val. bind (decode_fields tail_c bytes) λ vals. some (next_value val vals)) tail_b_ok in
+    let (ve_tail, tail_c_ok, eq_c) = bind_found (decode_fields tail_c bytes) (λ vals. some (next_value vc vals)) more_c in
+    let (ve, e_ok, eq_e) = bind_found (lane.decode (from_offset 12 bytes))
+          (λ val. some (next_value val no_values)) tail_c_ok in
+    let (a, _, a_val) = bind_found (read_number little_endian 4 (from_offset 0 bytes)) (λ bits. some (int i32 (from_bits i32 bits))) a_ok in
+    let (b, _, b_val) = bind_found (read_number little_endian 4 (from_offset 4 bytes)) (λ bits. some (int i32 (from_bits i32 bits))) b_ok in
+    let (c, _, c_val) = bind_found (read_number little_endian 4 (from_offset 8 bytes)) (λ bits. some (int i32 (from_bits i32 bits))) c_ok in
+    let (e, _, e_val) = bind_found (read_number little_endian 4 (from_offset 12 bytes)) (λ bits. some (int i32 (from_bits i32 bits))) e_ok in
+    let fields_eq : vs ≡ to_values [ int i32 (from_bits i32 a), int i32 (from_bits i32 b), int i32 (from_bits i32 c), int i32 (from_bits i32 e) ] =
+        sym (some-injective _ _ eq_a)
+        ∙ ap (next_value va) (sym (some-injective _ _ eq_b))
+        ∙ ap (λ tail. next_value va (next_value vb tail)) (sym (some-injective _ _ eq_c))
+        ∙ ap (λ tail. next_value va (next_value vb (next_value vc tail))) (sym (some-injective _ _ eq_e))
+        ∙ ap (λ x. to_values [ x, vb, vc, ve ]) (sym (some-injective _ _ a_val))
+        ∙ ap (λ x. to_values [ int i32 (from_bits i32 a), x, vc, ve ]) (sym (some-injective _ _ b_val))
+        ∙ ap (λ x. to_values [ int i32 (from_bits i32 a), int i32 (from_bits i32 b), x, ve ]) (sym (some-injective _ _ c_val))
+        ∙ ap (λ x. to_values [ int i32 (from_bits i32 a), int i32 (from_bits i32 b), int i32 (from_bits i32 c), x ]) (sym (some-injective _ _ e_val)) in
+    (from_bits i32 a, from_bits i32 b, from_bits i32 c, from_bits i32 e,
+        sym (some-injective _ _ result) ∙ ap (aggregate vector_type 0) fields_eq)
+
+
+pub unsigned_vector_shape : (d : Declarations) (v : Value) (depth : ℕ)
+    → d.limits.max_type_depth ≡ suc depth
+    → IsOf (as_x86 d) v (simd_of (scalar (Ty.int u32)) 4)
+    → (a b c e : ℤ) × v ≡ aggregate (simd_of (scalar (Ty.int u32)) 4) 0
+        (to_values [ int u32 a, int u32 b, int u32 c, int u32 e ])
+unsigned_vector_shape d v depth sized typed =
+    let dec = as_x86 d in
+    let vector_type = simd_of (scalar (Ty.int u32)) 4 in
+    let (layout, bytes, found, encodes) = encoding_of dec v vector_type typed in
+    let exact_layout = aggregate_layout x86_64 vector_type
+          (record (array_shape (int_layout x86_64 u32) 4) { align = 16 }) in
+    let expected : layout_of dec vector_type ≡ some exact_layout = rw sized refl in
+    let layout_eq = some-injective _ _ (sym found ∙ expected) in
+    let decoded = (layout_sound dec vector_type layout found).round_trip v 0 bytes bytes encodes (λ _ _. refl) in
+    let success : exact_layout.decode bytes ≡ some v =
+        subst (λ (it : Layout). it.decode bytes ≡ some v) layout_eq decoded.0 in
+    let fields = elements (int_layout x86_64 u32) 0 4 in
+    let exact : exact_layout.decode bytes ≡ bind (decode_fields fields bytes) (λ vs. some (aggregate vector_type 0 vs)) = refl in
+    let (vs, decoded_all, result) = bind_found (decode_fields fields bytes)
+          (λ vs. some (aggregate vector_type 0 vs)) (sym exact ∙ success) in
+    let lane = int_layout x86_64 u32 in
+    let tail_a = elements lane 4 3 in
+    let tail_b = elements lane 8 2 in
+    let tail_c = elements lane 12 1 in
+    let (va, a_ok, more) = bind_found (lane.decode (from_offset 0 bytes))
+          (λ val. bind (decode_fields tail_a bytes) λ vals. some (next_value val vals)) decoded_all in
+    let (vb_tail, tail_ok, eq_a) = bind_found (decode_fields tail_a bytes) (λ vals. some (next_value va vals)) more in
+    let (vb, b_ok, more_b) = bind_found (lane.decode (from_offset 4 bytes))
+          (λ val. bind (decode_fields tail_b bytes) λ vals. some (next_value val vals)) tail_ok in
+    let (vc_tail, tail_b_ok, eq_b) = bind_found (decode_fields tail_b bytes) (λ vals. some (next_value vb vals)) more_b in
+    let (vc, c_ok, more_c) = bind_found (lane.decode (from_offset 8 bytes))
+          (λ val. bind (decode_fields tail_c bytes) λ vals. some (next_value val vals)) tail_b_ok in
+    let (ve_tail, tail_c_ok, eq_c) = bind_found (decode_fields tail_c bytes) (λ vals. some (next_value vc vals)) more_c in
+    let (ve, e_ok, eq_e) = bind_found (lane.decode (from_offset 12 bytes))
+          (λ val. some (next_value val no_values)) tail_c_ok in
+    let (a, _, a_val) = bind_found (read_number little_endian 4 (from_offset 0 bytes)) (λ bits. some (int u32 (from_bits u32 bits))) a_ok in
+    let (b, _, b_val) = bind_found (read_number little_endian 4 (from_offset 4 bytes)) (λ bits. some (int u32 (from_bits u32 bits))) b_ok in
+    let (c, _, c_val) = bind_found (read_number little_endian 4 (from_offset 8 bytes)) (λ bits. some (int u32 (from_bits u32 bits))) c_ok in
+    let (e, _, e_val) = bind_found (read_number little_endian 4 (from_offset 12 bytes)) (λ bits. some (int u32 (from_bits u32 bits))) e_ok in
+    let fields_eq : vs ≡ to_values [ int u32 (from_bits u32 a), int u32 (from_bits u32 b), int u32 (from_bits u32 c), int u32 (from_bits u32 e) ] =
+        sym (some-injective _ _ eq_a)
+        ∙ ap (next_value va) (sym (some-injective _ _ eq_b))
+        ∙ ap (λ tail. next_value va (next_value vb tail)) (sym (some-injective _ _ eq_c))
+        ∙ ap (λ tail. next_value va (next_value vb (next_value vc tail))) (sym (some-injective _ _ eq_e))
+        ∙ ap (λ x. to_values [ x, vb, vc, ve ]) (sym (some-injective _ _ a_val))
+        ∙ ap (λ x. to_values [ int u32 (from_bits u32 a), x, vc, ve ]) (sym (some-injective _ _ b_val))
+        ∙ ap (λ x. to_values [ int u32 (from_bits u32 a), int u32 (from_bits u32 b), x, ve ]) (sym (some-injective _ _ c_val))
+        ∙ ap (λ x. to_values [ int u32 (from_bits u32 a), int u32 (from_bits u32 b), int u32 (from_bits u32 c), x ]) (sym (some-injective _ _ e_val)) in
+    (from_bits u32 a, from_bits u32 b, from_bits u32 c, from_bits u32 e,
+        sym (some-injective _ _ result) ∙ ap (aggregate vector_type 0) fields_eq)

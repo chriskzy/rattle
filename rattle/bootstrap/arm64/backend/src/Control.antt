@@ -14,7 +14,7 @@ from RattleLanguage.Syntax use
     Arms, Body, Function, FunctionId, FunctionRef, Intrinsic, Operand, Rvalue, Statement, abort,
     arm, assign, atomic_load, atomic_store, block, call, compare_exchange, exit, fence, fetch,
     intrinsic, label, loop, otherwise, return, skip, swap, switch, unreachable, with_storage,
-    with_witness, ◌⨾◌
+    with_witness, vector, ◌⨾◌
 from RattleLanguage.Types use Concrete, Declarations
 from RattleLanguage.Value use Callee
 from RattleMini.Control use
@@ -34,6 +34,7 @@ from RattleMiniArm64.Statements.Atomics use
 from RattleMiniArm64.Statements.Calls use
     function_call, go_to, keep_result, prologue, return_code, routine_call, stub
 from RattleMiniArm64.Statements.Floats use float_code
+from RattleMiniArm64.Statements.PackedCasts use recognize, packed_code
 from native.Bool use leb
 from native.List use get_elem?, length
 from std.Bool use Bool, false, true
@@ -106,6 +107,8 @@ mod _ (places : Places) (context : Context) (plan : Plan) (result : Concrete) wh
       | none ↦ invalid
     ]
     run_statement (return a) _ _ _ = or_invalid (return_code context plan places result a)
+    run_statement (vector target kind) _ _ _ =
+        simply (vector target kind) λ _. bind (recognize plan (vector target kind)) λ candidate. some (packed_code candidate)
     run_statement (label _) _ _ _ = nothing
     run_statement (abort kind) _ _ _ = go_to places (trap_for kind)
     run_statement unreachable _ _ _ = nothing
