@@ -44,7 +44,10 @@ int main(int argc, char **argv) {
   void *f[3] = {0};
   char path[2048];
   unsigned n = 0;
-  if (k < 4) {
+#ifndef ALL_BASELINES
+  if (k < 4)
+#endif
+  {
     snprintf(path, sizeof(path), "%s/%s-base.dylib", argv[2], names[k]);
     void *h = dlopen(path, RTLD_NOW);
     assert(h);

@@ -1,0 +1,71 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ
+use RattleApple.Arm64 as A64
+use RattleApple.Scalar as S
+from RattleApple.Word use k_int
+from RattleLanguage.Syntax use u32, u64, i32
+from std.Bool use false, true
+from std.List use List, ◌++◌
+from std.Option use some, none
+from std.Path use ◌≡◌, refl
+
+abbrev u32_code : List ℕ
+u32_code = A64.lsr_immediate false 1 0 8 ++ A64.move false 0 1 ++ A64.ret
+
+pub div32_merged : S.coalesce_export_return (some (k_int u32)) u32_code
+    ≡ A64.lsr_immediate false 0 0 8 ++ A64.ret
+div32_merged = refl
+
+pub div64_merged : S.coalesce_export_return (some (k_int u64))
+    (A64.lsr_immediate true 2 1 32 ++ A64.move true 0 2 ++ A64.ret)
+    ≡ A64.lsr_immediate true 0 1 32 ++ A64.ret
+div64_merged = refl
+
+pub add32_merged : S.coalesce_export_return (some (k_int u32))
+    (A64.add_sub_immediate false false 3 2 4095 ++ A64.move false 0 3 ++ A64.ret)
+    ≡ A64.add_sub_immediate false false 0 2 4095 ++ A64.ret
+add32_merged = refl
+
+pub low64_merged : S.coalesce_export_return (some (k_int u64))
+    (A64.low_bits true 15 4 63 ++ A64.move true 0 15 ++ A64.ret)
+    ≡ A64.low_bits true 0 4 63 ++ A64.ret
+low64_merged = refl
+
+pub wrong_width_kept : S.coalesce_export_return (some (k_int u64)) u32_code ≡ u32_code
+wrong_width_kept = refl
+
+pub signed_kept : S.coalesce_export_return (some (k_int i32)) u32_code ≡ u32_code
+signed_kept = refl
+
+pub unit_kept : S.coalesce_export_return none u32_code ≡ u32_code
+unit_kept = refl
+
+abbrev wrong_move : List ℕ
+wrong_move = A64.lsr_immediate false 1 0 8 ++ A64.move false 0 2 ++ A64.ret
+pub wrong_move_kept : S.coalesce_export_return (some (k_int u32)) wrong_move ≡ wrong_move
+wrong_move_kept = refl
+
+abbrev wrong_ret : List ℕ
+wrong_ret = A64.lsr_immediate false 1 0 8 ++ A64.move false 0 1 ++ A64.move false 0 0
+pub wrong_ret_kept : S.coalesce_export_return (some (k_int u32)) wrong_ret ≡ wrong_ret
+wrong_ret_kept = refl
+
+abbrev prefix : List ℕ
+prefix = A64.constant false 2 7 ++ u32_code
+pub longer_kept : S.coalesce_export_return (some (k_int u32)) prefix ≡ prefix
+longer_kept = refl
+
+abbrev stack_dest : List ℕ
+stack_dest = A64.add_sub_immediate false false 31 0 8 ++ A64.move false 0 31 ++ A64.ret
+pub sp_kept : S.coalesce_export_return (some (k_int u32)) stack_dest ≡ stack_dest
+sp_kept = refl
+
+abbrev callee_saved : List ℕ
+callee_saved = A64.lsr_immediate false 16 0 8 ++ A64.move false 0 16 ++ A64.ret
+pub callee_saved_kept : S.coalesce_export_return (some (k_int u32)) callee_saved ≡ callee_saved
+callee_saved_kept = refl
+
+abbrev movk : List ℕ
+movk = A64.word_bytes 0x72800021 ++ A64.move false 0 1 ++ A64.ret
+pub movk_kept : S.coalesce_export_return (some (k_int u32)) movk ≡ movk
+movk_kept = refl

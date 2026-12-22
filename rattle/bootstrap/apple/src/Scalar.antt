@@ -35,7 +35,7 @@ from Word use
     kind_is_wide, kind_of_ty, kind_width
 from native.Bool use eqb, leb, ltb
 from native.List use drop, get_elem?, length, take
-from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.Bool use Bool, beq, cond, false, not, true, ◌&&◌, ◌||◌
 from std.List use List, [], map as map_list, ◌++◌, ◌∷◌
 from std.Option use Option, map, none, some
 
@@ -1897,6 +1897,34 @@ emit_framed_ret other after = do
 abbrev init_param_locals : List ScalarKind → Local → Option Location
 init_param_locals params i = map (λ k. register k i) (get_elem? params i)
 
+-- Only rewrite a complete three-instruction leaf export: an independent-
+-- destination immediate ALU operation, an exact move to the ABI result,
+-- and RET. There is no branch or intermediate observable state. All other
+-- shapes retain the original code and the ordinary object proof still
+-- checks the emitted bytes against MIR semantics.
+abbrev retarget_export_return : Option ScalarKind → List ℕ → Option (List ℕ)
+retarget_export_return (some kind) [ a, b, c, d, e, f, g, h, i, j, k, l ] = do
+  _ ← only_if (eqb_kind kind (k_int u32) || eqb_kind kind (k_int u64)) tt
+  word ← Arm64.read_word [ a, b, c, d ]
+  move ← Arm64.read_word [ e, f, g, h ]
+  ret ← Arm64.read_word [ i, j, k, l ]
+  instruction ← Arm64.decode_immediate word
+  elim instruction [
+    | Arm64.write wide dest _ ↦ do
+      expected ← Arm64.read_word (Arm64.move wide 0 dest)
+      only_if (ltb 0 dest && ltb dest 16 && eqb (word % 32) dest
+          && beq wide (kind_is_wide kind) && eqb move expected && eqb ret 0xd65f03c0)
+        (Arm64.word_bytes (word - dest) ++ Arm64.ret)
+    | _ ↦ none
+  ]
+retarget_export_return _ _ = none
+
+abbrev pub coalesce_export_return : Option ScalarKind → List ℕ → List ℕ
+coalesce_export_return result code = elim (retarget_export_return result code) [
+  | some optimized ↦ optimized
+  | none ↦ code
+]
+
 pub compile_export : Program → ℕ → FunctionId → Option ExportResult
 compile_export program depth entry = do
   f ← program.functions entry
@@ -1939,7 +1967,7 @@ compile_export program depth entry = do
     | some (chunks, proof) ↦ some (record {
       params = params;
       result = result;
-      code = flatten_chunks chunks;
+      code = coalesce_export_return result (flatten_chunks chunks);
       hint = proof;
       exhaustive = false;
     })

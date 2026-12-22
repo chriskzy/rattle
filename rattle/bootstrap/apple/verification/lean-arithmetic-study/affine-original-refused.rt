@@ -1,0 +1,6 @@
+#[unsafe(no_mangle)]
+pub extern "C" fn affine_sum(a:u32, d:u32, n:u32)->u32 {
+  let nn = n as u64;
+  let t = core::intrinsics::wrapping_mul::<u64>(nn,core::intrinsics::wrapping_sub::<u64>(nn,1)) / 2;
+  core::intrinsics::wrapping_add::<u32>(core::intrinsics::wrapping_mul::<u32>(n,a),core::intrinsics::wrapping_mul::<u32>(d,t as u32))
+}
