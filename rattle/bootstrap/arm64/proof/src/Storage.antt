@@ -36,11 +36,11 @@ from RattleMini.Control use begin_storage
 from RattleMini.Numbers use of_word
 from RattleMini.Objects use set, store_integer
 from RattleMini.Words use below, store
-from RattleMiniArm64.Commands use command_code
+from RattleMiniArm64.Commands use frame_command_code
 from RattleMiniArm64Proof.Addressing use memory_step
-from RattleMiniArm64Proof.Commands use size_of_command_code_mod4
+from RattleMiniArm64Proof.Commands use size_of_frame_command_mod4
 from RattleMiniArm64Proof.Invariant use
-    Activation, At, Described, GoalArm64, Ready, Scope, command_finishes, frame_pointer, is_ordered,
+    Activation, At, Described, GoalArm64, Ready, Scope, frame_command_finishes, frame_pointer, is_ordered,
     the_frame, the_start
 from RattleMiniArm64Proof.Placed use AtArm64
 from RattleMiniArm64Proof.Simple use faulted, owed, refreshed, scene, set_local
@@ -204,7 +204,7 @@ mod _ {base : ℕ} (this : Activation base) (scope : Scope this) (goal : GoalArm
   pub begin :
       (target : Local) (ty : Ty) (body : Body) (code : Code) (depth : ℕ) (rest : Flow → Computation)
       → begin_storage
-          (command_code this.host.places)
+          (frame_command_code this.host.places this.prepared.plan.size)
           this.prepared.context this.prepared.plan target ty scope.top
         ≡ some (code, depth)
       → AtArm64 this.host.setting.image code pc
@@ -235,7 +235,7 @@ mod _ {base : ℕ} (this : Activation base) (scope : Scope this) (goal : GoalArm
       let d = context.declarations in
       let order = is_ordered this in
       let (home, word, layout, listed, is_code, typed, action, fits, place) =
-        storage_found (command_code this.host.places) context plan (the_frame this) target ty
+        storage_found (frame_command_code this.host.places this.prepared.plan.size) context plan (the_frame this) target ty
           scope.top depth code compiled
           (omega only (order.has_frame, order.stack_aligned, this.prepared.is_planned.is_ordered))
           (omega only order.is_low) (omega only (order.has_frame, order.has_plan)) in
@@ -279,14 +279,14 @@ mod _ {base : ℕ} (this : Activation base) (scope : Scope this) (goal : GoalArm
                                 ] in
                             set_local this {h = later} now wf target home listed command (ptr p)
                               (of_word word) (pos p.address) stores refl public gives typed in
-                      command_finishes this {scope = it.inner} {command = command} {h = later} cur
+                      frame_command_finishes this {scope = it.inner} {command = command} {h = later} cur
                         mem touched current at_pc valid now.frame.is_laid_out now.registers
                         done.has_image done.can_run (rw (← is_code) at placed)
                         λ last meta done_pc regs agree.
                           then it changed later last.cpu top
                             (rw (← is_code) (
                               omega only (placed.aligned,
-                                size_of_command_code_mod4 this.host.places command)))
+                                size_of_frame_command_mod4 this.host.places this.prepared.plan.size command)))
                             (record { registers = regs; frame = done.gives last.cpu.bytes agree })
                             last (meta.thread ∙ thread) (meta.memory ∙ mem) (meta.frames ∙ frames)
                             (meta.touched ∙ touched) refl (rw is_code at done_pc)))

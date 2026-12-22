@@ -48,7 +48,7 @@ from RattleMini.Simple use simple
 from RattleMini.Words use Command, Word, address_of as word_address
 from RattleMiniArm64.A64 use jump_if_zero, r_acc, word_code
 from RattleMiniArm64.Code use emit, jump, jump_back, jump_size
-from RattleMiniArm64.Commands use branch_code, command_code, jump_over
+from RattleMiniArm64.Commands use frame_command_code, branch_code, jump_over
 from RattleMiniArm64.Control use
     simply, before as offset_before, run_arms as compile_arms, run_body as compile_body,
     run_statement as compile_statement
@@ -1341,7 +1341,7 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
     where
       start : Option (Code × ℕ)
       start =
-          begin_storage (command_code this.host.places) this.prepared.context this.prepared.plan
+          begin_storage (frame_command_code this.host.places this.prepared.plan.size) this.prepared.context this.prepared.plan
             target ty scope.top
 
       after : ℕ → Code

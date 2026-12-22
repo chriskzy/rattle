@@ -28,7 +28,7 @@ use RattleMini.Simple
 from RattleMini.Statements.Calls use or_invalid
 from RattleMiniArm64.Code use
     Code, given, invalid, is_valid, jump, jump_back, jump_size, nothing, size_of, ◌++◌
-from RattleMiniArm64.Commands use branch_code, command_code, frame_command_code, jump_over
+from RattleMiniArm64.Commands use branch_code, frame_command_code, jump_over
 from RattleMiniArm64.Statements.Atomics use
     exchange_code, fence_code, fetch_code, load_code, update_code
 from RattleMiniArm64.Statements.Calls use
@@ -106,7 +106,7 @@ mod _ (places : Places) (context : Context) (plan : Plan) (result : Concrete) wh
     run_statement (call to name arguments) top _ _ =
         or_invalid (call_statement to name arguments top)
     run_statement (with_storage pointer ty body) top exits position =
-        elim (begin_storage (command_code places) context plan pointer ty top) [
+        elim (begin_storage (frame_command_code places plan.size) context plan pointer ty top) [
           | some it ↦ it.0 ++ run_body body it.1 exits position
           | none ↦ invalid
         ]
