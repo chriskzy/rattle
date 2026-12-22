@@ -5,7 +5,7 @@
 # are changed. Build only into a fresh isolated output directory.
 set -euo pipefail
 if [[ $# != 5 ]]; then
-  echo 'usage: replay_generic.sh <generated WORK/macos> <fresh output> <closed function id|main> <baseline|auto|auto-full> <antt checker>' >&2
+  echo 'usage: replay_generic.sh <generated WORK/macos> <fresh output> <closed function id|main> <baseline|auto|auto-full|auto-scalar> <antt checker>' >&2
   exit 2
 fi
 here=$(cd "$(dirname "$0")" && pwd -P)
@@ -26,7 +26,7 @@ PYMAIN
 )
 fi
 [[ "$id" =~ ^[0-9]+$ ]]
-case "$variant" in baseline|auto|auto-full) ;; *) exit 2 ;; esac
+case "$variant" in baseline|auto|auto-full|auto-scalar) ;; *) exit 2 ;; esac
 test ! -e "$out"
 mkdir -p "$out/src"
 out=$(cd "$out" && pwd -P)
@@ -82,8 +82,10 @@ PYGEN
     project="$out/discovery"
     template="$here/bridge/AllBridge.antt"
     stage=promotion
-    if [[ "$variant" == auto-full ]]; then
-      python3 "$here/discover_pipeline_generic.py" "$project" "$out/pipeline"
+    if [[ "$variant" == auto-full || "$variant" == auto-scalar ]]; then
+      args=()
+      if [[ "$variant" == auto-scalar ]]; then args+=(--scalar); fi
+      python3 "$here/discover_pipeline_generic.py" "$project" "$out/pipeline" "${args[@]}"
       pipe_state=$(python3 - "$out/pipeline/pipeline-receipt.json" <<'PYGEN'
 import json,sys
 print(json.load(open(sys.argv[1]))["status"])
@@ -93,6 +95,7 @@ PYGEN
         project="$out/pipeline"
         template="$here/bridge/CompactBridge.antt"
         stage=full
+        if [[ "$variant" == auto-scalar ]]; then stage=scalar; fi
       else
         stage=promotion-fallback
       fi
