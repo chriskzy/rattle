@@ -31,12 +31,12 @@ for label,count in (("scalar",4),("vector",6)):
 WORDS
 xcrun clang -mcpu=apple-m4 -c "$out/kernels.S" -o "$out/kernels.o"
 rustc -C opt-level=3 -C target-cpu=native --emit=obj "$here/control.rs" -o "$out/rust.o"
-# Optional historical artifact: supplied openly and labelled as such, never
+# Optional separately checked artifact: supplied openly and labelled as such, never
 # treated as proof or successful compilation of the current source compiler.
 extra=()
-if [ -n "${HISTORICAL_SOURCE_OBJECT:-}" ]; then
-  shasum -a 256 "$HISTORICAL_SOURCE_OBJECT"
-  extra=(-DWITH_SOURCE "$here/../mixed16/widening/split-dispatch.c" "$HISTORICAL_SOURCE_OBJECT")
+if [ -n "${BASELINE_SOURCE_OBJECT:-}" ]; then
+  shasum -a 256 "$BASELINE_SOURCE_OBJECT"
+  extra=(-DWITH_SOURCE "$here/../mixed16/widening/split-dispatch.c" "$BASELINE_SOURCE_OBJECT")
 fi
 xcrun clang -O3 -mcpu=apple-m4 -Wall -Wextra -Werror "$here/native.c" "${extra[@]}" "$out/kernels.o" "$out/rust.o" -o "$out/run"
 otool -tvV "$out/kernels.o" >"$out/native.asm"

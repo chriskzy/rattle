@@ -19,7 +19,7 @@ and the proof does not admit it. Rust bit arithmetic and Rust inline-assembly
 NEON controls are built with native target flags. The latter emits identical
 six instructions to the checked vector leaf.
 
-Historical baseline optionally supplied via `HISTORICAL_SOURCE_OBJECT`:
+Historical baseline was supplied via the optional separately checked `BASELINE_SOURCE_OBJECT` argument:
 object SHA256 a0ebe81e12bd1d11e060bf64b8023ff82c1b0a115776eee3ae0786d01f51c99b,
 from Dec21's independently checked (3/0/0) six-export scalar split source.
 The old source and current checked-in fixture differ only by SPDX comment.
@@ -52,3 +52,32 @@ of superiority. All 8,585,216 value comparisons passed plus native FPSR
 checks (including historical-source outputs). No compiler proof/gate caps
 were changed. Native conversion must be integrated with checked source
 storage-typing/ABI/continuation before a source-level optimization claim.
+
+
+## Baseline isolation and rerun
+
+The old isolated 349a parent failure was independently checked against actual
+root line snapshots 462b2c48391d8a84466e25673b637c48033cae50 and
+324703a1b41f7867cc1e46f357d4869659f0676e. Both passed 3 admitted, 0 rejected,
+0 holes with same source SHA256
+5332ca3dab7ba0bd89899aebf29103e591ca5d40469871301a8f595b2888f46a,
+same checker and `build.sh --object macos`. Resulting object bytes were
+identical (SHA256 7e20812803b0bd6b89f83891505f679002ca14854c82e7f06c74eaa865b9c93a).
+Thus the failed 349a object exporter must not be reported as a root-line
+regression.
+
+A second native benchmark using this newly checked 324703a1b object via
+`BASELINE_SOURCE_OBJECT` repeated all exhaustive correctness checks and
+all fifteen timing trials. Raw results in native-root-m4.csv; median ns/value:
+
+| Variant | Median |
+|---|---:|
+| externally_checked_source_split | 1.538356 |
+| native_scalar | 0.760466 |
+| native_vector | 0.095228 |
+| rust_bits | 1.273870 |
+| rust_vector | 0.095218 |
+
+Both native benchmark passes keep exactly matched Rust/native NEON instruction
+sequences. Call-size amortization is intentionally included in the throughput
+comparison. The source-to-native-lowering gap remains open.

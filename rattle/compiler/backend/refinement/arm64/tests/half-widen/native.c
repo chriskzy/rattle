@@ -80,7 +80,7 @@ int main(void){
       scalar,vector,rustb,rustv};
     const char* name[]={
 #ifdef WITH_SOURCE
-      "historical_verified_source_split",
+      "externally_checked_source_split",
 #endif
       "native_scalar","native_vector","rust_bits","rust_vector"};
     unsigned count=sizeof fn/sizeof fn[0];
