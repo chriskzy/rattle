@@ -75,3 +75,24 @@ control bytes were identical in the isolated comparison. Root integrated
 Morton and logic objects exactly match measured SHA-256, with both exact
 proofs 3/0/0, independent decoder/guard 14/0/0 and 1,441,792 native logic
 checks. See [periodic logical masks](periodic-logic-study/README.md).
+
+## 21:30 UTC checkpoint: actual owned file-read scratch
+
+A bounded positive caller-owned scratch array replaces a new anonymous
+snapshot for each exact read. Same 16,384 × 256-byte reads (4 MiB), data
+and sample checksum 2,088,960. 25 randomized paired native rounds, median
+CPU 54.667→7.733ms (85.85% less time / 7.07× throughput) and wall
+55.253→7.814ms. Strong optimized Rust `read_exact_at` 5.232ms CPU;
+Rattled still 47.8% more CPU, wins 0/25 against Rust. Current integrated
+signed benchmark SHA exactly equals measured binary 5df5d0ea…; native
+copy/scratch/Rust all verified checksum and directory cleanup. Separate
+boundary model 26/0/0, four rejected mutants, linked image 9/0/0 and zero
+skips/stubs. Stage0's unproved source contracts remain explicit; this is
+not zero-copy or a general native FFI proof. See [scratch read study](../../reference/stage0/tests/macos-frozen-scratch-bench/README.md).
+
+Gray inverse independently verified and pushed: dependent 4.1229→3.8685ns,
+optimized Rust 3.8688ns; independent best Rust PMULL 1.0682ns vs Rattled
+1.1276ns. This is scoped source latency parity, not broad superiority.
+The experimental FMA source promotion proves actual whole-body derivation
+and current Darwin fcntl footprint equivalence (cold 12/0/0), but is
+not wired into default and has no measured speed gain yet.

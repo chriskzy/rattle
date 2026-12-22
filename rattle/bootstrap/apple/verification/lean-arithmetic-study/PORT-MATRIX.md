@@ -77,3 +77,13 @@ shift/OR fusion are now verified experimentally behind `--prefer-latency`;
 Morton source 43→16 instructions with 3.21M oracle checks per timing mode.
 The PMULL GF(2) alternative is mathematically proved but not supported by
 the ARM backend. This is not full SIMD or Rust parity.
+
+21:30 UTC: native owned `ReadOnlyRequest.copy_into` lets an exclusive
+caller use fixed reusable scratch rather than allocate a Snapshot each
+request. Actual signed source, positive/partial progress and bounded
+separate model proofs plus negative controls; 7.07× prior allocating
+Rattled throughput, Rust still faster. This moves the usable runtime
+boundary forward without enabling reserved zero-copy MIR or weakening
+file ownership. The experimental actual FMA MIR promotion verifies
+current Darwin block-ID equivalence, including guarded fcntl, but no
+default composition or broader performance claim yet.
