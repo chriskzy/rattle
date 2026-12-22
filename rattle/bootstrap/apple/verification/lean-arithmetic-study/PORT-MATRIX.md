@@ -87,3 +87,9 @@ boundary forward without enabling reserved zero-copy MIR or weakening
 file ownership. The experimental actual FMA MIR promotion verifies
 current Darwin block-ID equivalence, including guarded fcntl, but no
 default composition or broader performance claim yet.
+
+21:40 UTC: prevalidated owned fixed-size read tile reuses the existing
+private request and status-based exact read, proves its checked arithmetic
+and first-completion guard (35/0/0); native nonzero partial page exercised.
+No true file-backed mapping or arbitrary FFI proof. CPU 19.5% lower than
+prior scratch, still 21.8% above matched Rust. Hot/cold split rejected.

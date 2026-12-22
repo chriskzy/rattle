@@ -119,3 +119,18 @@ and weighted folding regressed under the Rattled source compiler. Both
 native and Lean proof of limit and grouped arithmetic are retained; real
 register-residency compiler optimization remains the next blocking step.
 See [dot scheduling](madd-chain-study/README.md) and [Adler batching](adler-block-study/README.md).
+
+## 21:40 UTC checkpoint: reusable owned file tile refinements
+
+Fresh randomized 25 matched five-way CPU medians (ms): allocating
+snapshot54.810, original scratch7.601, direct first read7.139, prevalidated
+owned tile6.118, strongest optimized Rust5.024. Tile 19.5% less CPU than
+original scratch, 14.3% less than direct first read, 24/25 wins each; still
+21.8% more CPU than Rust (0/25). Median wall results include contention.
+Independent root exact tile signed SHA0968e6f7… matches measured binary,
+image9/0/0, zero skips/stubs, native checksum2,088,960 with empty scratch
+dir. Separate boundary model35/0/0 and five deliberate mutants rejected;
+actual separate native partial-page source test preserved. No zero-copy,
+source borrow verification or general FFI claim. Split-hot/cold variant
+rejected after 40-round repeat (5.8575→5.8865ms CPU, +0.5%).
+See [refinements and raw controls](../../reference/stage0/tests/macos-frozen-scratch-bench/README.md).
