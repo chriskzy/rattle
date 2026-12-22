@@ -60,6 +60,7 @@ pub mod FloatRootFrame
 pub mod FloatFusedFrame
 pub mod FloatFusedHolds
 pub mod FloatFusedSource
+pub mod FloatFusedChain
 pub mod FloatRootHolds
 pub mod FloatRootSource
 pub mod DoubleNarrowHolds

@@ -1,0 +1,85 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ
+from RattleMini.Frames use Home, Plan
+from RattleMiniArm64.Statements.FloatFused use FusedPlan, statement
+use RattleMiniArm64.Statements.FloatFused as Fused
+from RattleMiniArm64.Statements.FloatFusedChain use ResidentPair, recognize_pair, code, compact_candidate, compact_code, compact_ok, offset_ok
+from RattleMiniArm64.Code use Code, bytes_of, size_of, ◌++◌
+from RattleMiniArm64.Statements.ScalarCasts use output_bytes
+from RattleLanguage.Types use Concrete, scalar
+from RattleLanguage.Syntax use Ty, assign, mul_add, any_nan, copy
+from RattleIeee.Float use Format, binary32, binary64
+from native.Bool use eqb
+from std.Bool use false, cond
+from std.List use List, [], ◌∷◌
+from std.Option use some, none
+from std.Path use refl, ◌≡◌
+abbrev home : Format → ℕ → Home
+home f d = record {type = scalar (Ty.float f); depth = d; size = output_bytes f}
+abbrev frame : Format → Plan
+frame f = record {home = λ i. cond (eqb i 0) (some (home f 8))
+    (cond (eqb i 1) (some (home f 16)) (cond (eqb i 2) (some (home f 24))
+    (cond (eqb i 3) (some (home f 32)) (cond (eqb i 4) (some (home f 40))
+    (cond (eqb i 5) (some (home f 48)) (cond (eqb i 6) (some (home f 56)) none))))));
+    homes_end = 64; limit = 64; size = 64}
+abbrev first : Format → FusedPlan
+first f = record {format = f; left_depth = 8; right_depth = 16; add_depth = 24; target_depth = 32}
+abbrev second : Format → FusedPlan
+second f = record {format = f; left_depth = 40; right_depth = 48; add_depth = 32; target_depth = 56}
+abbrev pair : Format → ResidentPair
+pair f = record {first = first f; second = second f}
+pub single_match : recognize_pair (frame binary32) (statement binary32 0 1 2 3) (statement binary32 4 5 3 6) ≡ some (pair binary32)
+single_match = refl
+pub double_match : recognize_pair (frame binary64) (statement binary64 0 1 2 3) (statement binary64 4 5 3 6) ≡ some (pair binary64)
+double_match = refl
+pub wrong_addend_refused : recognize_pair (frame binary64) (statement binary64 0 1 2 3) (statement binary64 4 5 1 6) ≡ none
+wrong_addend_refused = refl
+pub wrong_format_refused : recognize_pair (frame binary64) (statement binary64 0 1 2 3) (statement binary32 4 5 3 6) ≡ none
+wrong_format_refused = refl
+pub alias_refused : recognize_pair (frame binary64) (statement binary64 0 1 2 3) (statement binary64 4 5 3 5) ≡ none
+alias_refused = refl
+pub any_nan_refused : recognize_pair (frame binary64) (statement binary64 0 1 2 3)
+    (assign 6 (mul_add any_nan (Ty.float binary64) (copy 4) (copy 5) (copy 3))) ≡ none
+any_nan_refused = refl
+abbrev old_code : Format → Code
+old_code f = Fused.code (first f) ++ Fused.code (second f)
+pub old_s_size : size_of (old_code binary32) ≡ 72
+unfolding RattleMini.Code.◌++◌ RattleMiniArm64.Code.sub_imm RattleMiniArm64.Code.emit RattleMini.Code.nothing
+old_s_size = refl
+pub new_s_size : size_of (code (pair binary32)) ≡ 64
+unfolding RattleMini.Code.◌++◌ RattleMiniArm64.Code.sub_imm RattleMiniArm64.Code.emit RattleMini.Code.nothing
+new_s_size = refl
+pub old_d_size : size_of (old_code binary64) ≡ 72
+unfolding RattleMini.Code.◌++◌ RattleMiniArm64.Code.sub_imm RattleMiniArm64.Code.emit RattleMini.Code.nothing
+old_d_size = refl
+pub new_d_size : size_of (code (pair binary64)) ≡ 64
+unfolding RattleMini.Code.◌++◌ RattleMiniArm64.Code.sub_imm RattleMiniArm64.Code.emit RattleMini.Code.nothing
+new_d_size = refl
+pub baseline_s : List ℕ
+baseline_s = bytes_of (old_code binary32)
+pub baseline_d : List ℕ
+baseline_d = bytes_of (old_code binary64)
+pub resident_s : List ℕ
+resident_s = bytes_of (code (pair binary32))
+pub resident_d : List ℕ
+resident_d = bytes_of (code (pair binary64))
+pub compact_s_ok : compact_candidate (frame binary32) (statement binary32 0 1 2 3) (statement binary32 4 5 3 6) ≡ some (pair binary32)
+compact_s_ok = refl
+pub compact_d_ok : compact_candidate (frame binary64) (statement binary64 0 1 2 3) (statement binary64 4 5 3 6) ≡ some (pair binary64)
+compact_d_ok = refl
+pub compact_s_size : size_of (compact_code (pair binary32)) ≡ 40
+unfolding RattleMini.Code.◌++◌ RattleMiniArm64.Code.sub_imm RattleMiniArm64.Code.emit RattleMini.Code.nothing
+compact_s_size = refl
+pub compact_d_size : size_of (compact_code (pair binary64)) ≡ 40
+unfolding RattleMini.Code.◌++◌ RattleMiniArm64.Code.sub_imm RattleMiniArm64.Code.emit RattleMini.Code.nothing
+compact_d_size = refl
+pub offset_range_refused : offset_ok binary32 16384 0 ≡ false
+offset_range_refused = refl
+pub offset_alignment_refused : offset_ok binary64 56 5 ≡ false
+offset_alignment_refused = refl
+pub offset_negative_refused : offset_ok binary64 56 64 ≡ false
+offset_negative_refused = refl
+pub compact_s : List ℕ
+compact_s = bytes_of (compact_code (pair binary32))
+pub compact_d : List ℕ
+compact_d = bytes_of (compact_code (pair binary64))

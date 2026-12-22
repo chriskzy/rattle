@@ -1,0 +1,140 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Candidate only: consecutive explicit FMA, second addend is first result.
+-- Both independent source-home writes remain. Not selected by body compiler.
+from Prim.Native.Nat use ℕ, max, ◌-◌, ◌/◌, ◌%◌, ◌^◌, ◌≤◌
+from RattleArm64.Syntax use Instr, load_store_simd, unsigned_off, fp_mul_add, fmadd
+from RattleIeee.Float use Format
+from RattleLanguage.Options use bind, only_if, ◌>>=◌
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from RattleLanguage.Syntax use Statement, Ty, assign, copy, mul_add, strict
+from RattleMini.Frames use Plan
+from RattleMiniArm64.Code use Code, emit, assemble, lea_below, ◌++◌
+from RattleMiniArm64.Statements.FloatFused use FusedPlan, recognize, three_plan
+use RattleMiniArm64.Statements.FloatFused as Fused
+use RattleMiniArm64.Statements.FloatArithmetic as Bin
+from RattleMiniArm64.Statements.ScalarCasts use output_bytes
+from RattleMiniArm64.A64 use r_fp
+from native.Bool use eqb, leb, ltb
+from std.Bool use Bool, true, false, ◌&&◌
+from std.Option use Option, some, none
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+pub record ResidentPair : Type 0 where
+  pub first : FusedPlan
+  pub second : FusedPlan
+
+abbrev format_same : Format → Format → Bool
+format_same RattleIeee.Float.binary32 RattleIeee.Float.binary32 = true
+format_same RattleIeee.Float.binary64 RattleIeee.Float.binary64 = true
+format_same _ _ = false
+
+abbrev pub compatible : FusedPlan → FusedPlan → Bool
+compatible a b = format_same a.format b.format && eqb a.target_depth b.add_depth
+
+abbrev pub recognize_pair : Plan → Statement → Statement → Option ResidentPair
+recognize_pair plan (assign mid (mul_add strict (Ty.float f) (copy a) (copy b) (copy c)))
+                    (assign dst (mul_add strict (Ty.float g) (copy d) (copy e) (copy add))) = do
+    first ← Fused.recognize plan (Fused.statement f a b c mid)
+    second ← Fused.recognize plan (Fused.statement g d e add dst)
+    only_if (eqb mid add && compatible first second) (record {first = first; second = second})
+recognize_pair _ _ _ = none
+
+-- First code has its normal store; second retains exactly its original
+-- input/home semantics, but loads multiplicands in V1,V2 and reads the
+-- existing first result in V0. It needs three addresses instead of four.
+abbrev pub live_left : Format → Instr
+live_left f = load_store_simd (output_bytes f) true (unsigned_off 0) 0 1
+abbrev pub live_right : Format → Instr
+live_right f = load_store_simd (output_bytes f) true (unsigned_off 0) 1 2
+abbrev pub live_fma : Format → Instr
+live_fma f = fp_mul_add f fmadd 2 0 1 0
+abbrev pub live_data : Format → Code
+live_data f = emit (live_left f) ++ (emit (live_right f) ++
+    (emit (live_fma f) ++ emit (Bin.store_result f)))
+abbrev pub live_tail : FusedPlan → Code
+live_tail p = Bin.addresses (three_plan p) ++ live_data p.format
+abbrev pub code : ResidentPair → Code
+code p = Fused.code p.first ++ live_tail p.second
+
+pub formats_equal : (f g : Format) → format_same f g ≡ true → f ≡ g
+formats_equal RattleIeee.Float.binary32 RattleIeee.Float.binary32 _ = refl
+formats_equal RattleIeee.Float.binary64 RattleIeee.Float.binary64 _ = refl
+formats_equal RattleIeee.Float.binary32 RattleIeee.Float.binary64 never = absurd (cc only never)
+formats_equal RattleIeee.Float.binary64 RattleIeee.Float.binary32 never = absurd (cc only never)
+
+pub compatible_sound : (a b : FusedPlan) → compatible a b ≡ true
+    → (a.format ≡ b.format) × (a.target_depth ≡ b.add_depth)
+compatible_sound a b accepted = (formats_equal a.format b.format (grind_qf only accepted), grind_qf only accepted)
+
+pub recognize_pair_sound : (plan : Plan) (a b : Statement) (candidate : ResidentPair)
+    → recognize_pair plan a b ≡ some candidate
+    → (recognize plan a ≡ some candidate.first) × (recognize plan b ≡ some candidate.second)
+      × (candidate.first.format ≡ candidate.second.format)
+      × (candidate.first.target_depth ≡ candidate.second.add_depth)
+recognize_pair_sound plan (assign mid (mul_add strict (Ty.float f) (copy a) (copy b) (copy c)))
+    (assign dst (mul_add strict (Ty.float g) (copy d) (copy e) (copy add))) candidate accepted =
+    let (first, has_first, more) = bind_found (Fused.recognize plan (Fused.statement f a b c mid))
+        (λ first. bind (Fused.recognize plan (Fused.statement g d e add dst)) λ second.
+            only_if (eqb mid add && compatible first second) (record {first = first; second = second})) accepted in
+    let (second, has_second, last) = bind_found (Fused.recognize plan (Fused.statement g d e add dst))
+        (λ second. only_if (eqb mid add && compatible first second) (record {first = first; second = second})) more in
+    let (valid, same) = only_if_found (eqb mid add && compatible first second) (record {first = first; second = second}) last in
+    let (fmt, depth) = compatible_sound first second (grind_qf only valid) in
+    rw (← same) (has_first, has_second, fmt, depth)
+recognize_pair_sound _ _ _ _ never = absurd (cc only never)
+
+-- Compact candidate: one common frame address, unsigned SIMD offsets.
+-- Restrict all scaled offsets to the ISA's encodable range; never truncate
+-- an out-of-range or misaligned depth. Existing lowering remains fallback.
+abbrev pub base_depth : ResidentPair → ℕ
+base_depth p = max (max (max p.first.left_depth p.first.right_depth) (max p.first.add_depth p.first.target_depth))
+                   (max (max p.second.left_depth p.second.right_depth) p.second.target_depth)
+abbrev pub offset : Format → ℕ → ℕ → ℕ
+offset f base depth = (base - depth) / output_bytes f
+abbrev pub offset_ok : Format → ℕ → ℕ → Bool
+offset_ok f base depth = leb depth base && eqb ((base - depth) % output_bytes f) 0 && ltb (offset f base depth) 4096
+
+abbrev pub compact_ok : ResidentPair → Bool
+compact_ok p =
+    let b = base_depth p in
+    let f = p.first.format in
+    compatible p.first p.second
+    && offset_ok f b p.first.left_depth && offset_ok f b p.first.right_depth
+    && offset_ok f b p.first.add_depth && offset_ok f b p.first.target_depth
+    && offset_ok f b p.second.left_depth && offset_ok f b p.second.right_depth
+    && offset_ok f b p.second.target_depth
+
+abbrev pub load_at_depth : Format → ℕ → ℕ → ℕ → Instr
+load_at_depth f b depth lane = load_store_simd (output_bytes f) true (unsigned_off (offset f b depth)) 0 lane
+abbrev pub store_at_depth : Format → ℕ → ℕ → Instr
+store_at_depth f b depth = load_store_simd (output_bytes f) false (unsigned_off (offset f b depth)) 0 0
+
+abbrev pub compact_data : ResidentPair → List Instr
+compact_data p =
+    let b = base_depth p in
+    let f = p.first.format in
+    [ load_at_depth f b p.first.left_depth 1,
+      load_at_depth f b p.first.right_depth 2,
+      load_at_depth f b p.first.add_depth 0,
+      live_fma f,
+      store_at_depth f b p.first.target_depth,
+      load_at_depth f b p.second.left_depth 1,
+      load_at_depth f b p.second.right_depth 2,
+      live_fma f,
+      store_at_depth f b p.second.target_depth ]
+abbrev pub compact_code : ResidentPair → Code
+compact_code p = lea_below r_fp (base_depth p) 0 ++ assemble (compact_data p)
+
+abbrev pub compact_candidate : Plan → Statement → Statement → Option ResidentPair
+compact_candidate plan a b = do
+    candidate ← recognize_pair plan a b
+    only_if (compact_ok candidate) candidate
+
+pub compact_sound : (plan : Plan) (a b : Statement) (candidate : ResidentPair)
+    → compact_candidate plan a b ≡ some candidate
+    → (recognize_pair plan a b ≡ some candidate) × (compact_ok candidate ≡ true)
+compact_sound plan a b candidate accepted =
+    let (found, prior, rest) = bind_found (recognize_pair plan a b) (λ it. only_if (compact_ok it) it) accepted in
+    let (valid, same) = only_if_found (compact_ok found) found rest in
+    rw (← same) (prior, valid)

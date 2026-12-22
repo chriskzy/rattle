@@ -10,4 +10,5 @@ pub mod SingleWiden
 pub mod DoubleNarrow
 pub mod FloatRoot
 pub mod FloatFused
+pub mod FloatFusedChain
 pub mod FloatArithmetic
