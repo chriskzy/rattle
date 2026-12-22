@@ -1,0 +1,211 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use RattleArm64.Step as S
+use RattleArm64.Simd as Sm
+use RattleArm64.Syntax as I
+use AdlerMirStudy.VectorExport as E
+use AdlerMirStudy.PackedFour as F
+use AdlerMirStudy.LaneFour as L
+use AdlerMirStudy.Lane24 as N
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, ◌<◌, ◌≤◌
+from RattleFunction.Processor use Cpu
+from native.Bool use eqb
+from std.Bool use false
+from std.Option use some, none
+from std.Path use refl, ap, sym, ◌∙◌, ◌≡◌
+
+pub record Plan : Type 0 where
+ pub old : ℕ
+ pub dest : ℕ
+ pub sum : ℕ
+ pub prior : ℕ
+ pub mul : ℕ
+ pub inc : ℕ
+pub record Distinct (p : Plan) : Type 0 where
+ pub old_dest : eqb p.old p.dest ≡ false
+ pub mul_dest : eqb p.mul p.dest ≡ false
+ pub sum_dest : eqb p.sum p.dest ≡ false
+ pub prior_dest : eqb p.prior p.dest ≡ false
+ pub sum_prior : eqb p.sum p.prior ≡ false
+ pub dest_prior : eqb p.dest p.prior ≡ false
+ pub dest_sum : eqb p.dest p.sum ≡ false
+ pub prior_sum : eqb p.prior p.sum ≡ false
+
+abbrev exec : I.Instr → Cpu S.Registers → Cpu S.Registers
+exec i c = elim (S.exec_instr E.rights i c) [ some next ↦ next | none ↦ c ]
+abbrev pub copy : Plan → Cpu S.Registers → Cpu S.Registers
+copy p c = exec (I.vec_bit I.vorr p.inc p.inc p.dest) c
+abbrev pub mul : Plan → Cpu S.Registers → Cpu S.Registers
+mul p c = exec (I.vec_mla32 p.mul p.old p.dest) (copy p c)
+abbrev pub prior : Plan → Cpu S.Registers → Cpu S.Registers
+prior p c = exec (I.vec_int_bin 32 I.vadd p.sum p.prior p.prior) (mul p c)
+abbrev pub unit : Plan → Cpu S.Registers → Cpu S.Registers
+unit p c = exec (I.vec_usra32 24 p.dest p.sum) (prior p c)
+abbrev pub single_mul : Plan → Cpu S.Registers → Cpu S.Registers
+single_mul p c = exec (I.vec_int_bin 32 I.vmul p.mul p.old p.dest) c
+abbrev pub single_add : Plan → Cpu S.Registers → Cpu S.Registers
+single_add p c = exec (I.vec_int_bin 32 I.vadd p.inc p.dest p.dest) (single_mul p c)
+abbrev pub single_prior : Plan → Cpu S.Registers → Cpu S.Registers
+single_prior p c = exec (I.vec_int_bin 32 I.vadd p.sum p.prior p.prior) (single_add p c)
+abbrev pub single : Plan → Cpu S.Registers → Cpu S.Registers
+single p c = exec (I.vec_usra32 24 p.dest p.sum) (single_prior p c)
+
+pub record Input (p : Plan) (c : Cpu S.Registers) (x a b : F.Four) : Type 0 where
+ pub generator : c.registers.v p.old ≡ F.pack x
+ pub sum : c.registers.v p.sum ≡ F.pack a
+ pub prior : c.registers.v p.prior ≡ F.pack b
+ pub multiplier : c.registers.v p.mul ≡ F.pack (F.dup N.jumpmul)
+ pub increment : c.registers.v p.inc ≡ F.pack (F.dup N.jumpinc)
+ pub xbound : F.bound x
+ pub abound : F.bound a
+ pub bbound : F.bound b
+
+abbrev pub updated : F.Four → F.Four
+updated x = F.map (λ t. N.jumpinc + t * N.jumpmul) x
+pub updated_bound : (x : F.Four) → F.bound (updated x)
+updated_bound x = F.map_bound (λ t. N.jumpinc + t * N.jumpmul) x
+pub add_mul_exact : (x : F.Four) →
+ F.add (F.dup N.jumpinc) (F.zip (λ t k. t * k) x (F.dup N.jumpmul)) ≡ updated x
+add_mul_exact x = grind_qf only
+pub packed_update : (x : F.Four) → F.bound x →
+ Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc))
+    (Sm.vec_mul 32 4 (F.pack x) (F.pack (F.dup N.jumpmul))) ≡ F.pack (updated x)
+packed_update x bx =
+ let product = F.zip (λ t k. t * k) x (F.dup N.jumpmul) in
+ let pe : Sm.vec_mul 32 4 (F.pack x) (F.pack (F.dup N.jumpmul)) ≡ F.pack product =
+   F.zip4 (λ t k. (t * k) % 2 ^ 32) x (F.dup N.jumpmul) bx (F.dup_bound N.jumpmul)
+    ∙ simp (native.Nat.mod-mod) refl in
+ ap (Sm.vec_add 32 4 (F.pack (F.dup N.jumpinc))) pe
+ ∙ F.zip4 (λ a b. (a + b) % 2 ^ 32) (F.dup N.jumpinc) product (F.dup_bound N.jumpinc)
+      (F.zip_bound (λ t k. t * k) x (F.dup N.jumpmul))
+ ∙ simp (native.Nat.mod-mod) refl
+ ∙ ap F.pack (add_mul_exact x)
+
+pub eq_self : (i : ℕ) → eqb i i ≡ std.Bool.true
+eq_self i = grind_qf
+pub copied : (p : Plan) (c : Cpu S.Registers) (x a b : F.Four) → Input p c x a b →
+ (copy p c).registers.v p.dest ≡ F.pack (F.dup N.jumpinc)
+copied p c x a b h =
+ let eq : (copy p c).registers.v p.dest ≡ Sm.vec_orr (c.registers.v p.inc) (c.registers.v p.inc) % 2 ^ 128 = simp (eq_self) refl in
+ eq ∙ ap (λ t. Sm.vec_orr t t % 2 ^ 128) h.increment
+ ∙ ap (λ t. t % 2 ^ 128) (native.Bits.bit_or_self (F.pack (F.dup N.jumpinc) % 2 ^ 128))
+ ∙ native.Nat.mod-mod (F.pack (F.dup N.jumpinc)) (2 ^ 128) ∙ F.packed_mod (F.dup N.jumpinc)
+pub generated : (p : Plan) (c : Cpu S.Registers) (x a b : F.Four) → Distinct p → Input p c x a b →
+ (mul p c).registers.v p.dest ≡ F.pack (updated x)
+generated p c x a b d h =
+ let old : (copy p c).registers.v p.old ≡ F.pack x = rw d.old_dest h.generator in
+ let m : (copy p c).registers.v p.mul ≡ F.pack (F.dup N.jumpmul) = rw d.mul_dest h.multiplier in
+ let before : (mul p c).registers.v p.dest ≡
+  Sm.vec_add 32 4 ((copy p c).registers.v p.dest) (Sm.vec_mul 32 4 ((copy p c).registers.v p.old) ((copy p c).registers.v p.mul)) % 2 ^ 128 =
+    simp (eq_self) refl in
+ before ∙ rw (copied p c x a b h,old,m) (ap (λ t. t % 2 ^ 128) (packed_update x h.xbound) ∙ F.packed_mod (updated x))
+pub prior_updated : (p : Plan) (c : Cpu S.Registers) (x a b : F.Four) → Distinct p → Input p c x a b →
+ (prior p c).registers.v p.prior ≡ F.pack (F.add b a)
+prior_updated p c x a b d h =
+ let p0 : (mul p c).registers.v p.prior ≡ F.pack b = simp (d.prior_dest) h.prior in
+ let s0 : (mul p c).registers.v p.sum ≡ F.pack a = simp (d.sum_dest) h.sum in
+ let before : (prior p c).registers.v p.prior ≡
+  Sm.vec_add 32 4 ((mul p c).registers.v p.prior) ((mul p c).registers.v p.sum) % 2 ^ 128 =
+    simp (eq_self) refl in
+ before ∙ rw (p0,s0)
+   (ap (λ t. t % 2 ^ 128) (F.zip4 (λ x y. (x + y) % 2 ^ 32) b a h.bbound h.abound
+    ∙ simp (native.Nat.mod-mod) refl) ∙ F.packed_mod (F.add b a))
+pub sums_updated : (p : Plan) (c : Cpu S.Registers) (x a b : F.Four) → Distinct p → Input p c x a b →
+ (unit p c).registers.v p.sum ≡ F.pack (F.add a (L.bytes_of (updated x)))
+sums_updated p c x a b d h =
+ let g0 : (prior p c).registers.v p.dest ≡ F.pack (updated x) =
+    simp (d.dest_prior) (generated p c x a b d h) in
+ let s0 : (prior p c).registers.v p.sum ≡ F.pack a = simp (d.sum_prior,d.sum_dest) h.sum in
+ let before : (unit p c).registers.v p.sum ≡
+   Sm.vec_add 32 4 ((prior p c).registers.v p.sum) (Sm.vec_ushr 32 4 24 ((prior p c).registers.v p.dest)) % 2 ^ 128 =
+    simp (eq_self) refl in
+ before ∙ rw (g0,s0)
+   (ap (λ t. Sm.vec_add 32 4 (F.pack a) t % 2 ^ 128)
+      (F.map4 (λ t. t / 2 ^ 24) (updated x) (updated_bound x))
+    ∙ ap (λ t. t % 2 ^ 128)
+       (F.zip4 (λ u v. (u + v) % 2 ^ 32) a (L.bytes_of (updated x)) h.abound (L.bytes_bound (updated x))
+        ∙ simp (native.Nat.mod-mod) refl)
+    ∙ F.packed_mod (F.add a (L.bytes_of (updated x))))
+pub final_generated : (p : Plan) (c : Cpu S.Registers) (x a b : F.Four) → Distinct p → Input p c x a b →
+ (unit p c).registers.v p.dest ≡ F.pack (updated x)
+final_generated p c x a b d h = simp (d.dest_sum,d.dest_prior) (generated p c x a b d h)
+pub final_prior : (p : Plan) (c : Cpu S.Registers) (x a b : F.Four) → Distinct p → Input p c x a b →
+ (unit p c).registers.v p.prior ≡ F.pack (F.add b a)
+final_prior p c x a b d h = simp (d.prior_sum) (prior_updated p c x a b d h)
+
+pub unit_other : (p : Plan) (c : Cpu S.Registers) (i : ℕ) → eqb i p.dest ≡ false → eqb i p.sum ≡ false → eqb i p.prior ≡ false →
+ (unit p c).registers.v i ≡ c.registers.v i
+unit_other p c i xd xs xp = simp (xd,xs,xp) refl
+
+pub record SingleDistinct (p : Plan) : Type 0 where
+ pub inc_dest : eqb p.inc p.dest ≡ false
+ pub sum_dest : eqb p.sum p.dest ≡ false
+ pub prior_dest : eqb p.prior p.dest ≡ false
+ pub sum_prior : eqb p.sum p.prior ≡ false
+ pub dest_prior : eqb p.dest p.prior ≡ false
+ pub dest_sum : eqb p.dest p.sum ≡ false
+ pub prior_sum : eqb p.prior p.sum ≡ false
+abbrev product : F.Four → F.Four
+product x = F.zip (λ t k. t * k) x (F.dup N.jumpmul)
+pub packed_product : (x : F.Four) → F.bound x →
+ Sm.vec_mul 32 4 (F.pack x) (F.pack (F.dup N.jumpmul)) ≡ F.pack (product x)
+packed_product x bx =
+ F.zip4 (λ t k. (t * k) % 2 ^ 32) x (F.dup N.jumpmul) bx (F.dup_bound N.jumpmul)
+ ∙ simp (native.Nat.mod-mod) refl
+pub single_product : (p : Plan) (c : Cpu S.Registers) (x a b : F.Four) → Input p c x a b →
+ (single_mul p c).registers.v p.dest ≡ F.pack (product x)
+single_product p c x a b h =
+ let same : (single_mul p c).registers.v p.dest ≡
+  Sm.vec_mul 32 4 (c.registers.v p.old) (c.registers.v p.mul) % 2 ^ 128 = simp (eq_self) refl in
+ same ∙ rw (h.generator,h.multiplier)
+    (ap (λ t. t % 2 ^ 128) (packed_product x h.xbound) ∙ F.packed_mod (product x))
+pub permute_add : (x y : F.Four) → F.add x y ≡ F.add y x
+permute_add x y = grind_qf only
+pub single_generated : (p : Plan) (c : Cpu S.Registers) (x a b : F.Four) → SingleDistinct p → Input p c x a b →
+ (single_add p c).registers.v p.dest ≡ F.pack (updated x)
+single_generated p c x a b d h =
+ let i : (single_mul p c).registers.v p.inc ≡ F.pack (F.dup N.jumpinc) = rw d.inc_dest h.increment in
+ let same : (single_add p c).registers.v p.dest ≡
+  Sm.vec_add 32 4 ((single_mul p c).registers.v p.dest) ((single_mul p c).registers.v p.inc) % 2 ^ 128 =
+    simp (eq_self) refl in
+ same ∙ rw (single_product p c x a b h,i)
+   (ap (λ t. t % 2 ^ 128)
+     (F.zip4 (λ u v. (u + v) % 2 ^ 32) (product x) (F.dup N.jumpinc)
+          (F.zip_bound (λ t k. t * k) x (F.dup N.jumpmul)) (F.dup_bound N.jumpinc)
+      ∙ simp (native.Nat.mod-mod) refl ∙ ap F.pack (permute_add (product x) (F.dup N.jumpinc) ∙ add_mul_exact x))
+    ∙ F.packed_mod (updated x))
+pub single_prior_updated : (p : Plan) (c : Cpu S.Registers) (x a b : F.Four) → SingleDistinct p → Input p c x a b →
+ (single_prior p c).registers.v p.prior ≡ F.pack (F.add b a)
+single_prior_updated p c x a b d h =
+ let p0 : (single_add p c).registers.v p.prior ≡ F.pack b = simp (d.prior_dest) h.prior in
+ let s0 : (single_add p c).registers.v p.sum ≡ F.pack a = simp (d.sum_dest) h.sum in
+ let before : (single_prior p c).registers.v p.prior ≡
+  Sm.vec_add 32 4 ((single_add p c).registers.v p.prior) ((single_add p c).registers.v p.sum) % 2 ^ 128 =
+    simp (eq_self) refl in
+ before ∙ rw (p0,s0)
+   (ap (λ t. t % 2 ^ 128) (F.zip4 (λ x y. (x + y) % 2 ^ 32) b a h.bbound h.abound
+    ∙ simp (native.Nat.mod-mod) refl) ∙ F.packed_mod (F.add b a))
+pub single_sums_updated : (p : Plan) (c : Cpu S.Registers) (x a b : F.Four) → SingleDistinct p → Input p c x a b →
+ (single p c).registers.v p.sum ≡ F.pack (F.add a (L.bytes_of (updated x)))
+single_sums_updated p c x a b d h =
+ let g0 : (single_prior p c).registers.v p.dest ≡ F.pack (updated x) =
+    simp (d.dest_prior) (single_generated p c x a b d h) in
+ let s0 : (single_prior p c).registers.v p.sum ≡ F.pack a = simp (d.sum_prior,d.sum_dest) h.sum in
+ let before : (single p c).registers.v p.sum ≡
+   Sm.vec_add 32 4 ((single_prior p c).registers.v p.sum) (Sm.vec_ushr 32 4 24 ((single_prior p c).registers.v p.dest)) % 2 ^ 128 =
+    simp (eq_self) refl in
+ before ∙ rw (g0,s0)
+   (ap (λ t. Sm.vec_add 32 4 (F.pack a) t % 2 ^ 128)
+      (F.map4 (λ t. t / 2 ^ 24) (updated x) (updated_bound x))
+    ∙ ap (λ t. t % 2 ^ 128)
+       (F.zip4 (λ u v. (u + v) % 2 ^ 32) a (L.bytes_of (updated x)) h.abound (L.bytes_bound (updated x))
+        ∙ simp (native.Nat.mod-mod) refl)
+    ∙ F.packed_mod (F.add a (L.bytes_of (updated x))))
+pub single_final_generated : (p : Plan) (c : Cpu S.Registers) (x a b : F.Four) → SingleDistinct p → Input p c x a b →
+ (single p c).registers.v p.dest ≡ F.pack (updated x)
+single_final_generated p c x a b d h = simp (d.dest_sum,d.dest_prior) (single_generated p c x a b d h)
+pub single_final_prior : (p : Plan) (c : Cpu S.Registers) (x a b : F.Four) → SingleDistinct p → Input p c x a b →
+ (single p c).registers.v p.prior ≡ F.pack (F.add b a)
+single_final_prior p c x a b d h = simp (d.prior_sum) (single_prior_updated p c x a b d h)
+pub single_other : (p : Plan) (c : Cpu S.Registers) (i : ℕ) → eqb i p.dest ≡ false → eqb i p.sum ≡ false → eqb i p.prior ≡ false →
+ (single p c).registers.v i ≡ c.registers.v i
+single_other p c i xd xs xp = simp (xd,xs,xp) refl

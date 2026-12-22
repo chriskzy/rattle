@@ -1,0 +1,908 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use RattleArm64.Step as S
+use AdlerMirStudy.PackedFour as F
+use AdlerMirStudy.LaneFour as L
+use AdlerMirStudy.Lane24 as N
+use AdlerMirStudy.VectorUnit as U
+use AdlerMirStudy.VectorHot as H
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, ◌<◌
+from RattleFunction.Processor use Cpu
+from std.Path use refl, ap, sym, ◌∙◌, ◌≡◌
+pub record Layout : Type 0 where
+ pub g0 : ℕ
+ pub g1 : ℕ
+ pub g2 : ℕ
+ pub g3 : ℕ
+ pub g4 : ℕ
+ pub g5 : ℕ
+abbrev pub normal : Layout
+normal = record {g0 = 0; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}
+abbrev pub rotated : Layout
+rotated = record {g0 = 28; g1 = 0; g2 = 1; g3 = 2; g4 = 3; g5 = 4}
+pub record Vectors (c : Cpu S.Registers) (l : Layout) (x a b : N.Six) : Type 0 where
+ pub x0 : c.registers.v l.g0 ≡ F.pack x.f0
+ pub a0 : c.registers.v 6 ≡ F.pack a.f0
+ pub b0 : c.registers.v 20 ≡ F.pack b.f0
+ pub x1 : c.registers.v l.g1 ≡ F.pack x.f1
+ pub a1 : c.registers.v 7 ≡ F.pack a.f1
+ pub b1 : c.registers.v 21 ≡ F.pack b.f1
+ pub x2 : c.registers.v l.g2 ≡ F.pack x.f2
+ pub a2 : c.registers.v 16 ≡ F.pack a.f2
+ pub b2 : c.registers.v 22 ≡ F.pack b.f2
+ pub x3 : c.registers.v l.g3 ≡ F.pack x.f3
+ pub a3 : c.registers.v 17 ≡ F.pack a.f3
+ pub b3 : c.registers.v 23 ≡ F.pack b.f3
+ pub x4 : c.registers.v l.g4 ≡ F.pack x.f4
+ pub a4 : c.registers.v 18 ≡ F.pack a.f4
+ pub b4 : c.registers.v 24 ≡ F.pack b.f4
+ pub x5 : c.registers.v l.g5 ≡ F.pack x.f5
+ pub a5 : c.registers.v 19 ≡ F.pack a.f5
+ pub b5 : c.registers.v 25 ≡ F.pack b.f5
+ pub mult : c.registers.v 26 ≡ F.pack (F.dup N.jumpmul)
+ pub inc : c.registers.v 27 ≡ F.pack (F.dup N.jumpinc)
+ pub xb : N.bound x
+ pub ab : N.bound a
+ pub bb : N.bound b
+abbrev pub State : Cpu S.Registers → Layout → N.Delay → Type 0
+State c l d = Vectors c l (N.window d.seed) d.sums d.priors
+abbrev pub fwd0_plan : U.Plan
+fwd0_plan = record {old = 0;dest = 28;sum = 6;prior = 20;mul = 26;inc = 27}
+abbrev pub fwd0_run : Cpu S.Registers → Cpu S.Registers
+fwd0_run = U.unit fwd0_plan
+pub fwd0_step : (c : Cpu S.Registers) (x a b : N.Six) → Vectors c (record {g0 = 0; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) x a b →
+ Vectors (fwd0_run c) (record {g0 = 28; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) (record x { f0 = U.updated x.f0 }) (record a { f0 = F.add a.f0 (L.bytes_of (U.updated x.f0)) }) (record b { f0 = F.add b.f0 a.f0 })
+fwd0_step c x a b h =
+ let p = fwd0_plan in
+ let distinct : U.Distinct p = record {old_dest = refl;mul_dest = refl;sum_dest = refl;prior_dest = refl;sum_prior = refl;dest_prior = refl;dest_sum = refl;prior_sum = refl} in
+ let input : U.Input p c x.f0 a.f0 b.f0 = record {
+   generator = h.x0;sum = h.a0;prior = h.b0;multiplier = h.mult;increment = h.inc;
+   xbound = h.xb.0;abound = h.ab.0;bbound = h.bb.0;
+ } in
+ record {
+  x0 = U.final_generated p c x.f0 a.f0 b.f0 distinct input;
+  a0 = U.sums_updated p c x.f0 a.f0 b.f0 distinct input;
+  b0 = U.final_prior p c x.f0 a.f0 b.f0 distinct input;
+  x1 = U.unit_other p c 1 refl refl refl ∙ h.x1;
+  a1 = U.unit_other p c 7 refl refl refl ∙ h.a1;
+  b1 = U.unit_other p c 21 refl refl refl ∙ h.b1;
+  x2 = U.unit_other p c 2 refl refl refl ∙ h.x2;
+  a2 = U.unit_other p c 16 refl refl refl ∙ h.a2;
+  b2 = U.unit_other p c 22 refl refl refl ∙ h.b2;
+  x3 = U.unit_other p c 3 refl refl refl ∙ h.x3;
+  a3 = U.unit_other p c 17 refl refl refl ∙ h.a3;
+  b3 = U.unit_other p c 23 refl refl refl ∙ h.b3;
+  x4 = U.unit_other p c 4 refl refl refl ∙ h.x4;
+  a4 = U.unit_other p c 18 refl refl refl ∙ h.a4;
+  b4 = U.unit_other p c 24 refl refl refl ∙ h.b4;
+  x5 = U.unit_other p c 5 refl refl refl ∙ h.x5;
+  a5 = U.unit_other p c 19 refl refl refl ∙ h.a5;
+  b5 = U.unit_other p c 25 refl refl refl ∙ h.b5;
+  mult = U.unit_other p c 26 refl refl refl ∙ h.mult;
+  inc = U.unit_other p c 27 refl refl refl ∙ h.inc;
+  xb = (U.updated_bound x.f0, h.xb.1, h.xb.2, h.xb.3, h.xb.4, h.xb.5);
+  ab = (F.zip_bound (λ u v. u + v) a.f0 (L.bytes_of (U.updated x.f0)), h.ab.1, h.ab.2, h.ab.3, h.ab.4, h.ab.5);
+  bb = (F.zip_bound (λ u v. u + v) b.f0 a.f0, h.bb.1, h.bb.2, h.bb.3, h.bb.4, h.bb.5);
+ }
+abbrev pub fwd1_plan : U.Plan
+fwd1_plan = record {old = 1;dest = 0;sum = 7;prior = 21;mul = 26;inc = 27}
+abbrev pub fwd1_run : Cpu S.Registers → Cpu S.Registers
+fwd1_run = U.unit fwd1_plan
+pub fwd1_step : (c : Cpu S.Registers) (x a b : N.Six) → Vectors c (record {g0 = 28; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) x a b →
+ Vectors (fwd1_run c) (record {g0 = 28; g1 = 0; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) (record x { f1 = U.updated x.f1 }) (record a { f1 = F.add a.f1 (L.bytes_of (U.updated x.f1)) }) (record b { f1 = F.add b.f1 a.f1 })
+fwd1_step c x a b h =
+ let p = fwd1_plan in
+ let distinct : U.Distinct p = record {old_dest = refl;mul_dest = refl;sum_dest = refl;prior_dest = refl;sum_prior = refl;dest_prior = refl;dest_sum = refl;prior_sum = refl} in
+ let input : U.Input p c x.f1 a.f1 b.f1 = record {
+   generator = h.x1;sum = h.a1;prior = h.b1;multiplier = h.mult;increment = h.inc;
+   xbound = h.xb.1;abound = h.ab.1;bbound = h.bb.1;
+ } in
+ record {
+  x0 = U.unit_other p c 28 refl refl refl ∙ h.x0;
+  a0 = U.unit_other p c 6 refl refl refl ∙ h.a0;
+  b0 = U.unit_other p c 20 refl refl refl ∙ h.b0;
+  x1 = U.final_generated p c x.f1 a.f1 b.f1 distinct input;
+  a1 = U.sums_updated p c x.f1 a.f1 b.f1 distinct input;
+  b1 = U.final_prior p c x.f1 a.f1 b.f1 distinct input;
+  x2 = U.unit_other p c 2 refl refl refl ∙ h.x2;
+  a2 = U.unit_other p c 16 refl refl refl ∙ h.a2;
+  b2 = U.unit_other p c 22 refl refl refl ∙ h.b2;
+  x3 = U.unit_other p c 3 refl refl refl ∙ h.x3;
+  a3 = U.unit_other p c 17 refl refl refl ∙ h.a3;
+  b3 = U.unit_other p c 23 refl refl refl ∙ h.b3;
+  x4 = U.unit_other p c 4 refl refl refl ∙ h.x4;
+  a4 = U.unit_other p c 18 refl refl refl ∙ h.a4;
+  b4 = U.unit_other p c 24 refl refl refl ∙ h.b4;
+  x5 = U.unit_other p c 5 refl refl refl ∙ h.x5;
+  a5 = U.unit_other p c 19 refl refl refl ∙ h.a5;
+  b5 = U.unit_other p c 25 refl refl refl ∙ h.b5;
+  mult = U.unit_other p c 26 refl refl refl ∙ h.mult;
+  inc = U.unit_other p c 27 refl refl refl ∙ h.inc;
+  xb = (h.xb.0, U.updated_bound x.f1, h.xb.2, h.xb.3, h.xb.4, h.xb.5);
+  ab = (h.ab.0, F.zip_bound (λ u v. u + v) a.f1 (L.bytes_of (U.updated x.f1)), h.ab.2, h.ab.3, h.ab.4, h.ab.5);
+  bb = (h.bb.0, F.zip_bound (λ u v. u + v) b.f1 a.f1, h.bb.2, h.bb.3, h.bb.4, h.bb.5);
+ }
+abbrev pub fwd2_plan : U.Plan
+fwd2_plan = record {old = 2;dest = 1;sum = 16;prior = 22;mul = 26;inc = 27}
+abbrev pub fwd2_run : Cpu S.Registers → Cpu S.Registers
+fwd2_run = U.unit fwd2_plan
+pub fwd2_step : (c : Cpu S.Registers) (x a b : N.Six) → Vectors c (record {g0 = 28; g1 = 0; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) x a b →
+ Vectors (fwd2_run c) (record {g0 = 28; g1 = 0; g2 = 1; g3 = 3; g4 = 4; g5 = 5}) (record x { f2 = U.updated x.f2 }) (record a { f2 = F.add a.f2 (L.bytes_of (U.updated x.f2)) }) (record b { f2 = F.add b.f2 a.f2 })
+fwd2_step c x a b h =
+ let p = fwd2_plan in
+ let distinct : U.Distinct p = record {old_dest = refl;mul_dest = refl;sum_dest = refl;prior_dest = refl;sum_prior = refl;dest_prior = refl;dest_sum = refl;prior_sum = refl} in
+ let input : U.Input p c x.f2 a.f2 b.f2 = record {
+   generator = h.x2;sum = h.a2;prior = h.b2;multiplier = h.mult;increment = h.inc;
+   xbound = h.xb.2;abound = h.ab.2;bbound = h.bb.2;
+ } in
+ record {
+  x0 = U.unit_other p c 28 refl refl refl ∙ h.x0;
+  a0 = U.unit_other p c 6 refl refl refl ∙ h.a0;
+  b0 = U.unit_other p c 20 refl refl refl ∙ h.b0;
+  x1 = U.unit_other p c 0 refl refl refl ∙ h.x1;
+  a1 = U.unit_other p c 7 refl refl refl ∙ h.a1;
+  b1 = U.unit_other p c 21 refl refl refl ∙ h.b1;
+  x2 = U.final_generated p c x.f2 a.f2 b.f2 distinct input;
+  a2 = U.sums_updated p c x.f2 a.f2 b.f2 distinct input;
+  b2 = U.final_prior p c x.f2 a.f2 b.f2 distinct input;
+  x3 = U.unit_other p c 3 refl refl refl ∙ h.x3;
+  a3 = U.unit_other p c 17 refl refl refl ∙ h.a3;
+  b3 = U.unit_other p c 23 refl refl refl ∙ h.b3;
+  x4 = U.unit_other p c 4 refl refl refl ∙ h.x4;
+  a4 = U.unit_other p c 18 refl refl refl ∙ h.a4;
+  b4 = U.unit_other p c 24 refl refl refl ∙ h.b4;
+  x5 = U.unit_other p c 5 refl refl refl ∙ h.x5;
+  a5 = U.unit_other p c 19 refl refl refl ∙ h.a5;
+  b5 = U.unit_other p c 25 refl refl refl ∙ h.b5;
+  mult = U.unit_other p c 26 refl refl refl ∙ h.mult;
+  inc = U.unit_other p c 27 refl refl refl ∙ h.inc;
+  xb = (h.xb.0, h.xb.1, U.updated_bound x.f2, h.xb.3, h.xb.4, h.xb.5);
+  ab = (h.ab.0, h.ab.1, F.zip_bound (λ u v. u + v) a.f2 (L.bytes_of (U.updated x.f2)), h.ab.3, h.ab.4, h.ab.5);
+  bb = (h.bb.0, h.bb.1, F.zip_bound (λ u v. u + v) b.f2 a.f2, h.bb.3, h.bb.4, h.bb.5);
+ }
+abbrev pub fwd3_plan : U.Plan
+fwd3_plan = record {old = 3;dest = 2;sum = 17;prior = 23;mul = 26;inc = 27}
+abbrev pub fwd3_run : Cpu S.Registers → Cpu S.Registers
+fwd3_run = U.unit fwd3_plan
+pub fwd3_step : (c : Cpu S.Registers) (x a b : N.Six) → Vectors c (record {g0 = 28; g1 = 0; g2 = 1; g3 = 3; g4 = 4; g5 = 5}) x a b →
+ Vectors (fwd3_run c) (record {g0 = 28; g1 = 0; g2 = 1; g3 = 2; g4 = 4; g5 = 5}) (record x { f3 = U.updated x.f3 }) (record a { f3 = F.add a.f3 (L.bytes_of (U.updated x.f3)) }) (record b { f3 = F.add b.f3 a.f3 })
+fwd3_step c x a b h =
+ let p = fwd3_plan in
+ let distinct : U.Distinct p = record {old_dest = refl;mul_dest = refl;sum_dest = refl;prior_dest = refl;sum_prior = refl;dest_prior = refl;dest_sum = refl;prior_sum = refl} in
+ let input : U.Input p c x.f3 a.f3 b.f3 = record {
+   generator = h.x3;sum = h.a3;prior = h.b3;multiplier = h.mult;increment = h.inc;
+   xbound = h.xb.3;abound = h.ab.3;bbound = h.bb.3;
+ } in
+ record {
+  x0 = U.unit_other p c 28 refl refl refl ∙ h.x0;
+  a0 = U.unit_other p c 6 refl refl refl ∙ h.a0;
+  b0 = U.unit_other p c 20 refl refl refl ∙ h.b0;
+  x1 = U.unit_other p c 0 refl refl refl ∙ h.x1;
+  a1 = U.unit_other p c 7 refl refl refl ∙ h.a1;
+  b1 = U.unit_other p c 21 refl refl refl ∙ h.b1;
+  x2 = U.unit_other p c 1 refl refl refl ∙ h.x2;
+  a2 = U.unit_other p c 16 refl refl refl ∙ h.a2;
+  b2 = U.unit_other p c 22 refl refl refl ∙ h.b2;
+  x3 = U.final_generated p c x.f3 a.f3 b.f3 distinct input;
+  a3 = U.sums_updated p c x.f3 a.f3 b.f3 distinct input;
+  b3 = U.final_prior p c x.f3 a.f3 b.f3 distinct input;
+  x4 = U.unit_other p c 4 refl refl refl ∙ h.x4;
+  a4 = U.unit_other p c 18 refl refl refl ∙ h.a4;
+  b4 = U.unit_other p c 24 refl refl refl ∙ h.b4;
+  x5 = U.unit_other p c 5 refl refl refl ∙ h.x5;
+  a5 = U.unit_other p c 19 refl refl refl ∙ h.a5;
+  b5 = U.unit_other p c 25 refl refl refl ∙ h.b5;
+  mult = U.unit_other p c 26 refl refl refl ∙ h.mult;
+  inc = U.unit_other p c 27 refl refl refl ∙ h.inc;
+  xb = (h.xb.0, h.xb.1, h.xb.2, U.updated_bound x.f3, h.xb.4, h.xb.5);
+  ab = (h.ab.0, h.ab.1, h.ab.2, F.zip_bound (λ u v. u + v) a.f3 (L.bytes_of (U.updated x.f3)), h.ab.4, h.ab.5);
+  bb = (h.bb.0, h.bb.1, h.bb.2, F.zip_bound (λ u v. u + v) b.f3 a.f3, h.bb.4, h.bb.5);
+ }
+abbrev pub fwd4_plan : U.Plan
+fwd4_plan = record {old = 4;dest = 3;sum = 18;prior = 24;mul = 26;inc = 27}
+abbrev pub fwd4_run : Cpu S.Registers → Cpu S.Registers
+fwd4_run = U.unit fwd4_plan
+pub fwd4_step : (c : Cpu S.Registers) (x a b : N.Six) → Vectors c (record {g0 = 28; g1 = 0; g2 = 1; g3 = 2; g4 = 4; g5 = 5}) x a b →
+ Vectors (fwd4_run c) (record {g0 = 28; g1 = 0; g2 = 1; g3 = 2; g4 = 3; g5 = 5}) (record x { f4 = U.updated x.f4 }) (record a { f4 = F.add a.f4 (L.bytes_of (U.updated x.f4)) }) (record b { f4 = F.add b.f4 a.f4 })
+fwd4_step c x a b h =
+ let p = fwd4_plan in
+ let distinct : U.Distinct p = record {old_dest = refl;mul_dest = refl;sum_dest = refl;prior_dest = refl;sum_prior = refl;dest_prior = refl;dest_sum = refl;prior_sum = refl} in
+ let input : U.Input p c x.f4 a.f4 b.f4 = record {
+   generator = h.x4;sum = h.a4;prior = h.b4;multiplier = h.mult;increment = h.inc;
+   xbound = h.xb.4;abound = h.ab.4;bbound = h.bb.4;
+ } in
+ record {
+  x0 = U.unit_other p c 28 refl refl refl ∙ h.x0;
+  a0 = U.unit_other p c 6 refl refl refl ∙ h.a0;
+  b0 = U.unit_other p c 20 refl refl refl ∙ h.b0;
+  x1 = U.unit_other p c 0 refl refl refl ∙ h.x1;
+  a1 = U.unit_other p c 7 refl refl refl ∙ h.a1;
+  b1 = U.unit_other p c 21 refl refl refl ∙ h.b1;
+  x2 = U.unit_other p c 1 refl refl refl ∙ h.x2;
+  a2 = U.unit_other p c 16 refl refl refl ∙ h.a2;
+  b2 = U.unit_other p c 22 refl refl refl ∙ h.b2;
+  x3 = U.unit_other p c 2 refl refl refl ∙ h.x3;
+  a3 = U.unit_other p c 17 refl refl refl ∙ h.a3;
+  b3 = U.unit_other p c 23 refl refl refl ∙ h.b3;
+  x4 = U.final_generated p c x.f4 a.f4 b.f4 distinct input;
+  a4 = U.sums_updated p c x.f4 a.f4 b.f4 distinct input;
+  b4 = U.final_prior p c x.f4 a.f4 b.f4 distinct input;
+  x5 = U.unit_other p c 5 refl refl refl ∙ h.x5;
+  a5 = U.unit_other p c 19 refl refl refl ∙ h.a5;
+  b5 = U.unit_other p c 25 refl refl refl ∙ h.b5;
+  mult = U.unit_other p c 26 refl refl refl ∙ h.mult;
+  inc = U.unit_other p c 27 refl refl refl ∙ h.inc;
+  xb = (h.xb.0, h.xb.1, h.xb.2, h.xb.3, U.updated_bound x.f4, h.xb.5);
+  ab = (h.ab.0, h.ab.1, h.ab.2, h.ab.3, F.zip_bound (λ u v. u + v) a.f4 (L.bytes_of (U.updated x.f4)), h.ab.5);
+  bb = (h.bb.0, h.bb.1, h.bb.2, h.bb.3, F.zip_bound (λ u v. u + v) b.f4 a.f4, h.bb.5);
+ }
+abbrev pub fwd5_plan : U.Plan
+fwd5_plan = record {old = 5;dest = 4;sum = 19;prior = 25;mul = 26;inc = 27}
+abbrev pub fwd5_run : Cpu S.Registers → Cpu S.Registers
+fwd5_run = U.unit fwd5_plan
+pub fwd5_step : (c : Cpu S.Registers) (x a b : N.Six) → Vectors c (record {g0 = 28; g1 = 0; g2 = 1; g3 = 2; g4 = 3; g5 = 5}) x a b →
+ Vectors (fwd5_run c) (record {g0 = 28; g1 = 0; g2 = 1; g3 = 2; g4 = 3; g5 = 4}) (record x { f5 = U.updated x.f5 }) (record a { f5 = F.add a.f5 (L.bytes_of (U.updated x.f5)) }) (record b { f5 = F.add b.f5 a.f5 })
+fwd5_step c x a b h =
+ let p = fwd5_plan in
+ let distinct : U.Distinct p = record {old_dest = refl;mul_dest = refl;sum_dest = refl;prior_dest = refl;sum_prior = refl;dest_prior = refl;dest_sum = refl;prior_sum = refl} in
+ let input : U.Input p c x.f5 a.f5 b.f5 = record {
+   generator = h.x5;sum = h.a5;prior = h.b5;multiplier = h.mult;increment = h.inc;
+   xbound = h.xb.5;abound = h.ab.5;bbound = h.bb.5;
+ } in
+ record {
+  x0 = U.unit_other p c 28 refl refl refl ∙ h.x0;
+  a0 = U.unit_other p c 6 refl refl refl ∙ h.a0;
+  b0 = U.unit_other p c 20 refl refl refl ∙ h.b0;
+  x1 = U.unit_other p c 0 refl refl refl ∙ h.x1;
+  a1 = U.unit_other p c 7 refl refl refl ∙ h.a1;
+  b1 = U.unit_other p c 21 refl refl refl ∙ h.b1;
+  x2 = U.unit_other p c 1 refl refl refl ∙ h.x2;
+  a2 = U.unit_other p c 16 refl refl refl ∙ h.a2;
+  b2 = U.unit_other p c 22 refl refl refl ∙ h.b2;
+  x3 = U.unit_other p c 2 refl refl refl ∙ h.x3;
+  a3 = U.unit_other p c 17 refl refl refl ∙ h.a3;
+  b3 = U.unit_other p c 23 refl refl refl ∙ h.b3;
+  x4 = U.unit_other p c 3 refl refl refl ∙ h.x4;
+  a4 = U.unit_other p c 18 refl refl refl ∙ h.a4;
+  b4 = U.unit_other p c 24 refl refl refl ∙ h.b4;
+  x5 = U.final_generated p c x.f5 a.f5 b.f5 distinct input;
+  a5 = U.sums_updated p c x.f5 a.f5 b.f5 distinct input;
+  b5 = U.final_prior p c x.f5 a.f5 b.f5 distinct input;
+  mult = U.unit_other p c 26 refl refl refl ∙ h.mult;
+  inc = U.unit_other p c 27 refl refl refl ∙ h.inc;
+  xb = (h.xb.0, h.xb.1, h.xb.2, h.xb.3, h.xb.4, U.updated_bound x.f5);
+  ab = (h.ab.0, h.ab.1, h.ab.2, h.ab.3, h.ab.4, F.zip_bound (λ u v. u + v) a.f5 (L.bytes_of (U.updated x.f5)));
+  bb = (h.bb.0, h.bb.1, h.bb.2, h.bb.3, h.bb.4, F.zip_bound (λ u v. u + v) b.f5 a.f5);
+ }
+abbrev pub fwd_run : Cpu S.Registers → Cpu S.Registers
+fwd_run c = fwd5_run (fwd4_run (fwd3_run (fwd2_run (fwd1_run (fwd0_run (c))))))
+pub fwd_math : (c : Cpu S.Registers) (x a b : N.Six) → Vectors c (record {g0 = 0; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) x a b →
+ Vectors (fwd_run c) (record {g0 = 28; g1 = 0; g2 = 1; g3 = 2; g4 = 3; g5 = 4}) (record {f0 = U.updated x.f0; f1 = U.updated x.f1; f2 = U.updated x.f2; f3 = U.updated x.f3; f4 = U.updated x.f4; f5 = U.updated x.f5})
+  (record {f0 = F.add a.f0 (L.bytes_of (U.updated x.f0)); f1 = F.add a.f1 (L.bytes_of (U.updated x.f1)); f2 = F.add a.f2 (L.bytes_of (U.updated x.f2)); f3 = F.add a.f3 (L.bytes_of (U.updated x.f3)); f4 = F.add a.f4 (L.bytes_of (U.updated x.f4)); f5 = F.add a.f5 (L.bytes_of (U.updated x.f5))})
+  (record {f0 = F.add b.f0 a.f0; f1 = F.add b.f1 a.f1; f2 = F.add b.f2 a.f2; f3 = F.add b.f3 a.f3; f4 = F.add b.f4 a.f4; f5 = F.add b.f5 a.f5})
+fwd_math c x a b h =
+ let h0 = fwd0_step c x a b h in
+ let c0 = fwd0_run c in
+ let x0 = record x { f0 = U.updated x.f0 } in
+ let a0 = record a {f0 = F.add a.f0 (L.bytes_of (U.updated x.f0))} in
+ let b0 = record b {f0 = F.add b.f0 a.f0} in
+ let h1 = fwd1_step c0 x0 a0 b0 h0 in
+ let c1 = fwd1_run c0 in
+ let x1 = record x0 { f1 = U.updated x0.f1 } in
+ let a1 = record a0 {f1 = F.add a0.f1 (L.bytes_of (U.updated x0.f1))} in
+ let b1 = record b0 {f1 = F.add b0.f1 a0.f1} in
+ let h2 = fwd2_step c1 x1 a1 b1 h1 in
+ let c2 = fwd2_run c1 in
+ let x2 = record x1 { f2 = U.updated x1.f2 } in
+ let a2 = record a1 {f2 = F.add a1.f2 (L.bytes_of (U.updated x1.f2))} in
+ let b2 = record b1 {f2 = F.add b1.f2 a1.f2} in
+ let h3 = fwd3_step c2 x2 a2 b2 h2 in
+ let c3 = fwd3_run c2 in
+ let x3 = record x2 { f3 = U.updated x2.f3 } in
+ let a3 = record a2 {f3 = F.add a2.f3 (L.bytes_of (U.updated x2.f3))} in
+ let b3 = record b2 {f3 = F.add b2.f3 a2.f3} in
+ let h4 = fwd4_step c3 x3 a3 b3 h3 in
+ let c4 = fwd4_run c3 in
+ let x4 = record x3 { f4 = U.updated x3.f4 } in
+ let a4 = record a3 {f4 = F.add a3.f4 (L.bytes_of (U.updated x3.f4))} in
+ let b4 = record b3 {f4 = F.add b3.f4 a3.f4} in
+ let h5 = fwd5_step c4 x4 a4 b4 h4 in
+ h5
+abbrev pub rev0_plan : U.Plan
+rev0_plan = record {old = 4;dest = 5;sum = 19;prior = 25;mul = 26;inc = 27}
+abbrev pub rev0_run : Cpu S.Registers → Cpu S.Registers
+rev0_run = U.unit rev0_plan
+pub rev0_step : (c : Cpu S.Registers) (x a b : N.Six) → Vectors c (record {g0 = 28; g1 = 0; g2 = 1; g3 = 2; g4 = 3; g5 = 4}) x a b →
+ Vectors (rev0_run c) (record {g0 = 28; g1 = 0; g2 = 1; g3 = 2; g4 = 3; g5 = 5}) (record x { f5 = U.updated x.f5 }) (record a { f5 = F.add a.f5 (L.bytes_of (U.updated x.f5)) }) (record b { f5 = F.add b.f5 a.f5 })
+rev0_step c x a b h =
+ let p = rev0_plan in
+ let distinct : U.Distinct p = record {old_dest = refl;mul_dest = refl;sum_dest = refl;prior_dest = refl;sum_prior = refl;dest_prior = refl;dest_sum = refl;prior_sum = refl} in
+ let input : U.Input p c x.f5 a.f5 b.f5 = record {
+   generator = h.x5;sum = h.a5;prior = h.b5;multiplier = h.mult;increment = h.inc;
+   xbound = h.xb.5;abound = h.ab.5;bbound = h.bb.5;
+ } in
+ record {
+  x0 = U.unit_other p c 28 refl refl refl ∙ h.x0;
+  a0 = U.unit_other p c 6 refl refl refl ∙ h.a0;
+  b0 = U.unit_other p c 20 refl refl refl ∙ h.b0;
+  x1 = U.unit_other p c 0 refl refl refl ∙ h.x1;
+  a1 = U.unit_other p c 7 refl refl refl ∙ h.a1;
+  b1 = U.unit_other p c 21 refl refl refl ∙ h.b1;
+  x2 = U.unit_other p c 1 refl refl refl ∙ h.x2;
+  a2 = U.unit_other p c 16 refl refl refl ∙ h.a2;
+  b2 = U.unit_other p c 22 refl refl refl ∙ h.b2;
+  x3 = U.unit_other p c 2 refl refl refl ∙ h.x3;
+  a3 = U.unit_other p c 17 refl refl refl ∙ h.a3;
+  b3 = U.unit_other p c 23 refl refl refl ∙ h.b3;
+  x4 = U.unit_other p c 3 refl refl refl ∙ h.x4;
+  a4 = U.unit_other p c 18 refl refl refl ∙ h.a4;
+  b4 = U.unit_other p c 24 refl refl refl ∙ h.b4;
+  x5 = U.final_generated p c x.f5 a.f5 b.f5 distinct input;
+  a5 = U.sums_updated p c x.f5 a.f5 b.f5 distinct input;
+  b5 = U.final_prior p c x.f5 a.f5 b.f5 distinct input;
+  mult = U.unit_other p c 26 refl refl refl ∙ h.mult;
+  inc = U.unit_other p c 27 refl refl refl ∙ h.inc;
+  xb = (h.xb.0, h.xb.1, h.xb.2, h.xb.3, h.xb.4, U.updated_bound x.f5);
+  ab = (h.ab.0, h.ab.1, h.ab.2, h.ab.3, h.ab.4, F.zip_bound (λ u v. u + v) a.f5 (L.bytes_of (U.updated x.f5)));
+  bb = (h.bb.0, h.bb.1, h.bb.2, h.bb.3, h.bb.4, F.zip_bound (λ u v. u + v) b.f5 a.f5);
+ }
+abbrev pub rev1_plan : U.Plan
+rev1_plan = record {old = 3;dest = 4;sum = 18;prior = 24;mul = 26;inc = 27}
+abbrev pub rev1_run : Cpu S.Registers → Cpu S.Registers
+rev1_run = U.unit rev1_plan
+pub rev1_step : (c : Cpu S.Registers) (x a b : N.Six) → Vectors c (record {g0 = 28; g1 = 0; g2 = 1; g3 = 2; g4 = 3; g5 = 5}) x a b →
+ Vectors (rev1_run c) (record {g0 = 28; g1 = 0; g2 = 1; g3 = 2; g4 = 4; g5 = 5}) (record x { f4 = U.updated x.f4 }) (record a { f4 = F.add a.f4 (L.bytes_of (U.updated x.f4)) }) (record b { f4 = F.add b.f4 a.f4 })
+rev1_step c x a b h =
+ let p = rev1_plan in
+ let distinct : U.Distinct p = record {old_dest = refl;mul_dest = refl;sum_dest = refl;prior_dest = refl;sum_prior = refl;dest_prior = refl;dest_sum = refl;prior_sum = refl} in
+ let input : U.Input p c x.f4 a.f4 b.f4 = record {
+   generator = h.x4;sum = h.a4;prior = h.b4;multiplier = h.mult;increment = h.inc;
+   xbound = h.xb.4;abound = h.ab.4;bbound = h.bb.4;
+ } in
+ record {
+  x0 = U.unit_other p c 28 refl refl refl ∙ h.x0;
+  a0 = U.unit_other p c 6 refl refl refl ∙ h.a0;
+  b0 = U.unit_other p c 20 refl refl refl ∙ h.b0;
+  x1 = U.unit_other p c 0 refl refl refl ∙ h.x1;
+  a1 = U.unit_other p c 7 refl refl refl ∙ h.a1;
+  b1 = U.unit_other p c 21 refl refl refl ∙ h.b1;
+  x2 = U.unit_other p c 1 refl refl refl ∙ h.x2;
+  a2 = U.unit_other p c 16 refl refl refl ∙ h.a2;
+  b2 = U.unit_other p c 22 refl refl refl ∙ h.b2;
+  x3 = U.unit_other p c 2 refl refl refl ∙ h.x3;
+  a3 = U.unit_other p c 17 refl refl refl ∙ h.a3;
+  b3 = U.unit_other p c 23 refl refl refl ∙ h.b3;
+  x4 = U.final_generated p c x.f4 a.f4 b.f4 distinct input;
+  a4 = U.sums_updated p c x.f4 a.f4 b.f4 distinct input;
+  b4 = U.final_prior p c x.f4 a.f4 b.f4 distinct input;
+  x5 = U.unit_other p c 5 refl refl refl ∙ h.x5;
+  a5 = U.unit_other p c 19 refl refl refl ∙ h.a5;
+  b5 = U.unit_other p c 25 refl refl refl ∙ h.b5;
+  mult = U.unit_other p c 26 refl refl refl ∙ h.mult;
+  inc = U.unit_other p c 27 refl refl refl ∙ h.inc;
+  xb = (h.xb.0, h.xb.1, h.xb.2, h.xb.3, U.updated_bound x.f4, h.xb.5);
+  ab = (h.ab.0, h.ab.1, h.ab.2, h.ab.3, F.zip_bound (λ u v. u + v) a.f4 (L.bytes_of (U.updated x.f4)), h.ab.5);
+  bb = (h.bb.0, h.bb.1, h.bb.2, h.bb.3, F.zip_bound (λ u v. u + v) b.f4 a.f4, h.bb.5);
+ }
+abbrev pub rev2_plan : U.Plan
+rev2_plan = record {old = 2;dest = 3;sum = 17;prior = 23;mul = 26;inc = 27}
+abbrev pub rev2_run : Cpu S.Registers → Cpu S.Registers
+rev2_run = U.unit rev2_plan
+pub rev2_step : (c : Cpu S.Registers) (x a b : N.Six) → Vectors c (record {g0 = 28; g1 = 0; g2 = 1; g3 = 2; g4 = 4; g5 = 5}) x a b →
+ Vectors (rev2_run c) (record {g0 = 28; g1 = 0; g2 = 1; g3 = 3; g4 = 4; g5 = 5}) (record x { f3 = U.updated x.f3 }) (record a { f3 = F.add a.f3 (L.bytes_of (U.updated x.f3)) }) (record b { f3 = F.add b.f3 a.f3 })
+rev2_step c x a b h =
+ let p = rev2_plan in
+ let distinct : U.Distinct p = record {old_dest = refl;mul_dest = refl;sum_dest = refl;prior_dest = refl;sum_prior = refl;dest_prior = refl;dest_sum = refl;prior_sum = refl} in
+ let input : U.Input p c x.f3 a.f3 b.f3 = record {
+   generator = h.x3;sum = h.a3;prior = h.b3;multiplier = h.mult;increment = h.inc;
+   xbound = h.xb.3;abound = h.ab.3;bbound = h.bb.3;
+ } in
+ record {
+  x0 = U.unit_other p c 28 refl refl refl ∙ h.x0;
+  a0 = U.unit_other p c 6 refl refl refl ∙ h.a0;
+  b0 = U.unit_other p c 20 refl refl refl ∙ h.b0;
+  x1 = U.unit_other p c 0 refl refl refl ∙ h.x1;
+  a1 = U.unit_other p c 7 refl refl refl ∙ h.a1;
+  b1 = U.unit_other p c 21 refl refl refl ∙ h.b1;
+  x2 = U.unit_other p c 1 refl refl refl ∙ h.x2;
+  a2 = U.unit_other p c 16 refl refl refl ∙ h.a2;
+  b2 = U.unit_other p c 22 refl refl refl ∙ h.b2;
+  x3 = U.final_generated p c x.f3 a.f3 b.f3 distinct input;
+  a3 = U.sums_updated p c x.f3 a.f3 b.f3 distinct input;
+  b3 = U.final_prior p c x.f3 a.f3 b.f3 distinct input;
+  x4 = U.unit_other p c 4 refl refl refl ∙ h.x4;
+  a4 = U.unit_other p c 18 refl refl refl ∙ h.a4;
+  b4 = U.unit_other p c 24 refl refl refl ∙ h.b4;
+  x5 = U.unit_other p c 5 refl refl refl ∙ h.x5;
+  a5 = U.unit_other p c 19 refl refl refl ∙ h.a5;
+  b5 = U.unit_other p c 25 refl refl refl ∙ h.b5;
+  mult = U.unit_other p c 26 refl refl refl ∙ h.mult;
+  inc = U.unit_other p c 27 refl refl refl ∙ h.inc;
+  xb = (h.xb.0, h.xb.1, h.xb.2, U.updated_bound x.f3, h.xb.4, h.xb.5);
+  ab = (h.ab.0, h.ab.1, h.ab.2, F.zip_bound (λ u v. u + v) a.f3 (L.bytes_of (U.updated x.f3)), h.ab.4, h.ab.5);
+  bb = (h.bb.0, h.bb.1, h.bb.2, F.zip_bound (λ u v. u + v) b.f3 a.f3, h.bb.4, h.bb.5);
+ }
+abbrev pub rev3_plan : U.Plan
+rev3_plan = record {old = 1;dest = 2;sum = 16;prior = 22;mul = 26;inc = 27}
+abbrev pub rev3_run : Cpu S.Registers → Cpu S.Registers
+rev3_run = U.unit rev3_plan
+pub rev3_step : (c : Cpu S.Registers) (x a b : N.Six) → Vectors c (record {g0 = 28; g1 = 0; g2 = 1; g3 = 3; g4 = 4; g5 = 5}) x a b →
+ Vectors (rev3_run c) (record {g0 = 28; g1 = 0; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) (record x { f2 = U.updated x.f2 }) (record a { f2 = F.add a.f2 (L.bytes_of (U.updated x.f2)) }) (record b { f2 = F.add b.f2 a.f2 })
+rev3_step c x a b h =
+ let p = rev3_plan in
+ let distinct : U.Distinct p = record {old_dest = refl;mul_dest = refl;sum_dest = refl;prior_dest = refl;sum_prior = refl;dest_prior = refl;dest_sum = refl;prior_sum = refl} in
+ let input : U.Input p c x.f2 a.f2 b.f2 = record {
+   generator = h.x2;sum = h.a2;prior = h.b2;multiplier = h.mult;increment = h.inc;
+   xbound = h.xb.2;abound = h.ab.2;bbound = h.bb.2;
+ } in
+ record {
+  x0 = U.unit_other p c 28 refl refl refl ∙ h.x0;
+  a0 = U.unit_other p c 6 refl refl refl ∙ h.a0;
+  b0 = U.unit_other p c 20 refl refl refl ∙ h.b0;
+  x1 = U.unit_other p c 0 refl refl refl ∙ h.x1;
+  a1 = U.unit_other p c 7 refl refl refl ∙ h.a1;
+  b1 = U.unit_other p c 21 refl refl refl ∙ h.b1;
+  x2 = U.final_generated p c x.f2 a.f2 b.f2 distinct input;
+  a2 = U.sums_updated p c x.f2 a.f2 b.f2 distinct input;
+  b2 = U.final_prior p c x.f2 a.f2 b.f2 distinct input;
+  x3 = U.unit_other p c 3 refl refl refl ∙ h.x3;
+  a3 = U.unit_other p c 17 refl refl refl ∙ h.a3;
+  b3 = U.unit_other p c 23 refl refl refl ∙ h.b3;
+  x4 = U.unit_other p c 4 refl refl refl ∙ h.x4;
+  a4 = U.unit_other p c 18 refl refl refl ∙ h.a4;
+  b4 = U.unit_other p c 24 refl refl refl ∙ h.b4;
+  x5 = U.unit_other p c 5 refl refl refl ∙ h.x5;
+  a5 = U.unit_other p c 19 refl refl refl ∙ h.a5;
+  b5 = U.unit_other p c 25 refl refl refl ∙ h.b5;
+  mult = U.unit_other p c 26 refl refl refl ∙ h.mult;
+  inc = U.unit_other p c 27 refl refl refl ∙ h.inc;
+  xb = (h.xb.0, h.xb.1, U.updated_bound x.f2, h.xb.3, h.xb.4, h.xb.5);
+  ab = (h.ab.0, h.ab.1, F.zip_bound (λ u v. u + v) a.f2 (L.bytes_of (U.updated x.f2)), h.ab.3, h.ab.4, h.ab.5);
+  bb = (h.bb.0, h.bb.1, F.zip_bound (λ u v. u + v) b.f2 a.f2, h.bb.3, h.bb.4, h.bb.5);
+ }
+abbrev pub rev4_plan : U.Plan
+rev4_plan = record {old = 0;dest = 1;sum = 7;prior = 21;mul = 26;inc = 27}
+abbrev pub rev4_run : Cpu S.Registers → Cpu S.Registers
+rev4_run = U.unit rev4_plan
+pub rev4_step : (c : Cpu S.Registers) (x a b : N.Six) → Vectors c (record {g0 = 28; g1 = 0; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) x a b →
+ Vectors (rev4_run c) (record {g0 = 28; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) (record x { f1 = U.updated x.f1 }) (record a { f1 = F.add a.f1 (L.bytes_of (U.updated x.f1)) }) (record b { f1 = F.add b.f1 a.f1 })
+rev4_step c x a b h =
+ let p = rev4_plan in
+ let distinct : U.Distinct p = record {old_dest = refl;mul_dest = refl;sum_dest = refl;prior_dest = refl;sum_prior = refl;dest_prior = refl;dest_sum = refl;prior_sum = refl} in
+ let input : U.Input p c x.f1 a.f1 b.f1 = record {
+   generator = h.x1;sum = h.a1;prior = h.b1;multiplier = h.mult;increment = h.inc;
+   xbound = h.xb.1;abound = h.ab.1;bbound = h.bb.1;
+ } in
+ record {
+  x0 = U.unit_other p c 28 refl refl refl ∙ h.x0;
+  a0 = U.unit_other p c 6 refl refl refl ∙ h.a0;
+  b0 = U.unit_other p c 20 refl refl refl ∙ h.b0;
+  x1 = U.final_generated p c x.f1 a.f1 b.f1 distinct input;
+  a1 = U.sums_updated p c x.f1 a.f1 b.f1 distinct input;
+  b1 = U.final_prior p c x.f1 a.f1 b.f1 distinct input;
+  x2 = U.unit_other p c 2 refl refl refl ∙ h.x2;
+  a2 = U.unit_other p c 16 refl refl refl ∙ h.a2;
+  b2 = U.unit_other p c 22 refl refl refl ∙ h.b2;
+  x3 = U.unit_other p c 3 refl refl refl ∙ h.x3;
+  a3 = U.unit_other p c 17 refl refl refl ∙ h.a3;
+  b3 = U.unit_other p c 23 refl refl refl ∙ h.b3;
+  x4 = U.unit_other p c 4 refl refl refl ∙ h.x4;
+  a4 = U.unit_other p c 18 refl refl refl ∙ h.a4;
+  b4 = U.unit_other p c 24 refl refl refl ∙ h.b4;
+  x5 = U.unit_other p c 5 refl refl refl ∙ h.x5;
+  a5 = U.unit_other p c 19 refl refl refl ∙ h.a5;
+  b5 = U.unit_other p c 25 refl refl refl ∙ h.b5;
+  mult = U.unit_other p c 26 refl refl refl ∙ h.mult;
+  inc = U.unit_other p c 27 refl refl refl ∙ h.inc;
+  xb = (h.xb.0, U.updated_bound x.f1, h.xb.2, h.xb.3, h.xb.4, h.xb.5);
+  ab = (h.ab.0, F.zip_bound (λ u v. u + v) a.f1 (L.bytes_of (U.updated x.f1)), h.ab.2, h.ab.3, h.ab.4, h.ab.5);
+  bb = (h.bb.0, F.zip_bound (λ u v. u + v) b.f1 a.f1, h.bb.2, h.bb.3, h.bb.4, h.bb.5);
+ }
+abbrev pub rev5_plan : U.Plan
+rev5_plan = record {old = 28;dest = 0;sum = 6;prior = 20;mul = 26;inc = 27}
+abbrev pub rev5_run : Cpu S.Registers → Cpu S.Registers
+rev5_run = U.unit rev5_plan
+pub rev5_step : (c : Cpu S.Registers) (x a b : N.Six) → Vectors c (record {g0 = 28; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) x a b →
+ Vectors (rev5_run c) (record {g0 = 0; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) (record x { f0 = U.updated x.f0 }) (record a { f0 = F.add a.f0 (L.bytes_of (U.updated x.f0)) }) (record b { f0 = F.add b.f0 a.f0 })
+rev5_step c x a b h =
+ let p = rev5_plan in
+ let distinct : U.Distinct p = record {old_dest = refl;mul_dest = refl;sum_dest = refl;prior_dest = refl;sum_prior = refl;dest_prior = refl;dest_sum = refl;prior_sum = refl} in
+ let input : U.Input p c x.f0 a.f0 b.f0 = record {
+   generator = h.x0;sum = h.a0;prior = h.b0;multiplier = h.mult;increment = h.inc;
+   xbound = h.xb.0;abound = h.ab.0;bbound = h.bb.0;
+ } in
+ record {
+  x0 = U.final_generated p c x.f0 a.f0 b.f0 distinct input;
+  a0 = U.sums_updated p c x.f0 a.f0 b.f0 distinct input;
+  b0 = U.final_prior p c x.f0 a.f0 b.f0 distinct input;
+  x1 = U.unit_other p c 1 refl refl refl ∙ h.x1;
+  a1 = U.unit_other p c 7 refl refl refl ∙ h.a1;
+  b1 = U.unit_other p c 21 refl refl refl ∙ h.b1;
+  x2 = U.unit_other p c 2 refl refl refl ∙ h.x2;
+  a2 = U.unit_other p c 16 refl refl refl ∙ h.a2;
+  b2 = U.unit_other p c 22 refl refl refl ∙ h.b2;
+  x3 = U.unit_other p c 3 refl refl refl ∙ h.x3;
+  a3 = U.unit_other p c 17 refl refl refl ∙ h.a3;
+  b3 = U.unit_other p c 23 refl refl refl ∙ h.b3;
+  x4 = U.unit_other p c 4 refl refl refl ∙ h.x4;
+  a4 = U.unit_other p c 18 refl refl refl ∙ h.a4;
+  b4 = U.unit_other p c 24 refl refl refl ∙ h.b4;
+  x5 = U.unit_other p c 5 refl refl refl ∙ h.x5;
+  a5 = U.unit_other p c 19 refl refl refl ∙ h.a5;
+  b5 = U.unit_other p c 25 refl refl refl ∙ h.b5;
+  mult = U.unit_other p c 26 refl refl refl ∙ h.mult;
+  inc = U.unit_other p c 27 refl refl refl ∙ h.inc;
+  xb = (U.updated_bound x.f0, h.xb.1, h.xb.2, h.xb.3, h.xb.4, h.xb.5);
+  ab = (F.zip_bound (λ u v. u + v) a.f0 (L.bytes_of (U.updated x.f0)), h.ab.1, h.ab.2, h.ab.3, h.ab.4, h.ab.5);
+  bb = (F.zip_bound (λ u v. u + v) b.f0 a.f0, h.bb.1, h.bb.2, h.bb.3, h.bb.4, h.bb.5);
+ }
+abbrev pub rev_run : Cpu S.Registers → Cpu S.Registers
+rev_run c = rev5_run (rev4_run (rev3_run (rev2_run (rev1_run (rev0_run (c))))))
+pub rev_math : (c : Cpu S.Registers) (x a b : N.Six) → Vectors c (record {g0 = 28; g1 = 0; g2 = 1; g3 = 2; g4 = 3; g5 = 4}) x a b →
+ Vectors (rev_run c) (record {g0 = 0; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) (record {f0 = U.updated x.f0; f1 = U.updated x.f1; f2 = U.updated x.f2; f3 = U.updated x.f3; f4 = U.updated x.f4; f5 = U.updated x.f5})
+  (record {f0 = F.add a.f0 (L.bytes_of (U.updated x.f0)); f1 = F.add a.f1 (L.bytes_of (U.updated x.f1)); f2 = F.add a.f2 (L.bytes_of (U.updated x.f2)); f3 = F.add a.f3 (L.bytes_of (U.updated x.f3)); f4 = F.add a.f4 (L.bytes_of (U.updated x.f4)); f5 = F.add a.f5 (L.bytes_of (U.updated x.f5))})
+  (record {f0 = F.add b.f0 a.f0; f1 = F.add b.f1 a.f1; f2 = F.add b.f2 a.f2; f3 = F.add b.f3 a.f3; f4 = F.add b.f4 a.f4; f5 = F.add b.f5 a.f5})
+rev_math c x a b h =
+ let h0 = rev0_step c x a b h in
+ let c0 = rev0_run c in
+ let x0 = record x { f5 = U.updated x.f5 } in
+ let a0 = record a {f5 = F.add a.f5 (L.bytes_of (U.updated x.f5))} in
+ let b0 = record b {f5 = F.add b.f5 a.f5} in
+ let h1 = rev1_step c0 x0 a0 b0 h0 in
+ let c1 = rev1_run c0 in
+ let x1 = record x0 { f4 = U.updated x0.f4 } in
+ let a1 = record a0 {f4 = F.add a0.f4 (L.bytes_of (U.updated x0.f4))} in
+ let b1 = record b0 {f4 = F.add b0.f4 a0.f4} in
+ let h2 = rev2_step c1 x1 a1 b1 h1 in
+ let c2 = rev2_run c1 in
+ let x2 = record x1 { f3 = U.updated x1.f3 } in
+ let a2 = record a1 {f3 = F.add a1.f3 (L.bytes_of (U.updated x1.f3))} in
+ let b2 = record b1 {f3 = F.add b1.f3 a1.f3} in
+ let h3 = rev3_step c2 x2 a2 b2 h2 in
+ let c3 = rev3_run c2 in
+ let x3 = record x2 { f2 = U.updated x2.f2 } in
+ let a3 = record a2 {f2 = F.add a2.f2 (L.bytes_of (U.updated x2.f2))} in
+ let b3 = record b2 {f2 = F.add b2.f2 a2.f2} in
+ let h4 = rev4_step c3 x3 a3 b3 h3 in
+ let c4 = rev4_run c3 in
+ let x4 = record x3 { f1 = U.updated x3.f1 } in
+ let a4 = record a3 {f1 = F.add a3.f1 (L.bytes_of (U.updated x3.f1))} in
+ let b4 = record b3 {f1 = F.add b3.f1 a3.f1} in
+ let h5 = rev5_step c4 x4 a4 b4 h4 in
+ h5
+abbrev pub one0_plan : U.Plan
+one0_plan = record {old = 0;dest = 0;sum = 6;prior = 20;mul = 26;inc = 27}
+abbrev pub one0_run : Cpu S.Registers → Cpu S.Registers
+one0_run = U.single one0_plan
+pub one0_step : (c : Cpu S.Registers) (x a b : N.Six) → Vectors c (record {g0 = 0; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) x a b →
+ Vectors (one0_run c) (record {g0 = 0; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) (record x { f0 = U.updated x.f0 }) (record a { f0 = F.add a.f0 (L.bytes_of (U.updated x.f0)) }) (record b { f0 = F.add b.f0 a.f0 })
+one0_step c x a b h =
+ let p = one0_plan in
+ let distinct : U.SingleDistinct p = record {inc_dest = refl;sum_dest = refl;prior_dest = refl;sum_prior = refl;dest_prior = refl;dest_sum = refl;prior_sum = refl} in
+ let input : U.Input p c x.f0 a.f0 b.f0 = record {
+   generator = h.x0;sum = h.a0;prior = h.b0;multiplier = h.mult;increment = h.inc;
+   xbound = h.xb.0;abound = h.ab.0;bbound = h.bb.0;
+ } in
+ record {
+  x0 = U.single_final_generated p c x.f0 a.f0 b.f0 distinct input;
+  a0 = U.single_sums_updated p c x.f0 a.f0 b.f0 distinct input;
+  b0 = U.single_final_prior p c x.f0 a.f0 b.f0 distinct input;
+  x1 = U.single_other p c 1 refl refl refl ∙ h.x1;
+  a1 = U.single_other p c 7 refl refl refl ∙ h.a1;
+  b1 = U.single_other p c 21 refl refl refl ∙ h.b1;
+  x2 = U.single_other p c 2 refl refl refl ∙ h.x2;
+  a2 = U.single_other p c 16 refl refl refl ∙ h.a2;
+  b2 = U.single_other p c 22 refl refl refl ∙ h.b2;
+  x3 = U.single_other p c 3 refl refl refl ∙ h.x3;
+  a3 = U.single_other p c 17 refl refl refl ∙ h.a3;
+  b3 = U.single_other p c 23 refl refl refl ∙ h.b3;
+  x4 = U.single_other p c 4 refl refl refl ∙ h.x4;
+  a4 = U.single_other p c 18 refl refl refl ∙ h.a4;
+  b4 = U.single_other p c 24 refl refl refl ∙ h.b4;
+  x5 = U.single_other p c 5 refl refl refl ∙ h.x5;
+  a5 = U.single_other p c 19 refl refl refl ∙ h.a5;
+  b5 = U.single_other p c 25 refl refl refl ∙ h.b5;
+  mult = U.single_other p c 26 refl refl refl ∙ h.mult;
+  inc = U.single_other p c 27 refl refl refl ∙ h.inc;
+  xb = (U.updated_bound x.f0, h.xb.1, h.xb.2, h.xb.3, h.xb.4, h.xb.5);
+  ab = (F.zip_bound (λ u v. u + v) a.f0 (L.bytes_of (U.updated x.f0)), h.ab.1, h.ab.2, h.ab.3, h.ab.4, h.ab.5);
+  bb = (F.zip_bound (λ u v. u + v) b.f0 a.f0, h.bb.1, h.bb.2, h.bb.3, h.bb.4, h.bb.5);
+ }
+abbrev pub one1_plan : U.Plan
+one1_plan = record {old = 1;dest = 1;sum = 7;prior = 21;mul = 26;inc = 27}
+abbrev pub one1_run : Cpu S.Registers → Cpu S.Registers
+one1_run = U.single one1_plan
+pub one1_step : (c : Cpu S.Registers) (x a b : N.Six) → Vectors c (record {g0 = 0; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) x a b →
+ Vectors (one1_run c) (record {g0 = 0; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) (record x { f1 = U.updated x.f1 }) (record a { f1 = F.add a.f1 (L.bytes_of (U.updated x.f1)) }) (record b { f1 = F.add b.f1 a.f1 })
+one1_step c x a b h =
+ let p = one1_plan in
+ let distinct : U.SingleDistinct p = record {inc_dest = refl;sum_dest = refl;prior_dest = refl;sum_prior = refl;dest_prior = refl;dest_sum = refl;prior_sum = refl} in
+ let input : U.Input p c x.f1 a.f1 b.f1 = record {
+   generator = h.x1;sum = h.a1;prior = h.b1;multiplier = h.mult;increment = h.inc;
+   xbound = h.xb.1;abound = h.ab.1;bbound = h.bb.1;
+ } in
+ record {
+  x0 = U.single_other p c 0 refl refl refl ∙ h.x0;
+  a0 = U.single_other p c 6 refl refl refl ∙ h.a0;
+  b0 = U.single_other p c 20 refl refl refl ∙ h.b0;
+  x1 = U.single_final_generated p c x.f1 a.f1 b.f1 distinct input;
+  a1 = U.single_sums_updated p c x.f1 a.f1 b.f1 distinct input;
+  b1 = U.single_final_prior p c x.f1 a.f1 b.f1 distinct input;
+  x2 = U.single_other p c 2 refl refl refl ∙ h.x2;
+  a2 = U.single_other p c 16 refl refl refl ∙ h.a2;
+  b2 = U.single_other p c 22 refl refl refl ∙ h.b2;
+  x3 = U.single_other p c 3 refl refl refl ∙ h.x3;
+  a3 = U.single_other p c 17 refl refl refl ∙ h.a3;
+  b3 = U.single_other p c 23 refl refl refl ∙ h.b3;
+  x4 = U.single_other p c 4 refl refl refl ∙ h.x4;
+  a4 = U.single_other p c 18 refl refl refl ∙ h.a4;
+  b4 = U.single_other p c 24 refl refl refl ∙ h.b4;
+  x5 = U.single_other p c 5 refl refl refl ∙ h.x5;
+  a5 = U.single_other p c 19 refl refl refl ∙ h.a5;
+  b5 = U.single_other p c 25 refl refl refl ∙ h.b5;
+  mult = U.single_other p c 26 refl refl refl ∙ h.mult;
+  inc = U.single_other p c 27 refl refl refl ∙ h.inc;
+  xb = (h.xb.0, U.updated_bound x.f1, h.xb.2, h.xb.3, h.xb.4, h.xb.5);
+  ab = (h.ab.0, F.zip_bound (λ u v. u + v) a.f1 (L.bytes_of (U.updated x.f1)), h.ab.2, h.ab.3, h.ab.4, h.ab.5);
+  bb = (h.bb.0, F.zip_bound (λ u v. u + v) b.f1 a.f1, h.bb.2, h.bb.3, h.bb.4, h.bb.5);
+ }
+abbrev pub one2_plan : U.Plan
+one2_plan = record {old = 2;dest = 2;sum = 16;prior = 22;mul = 26;inc = 27}
+abbrev pub one2_run : Cpu S.Registers → Cpu S.Registers
+one2_run = U.single one2_plan
+pub one2_step : (c : Cpu S.Registers) (x a b : N.Six) → Vectors c (record {g0 = 0; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) x a b →
+ Vectors (one2_run c) (record {g0 = 0; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) (record x { f2 = U.updated x.f2 }) (record a { f2 = F.add a.f2 (L.bytes_of (U.updated x.f2)) }) (record b { f2 = F.add b.f2 a.f2 })
+one2_step c x a b h =
+ let p = one2_plan in
+ let distinct : U.SingleDistinct p = record {inc_dest = refl;sum_dest = refl;prior_dest = refl;sum_prior = refl;dest_prior = refl;dest_sum = refl;prior_sum = refl} in
+ let input : U.Input p c x.f2 a.f2 b.f2 = record {
+   generator = h.x2;sum = h.a2;prior = h.b2;multiplier = h.mult;increment = h.inc;
+   xbound = h.xb.2;abound = h.ab.2;bbound = h.bb.2;
+ } in
+ record {
+  x0 = U.single_other p c 0 refl refl refl ∙ h.x0;
+  a0 = U.single_other p c 6 refl refl refl ∙ h.a0;
+  b0 = U.single_other p c 20 refl refl refl ∙ h.b0;
+  x1 = U.single_other p c 1 refl refl refl ∙ h.x1;
+  a1 = U.single_other p c 7 refl refl refl ∙ h.a1;
+  b1 = U.single_other p c 21 refl refl refl ∙ h.b1;
+  x2 = U.single_final_generated p c x.f2 a.f2 b.f2 distinct input;
+  a2 = U.single_sums_updated p c x.f2 a.f2 b.f2 distinct input;
+  b2 = U.single_final_prior p c x.f2 a.f2 b.f2 distinct input;
+  x3 = U.single_other p c 3 refl refl refl ∙ h.x3;
+  a3 = U.single_other p c 17 refl refl refl ∙ h.a3;
+  b3 = U.single_other p c 23 refl refl refl ∙ h.b3;
+  x4 = U.single_other p c 4 refl refl refl ∙ h.x4;
+  a4 = U.single_other p c 18 refl refl refl ∙ h.a4;
+  b4 = U.single_other p c 24 refl refl refl ∙ h.b4;
+  x5 = U.single_other p c 5 refl refl refl ∙ h.x5;
+  a5 = U.single_other p c 19 refl refl refl ∙ h.a5;
+  b5 = U.single_other p c 25 refl refl refl ∙ h.b5;
+  mult = U.single_other p c 26 refl refl refl ∙ h.mult;
+  inc = U.single_other p c 27 refl refl refl ∙ h.inc;
+  xb = (h.xb.0, h.xb.1, U.updated_bound x.f2, h.xb.3, h.xb.4, h.xb.5);
+  ab = (h.ab.0, h.ab.1, F.zip_bound (λ u v. u + v) a.f2 (L.bytes_of (U.updated x.f2)), h.ab.3, h.ab.4, h.ab.5);
+  bb = (h.bb.0, h.bb.1, F.zip_bound (λ u v. u + v) b.f2 a.f2, h.bb.3, h.bb.4, h.bb.5);
+ }
+abbrev pub one3_plan : U.Plan
+one3_plan = record {old = 3;dest = 3;sum = 17;prior = 23;mul = 26;inc = 27}
+abbrev pub one3_run : Cpu S.Registers → Cpu S.Registers
+one3_run = U.single one3_plan
+pub one3_step : (c : Cpu S.Registers) (x a b : N.Six) → Vectors c (record {g0 = 0; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) x a b →
+ Vectors (one3_run c) (record {g0 = 0; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) (record x { f3 = U.updated x.f3 }) (record a { f3 = F.add a.f3 (L.bytes_of (U.updated x.f3)) }) (record b { f3 = F.add b.f3 a.f3 })
+one3_step c x a b h =
+ let p = one3_plan in
+ let distinct : U.SingleDistinct p = record {inc_dest = refl;sum_dest = refl;prior_dest = refl;sum_prior = refl;dest_prior = refl;dest_sum = refl;prior_sum = refl} in
+ let input : U.Input p c x.f3 a.f3 b.f3 = record {
+   generator = h.x3;sum = h.a3;prior = h.b3;multiplier = h.mult;increment = h.inc;
+   xbound = h.xb.3;abound = h.ab.3;bbound = h.bb.3;
+ } in
+ record {
+  x0 = U.single_other p c 0 refl refl refl ∙ h.x0;
+  a0 = U.single_other p c 6 refl refl refl ∙ h.a0;
+  b0 = U.single_other p c 20 refl refl refl ∙ h.b0;
+  x1 = U.single_other p c 1 refl refl refl ∙ h.x1;
+  a1 = U.single_other p c 7 refl refl refl ∙ h.a1;
+  b1 = U.single_other p c 21 refl refl refl ∙ h.b1;
+  x2 = U.single_other p c 2 refl refl refl ∙ h.x2;
+  a2 = U.single_other p c 16 refl refl refl ∙ h.a2;
+  b2 = U.single_other p c 22 refl refl refl ∙ h.b2;
+  x3 = U.single_final_generated p c x.f3 a.f3 b.f3 distinct input;
+  a3 = U.single_sums_updated p c x.f3 a.f3 b.f3 distinct input;
+  b3 = U.single_final_prior p c x.f3 a.f3 b.f3 distinct input;
+  x4 = U.single_other p c 4 refl refl refl ∙ h.x4;
+  a4 = U.single_other p c 18 refl refl refl ∙ h.a4;
+  b4 = U.single_other p c 24 refl refl refl ∙ h.b4;
+  x5 = U.single_other p c 5 refl refl refl ∙ h.x5;
+  a5 = U.single_other p c 19 refl refl refl ∙ h.a5;
+  b5 = U.single_other p c 25 refl refl refl ∙ h.b5;
+  mult = U.single_other p c 26 refl refl refl ∙ h.mult;
+  inc = U.single_other p c 27 refl refl refl ∙ h.inc;
+  xb = (h.xb.0, h.xb.1, h.xb.2, U.updated_bound x.f3, h.xb.4, h.xb.5);
+  ab = (h.ab.0, h.ab.1, h.ab.2, F.zip_bound (λ u v. u + v) a.f3 (L.bytes_of (U.updated x.f3)), h.ab.4, h.ab.5);
+  bb = (h.bb.0, h.bb.1, h.bb.2, F.zip_bound (λ u v. u + v) b.f3 a.f3, h.bb.4, h.bb.5);
+ }
+abbrev pub one4_plan : U.Plan
+one4_plan = record {old = 4;dest = 4;sum = 18;prior = 24;mul = 26;inc = 27}
+abbrev pub one4_run : Cpu S.Registers → Cpu S.Registers
+one4_run = U.single one4_plan
+pub one4_step : (c : Cpu S.Registers) (x a b : N.Six) → Vectors c (record {g0 = 0; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) x a b →
+ Vectors (one4_run c) (record {g0 = 0; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) (record x { f4 = U.updated x.f4 }) (record a { f4 = F.add a.f4 (L.bytes_of (U.updated x.f4)) }) (record b { f4 = F.add b.f4 a.f4 })
+one4_step c x a b h =
+ let p = one4_plan in
+ let distinct : U.SingleDistinct p = record {inc_dest = refl;sum_dest = refl;prior_dest = refl;sum_prior = refl;dest_prior = refl;dest_sum = refl;prior_sum = refl} in
+ let input : U.Input p c x.f4 a.f4 b.f4 = record {
+   generator = h.x4;sum = h.a4;prior = h.b4;multiplier = h.mult;increment = h.inc;
+   xbound = h.xb.4;abound = h.ab.4;bbound = h.bb.4;
+ } in
+ record {
+  x0 = U.single_other p c 0 refl refl refl ∙ h.x0;
+  a0 = U.single_other p c 6 refl refl refl ∙ h.a0;
+  b0 = U.single_other p c 20 refl refl refl ∙ h.b0;
+  x1 = U.single_other p c 1 refl refl refl ∙ h.x1;
+  a1 = U.single_other p c 7 refl refl refl ∙ h.a1;
+  b1 = U.single_other p c 21 refl refl refl ∙ h.b1;
+  x2 = U.single_other p c 2 refl refl refl ∙ h.x2;
+  a2 = U.single_other p c 16 refl refl refl ∙ h.a2;
+  b2 = U.single_other p c 22 refl refl refl ∙ h.b2;
+  x3 = U.single_other p c 3 refl refl refl ∙ h.x3;
+  a3 = U.single_other p c 17 refl refl refl ∙ h.a3;
+  b3 = U.single_other p c 23 refl refl refl ∙ h.b3;
+  x4 = U.single_final_generated p c x.f4 a.f4 b.f4 distinct input;
+  a4 = U.single_sums_updated p c x.f4 a.f4 b.f4 distinct input;
+  b4 = U.single_final_prior p c x.f4 a.f4 b.f4 distinct input;
+  x5 = U.single_other p c 5 refl refl refl ∙ h.x5;
+  a5 = U.single_other p c 19 refl refl refl ∙ h.a5;
+  b5 = U.single_other p c 25 refl refl refl ∙ h.b5;
+  mult = U.single_other p c 26 refl refl refl ∙ h.mult;
+  inc = U.single_other p c 27 refl refl refl ∙ h.inc;
+  xb = (h.xb.0, h.xb.1, h.xb.2, h.xb.3, U.updated_bound x.f4, h.xb.5);
+  ab = (h.ab.0, h.ab.1, h.ab.2, h.ab.3, F.zip_bound (λ u v. u + v) a.f4 (L.bytes_of (U.updated x.f4)), h.ab.5);
+  bb = (h.bb.0, h.bb.1, h.bb.2, h.bb.3, F.zip_bound (λ u v. u + v) b.f4 a.f4, h.bb.5);
+ }
+abbrev pub one5_plan : U.Plan
+one5_plan = record {old = 5;dest = 5;sum = 19;prior = 25;mul = 26;inc = 27}
+abbrev pub one5_run : Cpu S.Registers → Cpu S.Registers
+one5_run = U.single one5_plan
+pub one5_step : (c : Cpu S.Registers) (x a b : N.Six) → Vectors c (record {g0 = 0; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) x a b →
+ Vectors (one5_run c) (record {g0 = 0; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) (record x { f5 = U.updated x.f5 }) (record a { f5 = F.add a.f5 (L.bytes_of (U.updated x.f5)) }) (record b { f5 = F.add b.f5 a.f5 })
+one5_step c x a b h =
+ let p = one5_plan in
+ let distinct : U.SingleDistinct p = record {inc_dest = refl;sum_dest = refl;prior_dest = refl;sum_prior = refl;dest_prior = refl;dest_sum = refl;prior_sum = refl} in
+ let input : U.Input p c x.f5 a.f5 b.f5 = record {
+   generator = h.x5;sum = h.a5;prior = h.b5;multiplier = h.mult;increment = h.inc;
+   xbound = h.xb.5;abound = h.ab.5;bbound = h.bb.5;
+ } in
+ record {
+  x0 = U.single_other p c 0 refl refl refl ∙ h.x0;
+  a0 = U.single_other p c 6 refl refl refl ∙ h.a0;
+  b0 = U.single_other p c 20 refl refl refl ∙ h.b0;
+  x1 = U.single_other p c 1 refl refl refl ∙ h.x1;
+  a1 = U.single_other p c 7 refl refl refl ∙ h.a1;
+  b1 = U.single_other p c 21 refl refl refl ∙ h.b1;
+  x2 = U.single_other p c 2 refl refl refl ∙ h.x2;
+  a2 = U.single_other p c 16 refl refl refl ∙ h.a2;
+  b2 = U.single_other p c 22 refl refl refl ∙ h.b2;
+  x3 = U.single_other p c 3 refl refl refl ∙ h.x3;
+  a3 = U.single_other p c 17 refl refl refl ∙ h.a3;
+  b3 = U.single_other p c 23 refl refl refl ∙ h.b3;
+  x4 = U.single_other p c 4 refl refl refl ∙ h.x4;
+  a4 = U.single_other p c 18 refl refl refl ∙ h.a4;
+  b4 = U.single_other p c 24 refl refl refl ∙ h.b4;
+  x5 = U.single_final_generated p c x.f5 a.f5 b.f5 distinct input;
+  a5 = U.single_sums_updated p c x.f5 a.f5 b.f5 distinct input;
+  b5 = U.single_final_prior p c x.f5 a.f5 b.f5 distinct input;
+  mult = U.single_other p c 26 refl refl refl ∙ h.mult;
+  inc = U.single_other p c 27 refl refl refl ∙ h.inc;
+  xb = (h.xb.0, h.xb.1, h.xb.2, h.xb.3, h.xb.4, U.updated_bound x.f5);
+  ab = (h.ab.0, h.ab.1, h.ab.2, h.ab.3, h.ab.4, F.zip_bound (λ u v. u + v) a.f5 (L.bytes_of (U.updated x.f5)));
+  bb = (h.bb.0, h.bb.1, h.bb.2, h.bb.3, h.bb.4, F.zip_bound (λ u v. u + v) b.f5 a.f5);
+ }
+abbrev pub one_run : Cpu S.Registers → Cpu S.Registers
+one_run c = one5_run (one4_run (one3_run (one2_run (one1_run (one0_run (c))))))
+pub one_math : (c : Cpu S.Registers) (x a b : N.Six) → Vectors c (record {g0 = 0; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) x a b →
+ Vectors (one_run c) (record {g0 = 0; g1 = 1; g2 = 2; g3 = 3; g4 = 4; g5 = 5}) (record {f0 = U.updated x.f0; f1 = U.updated x.f1; f2 = U.updated x.f2; f3 = U.updated x.f3; f4 = U.updated x.f4; f5 = U.updated x.f5})
+  (record {f0 = F.add a.f0 (L.bytes_of (U.updated x.f0)); f1 = F.add a.f1 (L.bytes_of (U.updated x.f1)); f2 = F.add a.f2 (L.bytes_of (U.updated x.f2)); f3 = F.add a.f3 (L.bytes_of (U.updated x.f3)); f4 = F.add a.f4 (L.bytes_of (U.updated x.f4)); f5 = F.add a.f5 (L.bytes_of (U.updated x.f5))})
+  (record {f0 = F.add b.f0 a.f0; f1 = F.add b.f1 a.f1; f2 = F.add b.f2 a.f2; f3 = F.add b.f3 a.f3; f4 = F.add b.f4 a.f4; f5 = F.add b.f5 a.f5})
+one_math c x a b h =
+ let h0 = one0_step c x a b h in
+ let c0 = one0_run c in
+ let x0 = record x { f0 = U.updated x.f0 } in
+ let a0 = record a {f0 = F.add a.f0 (L.bytes_of (U.updated x.f0))} in
+ let b0 = record b {f0 = F.add b.f0 a.f0} in
+ let h1 = one1_step c0 x0 a0 b0 h0 in
+ let c1 = one1_run c0 in
+ let x1 = record x0 { f1 = U.updated x0.f1 } in
+ let a1 = record a0 {f1 = F.add a0.f1 (L.bytes_of (U.updated x0.f1))} in
+ let b1 = record b0 {f1 = F.add b0.f1 a0.f1} in
+ let h2 = one2_step c1 x1 a1 b1 h1 in
+ let c2 = one2_run c1 in
+ let x2 = record x1 { f2 = U.updated x1.f2 } in
+ let a2 = record a1 {f2 = F.add a1.f2 (L.bytes_of (U.updated x1.f2))} in
+ let b2 = record b1 {f2 = F.add b1.f2 a1.f2} in
+ let h3 = one3_step c2 x2 a2 b2 h2 in
+ let c3 = one3_run c2 in
+ let x3 = record x2 { f3 = U.updated x2.f3 } in
+ let a3 = record a2 {f3 = F.add a2.f3 (L.bytes_of (U.updated x2.f3))} in
+ let b3 = record b2 {f3 = F.add b2.f3 a2.f3} in
+ let h4 = one4_step c3 x3 a3 b3 h3 in
+ let c4 = one4_run c3 in
+ let x4 = record x3 { f4 = U.updated x3.f4 } in
+ let a4 = record a3 {f4 = F.add a3.f4 (L.bytes_of (U.updated x3.f4))} in
+ let b4 = record b3 {f4 = F.add b3.f4 a3.f4} in
+ let h5 = one5_step c4 x4 a4 b4 h4 in
+ h5
+pub fwd_state : (c : Cpu S.Registers) (d : N.Delay) → State c normal d → State (fwd_run c) rotated (N.advance d)
+fwd_state c d h =
+ let raw = fwd_math c (N.window d.seed) d.sums d.priors h in
+ let x : N.advance_lanes (N.window d.seed) ≡ N.window (N.advance d).seed = N.advance_exact d.seed in
+ record {
+  x0 = raw.x0 ∙ ap (λ t. F.pack t.f0) x;
+  a0 = raw.a0 ∙ ap (λ t. F.pack (F.add d.sums.f0 (L.bytes_of t))) (N.block0_forward d.seed);
+  b0 = raw.b0;
+  x1 = raw.x1 ∙ ap (λ t. F.pack t.f1) x;
+  a1 = raw.a1 ∙ ap (λ t. F.pack (F.add d.sums.f1 (L.bytes_of t))) (N.block1_forward d.seed);
+  b1 = raw.b1;
+  x2 = raw.x2 ∙ ap (λ t. F.pack t.f2) x;
+  a2 = raw.a2 ∙ ap (λ t. F.pack (F.add d.sums.f2 (L.bytes_of t))) (N.block2_forward d.seed);
+  b2 = raw.b2;
+  x3 = raw.x3 ∙ ap (λ t. F.pack t.f3) x;
+  a3 = raw.a3 ∙ ap (λ t. F.pack (F.add d.sums.f3 (L.bytes_of t))) (N.block3_forward d.seed);
+  b3 = raw.b3;
+  x4 = raw.x4 ∙ ap (λ t. F.pack t.f4) x;
+  a4 = raw.a4 ∙ ap (λ t. F.pack (F.add d.sums.f4 (L.bytes_of t))) (N.block4_forward d.seed);
+  b4 = raw.b4;
+  x5 = raw.x5 ∙ ap (λ t. F.pack t.f5) x;
+  a5 = raw.a5 ∙ ap (λ t. F.pack (F.add d.sums.f5 (L.bytes_of t))) (N.block5_forward d.seed);
+  b5 = raw.b5;
+  mult = raw.mult;inc = raw.inc;xb = N.window_bound (N.advance d).seed;ab = N.add_bound d.sums (N.batch d.seed);bb = N.add_bound d.priors d.sums;
+ }
+pub rev_state : (c : Cpu S.Registers) (d : N.Delay) → State c rotated d → State (rev_run c) normal (N.advance d)
+rev_state c d h =
+ let raw = rev_math c (N.window d.seed) d.sums d.priors h in
+ let x : N.advance_lanes (N.window d.seed) ≡ N.window (N.advance d).seed = N.advance_exact d.seed in
+ record {
+  x0 = raw.x0 ∙ ap (λ t. F.pack t.f0) x;
+  a0 = raw.a0 ∙ ap (λ t. F.pack (F.add d.sums.f0 (L.bytes_of t))) (N.block0_forward d.seed);
+  b0 = raw.b0;
+  x1 = raw.x1 ∙ ap (λ t. F.pack t.f1) x;
+  a1 = raw.a1 ∙ ap (λ t. F.pack (F.add d.sums.f1 (L.bytes_of t))) (N.block1_forward d.seed);
+  b1 = raw.b1;
+  x2 = raw.x2 ∙ ap (λ t. F.pack t.f2) x;
+  a2 = raw.a2 ∙ ap (λ t. F.pack (F.add d.sums.f2 (L.bytes_of t))) (N.block2_forward d.seed);
+  b2 = raw.b2;
+  x3 = raw.x3 ∙ ap (λ t. F.pack t.f3) x;
+  a3 = raw.a3 ∙ ap (λ t. F.pack (F.add d.sums.f3 (L.bytes_of t))) (N.block3_forward d.seed);
+  b3 = raw.b3;
+  x4 = raw.x4 ∙ ap (λ t. F.pack t.f4) x;
+  a4 = raw.a4 ∙ ap (λ t. F.pack (F.add d.sums.f4 (L.bytes_of t))) (N.block4_forward d.seed);
+  b4 = raw.b4;
+  x5 = raw.x5 ∙ ap (λ t. F.pack t.f5) x;
+  a5 = raw.a5 ∙ ap (λ t. F.pack (F.add d.sums.f5 (L.bytes_of t))) (N.block5_forward d.seed);
+  b5 = raw.b5;
+  mult = raw.mult;inc = raw.inc;xb = N.window_bound (N.advance d).seed;ab = N.add_bound d.sums (N.batch d.seed);bb = N.add_bound d.priors d.sums;
+ }
+pub one_state : (c : Cpu S.Registers) (d : N.Delay) → State c normal d → State (one_run c) normal (N.advance d)
+one_state c d h =
+ let raw = one_math c (N.window d.seed) d.sums d.priors h in
+ let x : N.advance_lanes (N.window d.seed) ≡ N.window (N.advance d).seed = N.advance_exact d.seed in
+ record {
+  x0 = raw.x0 ∙ ap (λ t. F.pack t.f0) x;
+  a0 = raw.a0 ∙ ap (λ t. F.pack (F.add d.sums.f0 (L.bytes_of t))) (N.block0_forward d.seed);
+  b0 = raw.b0;
+  x1 = raw.x1 ∙ ap (λ t. F.pack t.f1) x;
+  a1 = raw.a1 ∙ ap (λ t. F.pack (F.add d.sums.f1 (L.bytes_of t))) (N.block1_forward d.seed);
+  b1 = raw.b1;
+  x2 = raw.x2 ∙ ap (λ t. F.pack t.f2) x;
+  a2 = raw.a2 ∙ ap (λ t. F.pack (F.add d.sums.f2 (L.bytes_of t))) (N.block2_forward d.seed);
+  b2 = raw.b2;
+  x3 = raw.x3 ∙ ap (λ t. F.pack t.f3) x;
+  a3 = raw.a3 ∙ ap (λ t. F.pack (F.add d.sums.f3 (L.bytes_of t))) (N.block3_forward d.seed);
+  b3 = raw.b3;
+  x4 = raw.x4 ∙ ap (λ t. F.pack t.f4) x;
+  a4 = raw.a4 ∙ ap (λ t. F.pack (F.add d.sums.f4 (L.bytes_of t))) (N.block4_forward d.seed);
+  b4 = raw.b4;
+  x5 = raw.x5 ∙ ap (λ t. F.pack t.f5) x;
+  a5 = raw.a5 ∙ ap (λ t. F.pack (F.add d.sums.f5 (L.bytes_of t))) (N.block5_forward d.seed);
+  b5 = raw.b5;
+  mult = raw.mult;inc = raw.inc;xb = N.window_bound (N.advance d).seed;ab = N.add_bound d.sums (N.batch d.seed);bb = N.add_bound d.priors d.sums;
+ }
