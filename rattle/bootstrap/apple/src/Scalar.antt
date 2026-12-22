@@ -2090,6 +2090,48 @@ coalesce_alu_result (some kind) code =
       (Range.coalesce_register_result (kind_is_wide kind) code) code
 coalesce_alu_result none code = code
 
+-- Emit a candidate without the bounded proof generator. This does not
+-- produce an ExportResult (in particular no proof hint), and cannot enter
+-- the existing verified_export checker. A consumer must separately prove
+-- the exact emitted code, e.g. through verified_export_direct.
+pub emit_leaf_candidate : Program → ℕ → FunctionId → Option (List ℕ)
+emit_leaf_candidate program depth entry = do
+  f ← program.functions entry
+  (params, _) ← export_kinds f
+  let count = length params
+  let empty_ctx : Context = record { declarations = program.declarations; environment = [] }
+  (chunks, _, _, used_pid, used_sc) ←
+    inline program depth [ entry ] f [] (count_from 0 16) emit_ret (record {
+      context = empty_ctx;
+      statics = [];
+      rodata_off = 0;
+      prefer_latency = false;
+      framed = false;
+      epilogue_off = 0;
+      exhaustive = false;
+      locals = init_param_locals params;
+      free = count_from count (16 - count);
+      scratch = [];
+      offset = 0;
+      chunks = [];
+      imports = [];
+      hints = none;
+      consts = λ _. none;
+      emit = true;
+      budget = 64;
+      used_getpid = false;
+      used_syscall = false;
+      pid_count = 0;
+      write_count = 0;
+      close_count = 0;
+      in_loop = false;
+      call_prefix = "";
+      seg_prefix = "";
+      seg_closers = 0;
+    })
+  _ ← only_if (not used_pid && not used_sc) tt
+  some (flatten_chunks chunks)
+
 pub compile_export_policy : Bool → Program → ℕ → FunctionId → Option ExportResult
 compile_export_policy prefer_latency program depth entry = do
   f ← program.functions entry

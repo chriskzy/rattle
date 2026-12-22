@@ -1,66 +1,11 @@
 -- SPDX-License-Identifier: LicenseRef-MITNC-1.0
-use RattleApple.Arm64 as A64
-from Prim.Native.Nat use ℕ, suc, zero, ◌<◌, ◌≤◌, ◌*◌, ◌+◌, ◌-◌, ◌^◌
-from std.Option use Option, some
-from std.Path use ◌≡◌
-from std.Bool use Bool
-from RattleLanguage.Options use bind, traverse
-from RattleReference.Prelude.Lists use count_from
-
--- A prefix contains the same fetched-image steps as Runs, but does not
--- require a return at its endpoint. It transforms any valid continuation.
-abbrev pub Prefix : (ℕ → Option ℕ) → ℕ → A64.State → A64.State → Type 0
-Prefix image base start stop = (last : A64.State) → A64.Runs image base stop last → A64.Runs image base start last
-
-pub prefix_id : (image : ℕ → Option ℕ) (base : ℕ) (s : A64.State) → Prefix image base s s
-prefix_id _ _ _ = λ _ tail. tail
-
-pub prefix_compose : (image : ℕ → Option ℕ) (base : ℕ) (a b c : A64.State)
-    → Prefix image base a b → Prefix image base b c → Prefix image base a c
-prefix_compose _ _ _ b _ ab bc = λ last tail. ab last (bc last tail)
-
--- Only one symbolic iteration proof is required; repetition is induction.
-pub repeat_prefix : (image : ℕ → Option ℕ) (base : ℕ) (states : ℕ → A64.State)
-    → ((i : ℕ) → Prefix image base (states i) (states (suc i)))
-    → (count : ℕ) → Prefix image base (states zero) (states count)
-repeat_prefix image base states one zero = prefix_id image base (states zero)
-repeat_prefix image base states one (suc n) =
-    prefix_compose image base (states zero) (states n) (states (suc n))
-      (repeat_prefix image base states one n) (one n)
-
-
-pub write_prefix : (image : ℕ → Option ℕ) (base : ℕ) (s : A64.State)
-    → (wide : Bool) (dest : ℕ) (f : (ℕ → ℕ) → ℕ)
-    → dest < 16 → A64.instruction_at image base s ≡ some (A64.write wide dest f)
-    → Prefix image base s (A64.execute s (A64.write wide dest f))
-write_prefix image base s wide dest f small fetch = λ _ tail. A64.writes s wide dest f small fetch tail
-
-pub back_prefix : (image : ℕ → Option ℕ) (base : ℕ) (s : A64.State) (count : ℕ)
-    → base + 4 * count ≤ s.pc
-    → A64.instruction_at image base s ≡ some (A64.backward count)
-    → Prefix image base s (A64.execute s (A64.backward count))
-back_prefix image base s count inside fetch = λ _ tail. A64.jumps_back s count inside fetch tail
-
-pub branch_prefix : (image : ℕ → Option ℕ) (base : ℕ) (s : A64.State)
-    → (wide : Bool) (left right skip code : ℕ)
-    → A64.instruction_at image base s ≡ some (A64.compare wide left right)
-    → s.pc + 8 ≤ 2 ^ 64
-    → bind (traverse image (count_from (s.pc + 4 - base) 4)) A64.jump ≡ some (skip, code)
-    → Prefix image base s (A64.branched wide s left right skip code)
-branch_prefix image base s wide left right skip code first inside second =
-    λ _ tail. A64.branches s wide left right skip code first inside second tail
-
-pub repeat_bounded : (image : ℕ → Option ℕ) (base limit : ℕ) (states : ℕ → A64.State)
-    → ((i : ℕ) → i < limit → Prefix image base (states i) (states (suc i)))
-    → (count : ℕ) → count ≤ limit → Prefix image base (states zero) (states count)
-repeat_bounded image base limit states one zero _ = prefix_id image base (states zero)
-repeat_bounded image base limit states one (suc n) bound =
-    prefix_compose image base (states zero) (states n) (states (suc n))
-      (repeat_bounded image base limit states one n (omega only bound)) (one n (omega only bound))
-
-pub loop_return : (image : ℕ → Option ℕ) (base count : ℕ) (states : ℕ → A64.State)
-    → ((i : ℕ) → i < count → Prefix image base (states i) (states (suc i)))
-    → A64.instruction_at image base (states count) ≡ some A64.ret_x30
-    → A64.Runs image base (states zero) (A64.execute (states count) A64.ret_x30)
-loop_return image base count states one exit =
-    repeat_bounded image base count states one count omega _ (A64.returns (states count) exit)
+pub mod Machine63
+pub mod Mir63
+pub mod Certificate63
+pub mod Object63
+pub mod Machine1000
+pub mod Mir1000
+pub mod Certificate1000
+pub mod Object1000
+pub mod ObjectAffine1000
+pub mod ObjectAffine2_1000

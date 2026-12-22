@@ -1,0 +1,27 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use LoopPrefixStudy.Machine1000 as Machine
+use LoopPrefixStudy.Mir1000 as Mir
+use RattleApple as A
+use RattleApple.Arm64 as A64
+use RattleApple.Word as Wd
+use RattleApple.Scalar as Sc
+from RattleApple.MachO use mac
+from RattleLanguage.Syntax use u32
+from Prim.Native.Nat use ℕ, ◌%◌, ◌^◌, ◌+◌
+from native.List use length
+from std.List use List, [], ◌∷◌
+from std.Path use ◌∙◌
+from std.Option use some
+from std.Path use ◌≡◌, refl
+
+pub direct : A.DirectExportCheck mac Mir.mir 38 [ Wd.k_int u32 ] (some (Wd.k_int u32)) Machine.simple1000_text
+direct initial _ =
+    let x = initial.x 0 % 2 ^ 32 in
+    let n = (x + 3000) % 2 ^ 32 in
+    let end = Machine.end_state initial in
+    let fin = Machine.concrete_finished initial in
+    let same : fin.x 0 % 2 ^ 32 ≡ n = Machine.finished_result initial ∙ omega in
+    (n, omega, end.x 0 % 2 ^ 64, fin, same, Mir.mir_compositional_end x omega _ refl)
+
+abbrev pub candidate : std.Option.Option (List ℕ)
+candidate = Sc.emit_leaf_candidate Mir.program (length Mir.mir.1) 38

@@ -1,0 +1,265 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Captured exact lower_exports of parent 095682632 simple1000.rt.
+use RattleApple as A
+from Prim.Native.Nat use ℕ, ◌+◌, ◌%◌, ◌<◌, ◌^◌, ◌*◌, suc, zero
+from RattleApple.MachO use mac
+from RattleReference.Encoding.BuiltIn use Definition
+from RattleLanguage.Syntax use Body, Function
+use RattleLanguage.Syntax as S
+use RattleLanguage.Value as V
+use RattleApple.Word as Wd
+use RattleDenotation.Denotation as D
+from RattleDenotation.Expressions use Locals, update
+from RattleDenotation.Operations use Op, Call, Invocation, call, reserve, for_frame, for_tables
+from RattleLanguage.Types use scalar
+from RattleIntegers.Integer use pos, ltb_ℤ
+from RattleTrees.Node use ret, op, choose, fin, ◌⊕◌
+from RattleTrees.Tree use Tree, root, pure, step, iterate, node, ◌>>=◌
+use RattleTrees.Proofs.Tree as T
+use RattleApple.Darwin as Dar
+from RattleMachine.Machine use Steps, MayEnd, running, halted, returned, first_step, schedules, moves, no_steps, halts
+use RattleMachine.Thread as Thread
+from RattleMachine.Thread use at_node
+from RattleMachineTests.Run use first_memory, first_world
+from RattleMachineTests.Script use no_scripts
+from RattleMemory.Memory use Memory
+from RattleMemory.Result use done
+from native.Bool use ltb
+from native.List use get_elem?
+from std.Bool use true, false, cond
+from std.Logic use ◌⊎◌, inl, inr
+from RattleDenotation.Program use Program, enter
+from RattleDenotation.Context use Context
+from RattleDenotation.Denotation use context_of
+from std.List use List, [], ◌∷◌
+from std.Option use some, none
+from std.Path use refl, ap, sym, ◌∙◌, ◌≡◌
+
+abbrev pub simple_loop : Body
+simple_loop = RattleLanguage.Syntax.seq (RattleLanguage.Syntax.block (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.block (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 11 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 7))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 12 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 11))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 13 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.constant (RattleLanguage.Syntax.int RattleLanguage.Syntax.u32) 1000))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 14 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 12))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 15 (RattleLanguage.Syntax.binary RattleLanguage.Syntax.lt (RattleLanguage.Syntax.int RattleLanguage.Syntax.u32) (RattleLanguage.Syntax.copy 14) (RattleLanguage.Syntax.copy 13))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.cond (RattleLanguage.Syntax.copy 15) RattleLanguage.Syntax.skip (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.exit 0) RattleLanguage.Syntax.skip)) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 16 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 3))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 17 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 16))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 18 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.constant (RattleLanguage.Syntax.int RattleLanguage.Syntax.u32) 3))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 19 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 18))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 20 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 17))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 21 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 19))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 22 (RattleLanguage.Syntax.binary (RattleLanguage.Syntax.add RattleLanguage.Syntax.wrapping) (RattleLanguage.Syntax.int RattleLanguage.Syntax.u32) (RattleLanguage.Syntax.copy 20) (RattleLanguage.Syntax.copy 21))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 23 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 22))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 24 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 23))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 3 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 24))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 25 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.constant RattleLanguage.Syntax.unit 0))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 26 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 25))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 27 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 7))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 28 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 27))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 29 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.constant (RattleLanguage.Syntax.int RattleLanguage.Syntax.u32) 1))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 30 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 28))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 31 (RattleLanguage.Syntax.binary (RattleLanguage.Syntax.add RattleLanguage.Syntax.strict) (RattleLanguage.Syntax.int RattleLanguage.Syntax.u32) (RattleLanguage.Syntax.copy 30) (RattleLanguage.Syntax.copy 29))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 32 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 31))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 33 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 32))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 7 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 33))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 34 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.constant RattleLanguage.Syntax.unit 0))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 35 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 34))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 36 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.constant RattleLanguage.Syntax.unit 0))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 10 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 36))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.exit 1) RattleLanguage.Syntax.skip)))))))))))))))))))))))))))))))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 37 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.constant RattleLanguage.Syntax.unit 0))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 9 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 37))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.exit 2) (RattleLanguage.Syntax.seq RattleLanguage.Syntax.unreachable (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 10 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 39))) RattleLanguage.Syntax.skip))))))) RattleLanguage.Syntax.skip
+
+abbrev pub simple_function : Function
+simple_function = record {generics = record {parameter_count = 0; terms = RattleLanguage.Syntax.type_term (RattleLanguage.Syntax.int RattleLanguage.Syntax.u32) ∷ RattleLanguage.Syntax.type_term RattleLanguage.Syntax.unit ∷ RattleLanguage.Syntax.type_term RattleLanguage.Syntax.bool ∷ RattleLanguage.Syntax.named_term 4294967296 [] ∷ []}; parameters = RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ []; result = RattleLanguage.Syntax.int RattleLanguage.Syntax.u32; variables = RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.unit ∷ RattleLanguage.Syntax.unit ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.bool ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.unit ∷ RattleLanguage.Syntax.unit ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.unit ∷ RattleLanguage.Syntax.unit ∷ RattleLanguage.Syntax.unit ∷ RattleLanguage.Syntax.unit ∷ RattleLanguage.Syntax.generic 3 ∷ RattleLanguage.Syntax.unit ∷ RattleLanguage.Syntax.unit ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.non_null ∷ RattleLanguage.Syntax.non_null ∷ RattleLanguage.Syntax.usize ∷ RattleLanguage.Syntax.int RattleLanguage.Syntax.u32 ∷ RattleLanguage.Syntax.unit ∷ RattleLanguage.Syntax.raw_pointer ∷ RattleLanguage.Syntax.non_null ∷ RattleLanguage.Syntax.non_null ∷ []; body = RattleLanguage.Syntax.seq (RattleLanguage.Syntax.block (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 2 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 0))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.block (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.block (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 4 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 2))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 3 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 4))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.exit 1) RattleLanguage.Syntax.skip)))) (RattleLanguage.Syntax.seq RattleLanguage.Syntax.unreachable RattleLanguage.Syntax.skip))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 5 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.constant (RattleLanguage.Syntax.int RattleLanguage.Syntax.u32) 0))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 6 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 5))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.block (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.block (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 8 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 6))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 7 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 8))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.exit 1) RattleLanguage.Syntax.skip)))) (RattleLanguage.Syntax.seq RattleLanguage.Syntax.unreachable RattleLanguage.Syntax.skip))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.block (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.loop simple_loop) RattleLanguage.Syntax.skip)) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 40 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 9))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 41 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 3))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.assign 1 (RattleLanguage.Syntax.operand (RattleLanguage.Syntax.copy 41))) RattleLanguage.Syntax.skip)))))))))) (RattleLanguage.Syntax.seq (RattleLanguage.Syntax.return (RattleLanguage.Syntax.copy 1)) RattleLanguage.Syntax.skip)}
+
+abbrev pub mir : List (List ℕ × ℕ) × List Definition
+mir = ((114 ∷ 97 ∷ 119 ∷ 95 ∷ 108 ∷ 111 ∷ 111 ∷ 112 ∷ [], 38) ∷ [], RattleReference.Encoding.BuiltIn.of_code 38 simple_function ∷ RattleReference.Encoding.BuiltIn.of_type 2 record {generics = record {parameter_count = 1; terms = []}; variants = [] ∷ (RattleLanguage.Syntax.generic 0 ∷ []) ∷ []; repr = record {orders = []; discriminants = []; tag = std.Option.none; align = 1; valid = std.Option.none}; hides_niche = std.Bool.false} ∷ RattleReference.Encoding.BuiltIn.of_type 3 record {generics = record {parameter_count = 2; terms = []}; variants = (RattleLanguage.Syntax.generic 0 ∷ []) ∷ (RattleLanguage.Syntax.generic 1 ∷ []) ∷ []; repr = record {orders = []; discriminants = []; tag = std.Option.none; align = 1; valid = std.Option.none}; hides_niche = std.Bool.false} ∷ RattleReference.Encoding.BuiltIn.of_type 12 record {generics = record {parameter_count = 0; terms = []}; variants = [] ∷ []; repr = record {orders = []; discriminants = []; tag = std.Option.none; align = 1; valid = std.Option.none}; hides_niche = std.Bool.false} ∷ [])
+
+abbrev pub program : Program
+program = A.export_program mac mir
+
+abbrev pub context : Context
+context = elim (context_of program.declarations simple_function []) [ some c ↦ c | none ↦ record { declarations = program.declarations; environment = [] } ]
+
+pub function_exact : program.functions 38 ≡ some simple_function
+function_exact = refl
+
+pub context_exact : context_of program.declarations simple_function [] ≡ some context
+context_exact = refl
+
+abbrev val : ℕ → V.Value
+val x = V.int S.u32 (pos x)
+
+abbrev put_all : Locals → List (ℕ × V.Value) → Locals
+put_all l [] = l
+put_all l ((i, v) ∷ rest) = put_all (update l i v) rest
+
+abbrev pub next_locals : Locals → (i x : ℕ) → Locals
+next_locals l i x =
+    let nx = (x + 3) % 2 ^ 32 in
+    let ni = i + 1 in
+    put_all l [ (11, val i), (12, val i), (13, val 1000), (14, val i),
+      (15, V.bool true), (16, val x), (17, val x), (18, val 3), (19, val 3),
+      (20, val x), (21, val 3), (22, val nx), (23, val nx), (24, val nx),
+      (3, val nx), (25, V.unit), (26, V.unit), (27, val i), (28, val i),
+      (29, val 1), (30, val i), (31, val ni), (32, val ni), (33, val ni),
+      (7, val ni), (34, V.unit), (35, V.unit), (36, V.unit), (10, V.unit) ]
+
+abbrev pub exit_locals : Locals → Locals
+exit_locals l = put_all l [ (11, val 1000), (12, val 1000), (13, val 1000), (14, val 1000),
+    (15, V.bool false), (37, V.unit), (9, V.unit) ]
+
+abbrev pub actual_iter : Locals → Tree (Op ⊕ Call) (Locals ⊎ D.Flow)
+actual_iter l = D.run_body context (S.local_types simple_function) simple_loop l
+    >>= λ flow. pure (D.after_iteration flow)
+
+pub mir_step : (l : Locals) (i x : ℕ)
+    → l 3 ≡ some (val x) → l 7 ≡ some (val i)
+    → i < 1000 → x < 2 ^ 32
+    → root (actual_iter l) ≡ ret (inl (next_locals l i x))
+mir_step l i x lx li bi bx =
+    let small_i : i < 2 ^ 32 = omega only bi in
+    let small_i' : i + 1 < 2 ^ 32 = omega only bi in
+    let small_x' : (x + 3) % 2 ^ 32 < 2 ^ 32 = omega in
+    let yes : ltb i 1000 ≡ true = grind_qf only bi in
+    let k63 : V.from_bits S.u32 1000 ≡ pos 1000 = refl in
+    let yesZ : ltb_ℤ (pos i) (pos 1000) ≡ true = Wd.positive_test ltb i 1000 yes in
+    simp (T.root-node, T.pure-bind, T.node-bind, T.bind_assoc,
+      lx, li, yesZ, Wd.fits_word S.u32 bx, Wd.fits_word S.u32 small_i,
+      Wd.fits_word S.u32 small_i', Wd.fits_word S.u32 small_x',
+      native.Nat.mod-eq_of_lt bx, native.Nat.mod-eq_of_lt small_i,
+      native.Nat.mod-eq_of_lt small_i', native.Nat.mod-eq_of_lt small_x', yes) steps 5000000
+
+pub mir_exit : (l : Locals) → l 7 ≡ some (val 1000)
+    → root (actual_iter l) ≡ ret (inr (D.exiting 0 (exit_locals l)))
+mir_exit l li = simp (T.root-node, T.pure-bind, T.node-bind, T.bind_assoc, li) steps 5000000
+
+abbrev types : List S.Ty
+types = S.local_types simple_function
+
+abbrev suffix : Body
+suffix = S.seq (S.assign 40 (S.operand (S.copy 9)))
+    (S.seq (S.assign 41 (S.operand (S.copy 3)))
+      (S.seq (S.assign 1 (S.operand (S.copy 41))) S.skip))
+
+abbrev return_body : Body
+return_body = S.seq (S.return (S.copy 1)) S.skip
+
+-- The exact continuation of the loop in simple_function: leave the inner
+-- block, perform its suffix assignments, leave the outer block and return.
+abbrev pub finish : D.Flow → Tree (Op ⊕ Call) V.Value
+finish flow =
+    D.and_then (D.run_body context types S.skip) flow
+    >>= λ f. pure (D.after_block f)
+    >>= D.and_then (D.run_body context types suffix)
+    >>= λ f. pure (D.after_block f)
+    >>= D.and_then (D.run_body context types return_body)
+    >>= λ f. D.or_fault (D.returned_value context simple_function.result f)
+
+abbrev pub loop_tree : Locals → Tree (Op ⊕ Call) V.Value
+loop_tree l = iterate actual_iter l >>= finish
+
+pub loop_tree_step : (l : Locals) (i x : ℕ)
+    → l 3 ≡ some (val x) → l 7 ≡ some (val i)
+    → i < 1000 → x < 2 ^ 32
+    → loop_tree l ≡ step (loop_tree (next_locals l i x))
+loop_tree_step l i x lx li bi bx =
+    let body_eq : actual_iter l ≡ pure (inl (next_locals l i x)) =
+        T.root_injective (mir_step l i x lx li bi bx ∙ sym (T.root-node _)) in
+    let unroll = T.iterate_unfold actual_iter l
+        ∙ ap (λ body. body >>= T.again actual_iter) body_eq
+        ∙ T.pure-bind (inl (next_locals l i x)) (T.again actual_iter) in
+    ap (λ t. t >>= finish) unroll
+      ∙ T.step-bind (iterate actual_iter (next_locals l i x)) finish
+
+pub loop_tree_exit : (l : Locals) (x : ℕ)
+    → l 3 ≡ some (val x) → l 7 ≡ some (val 1000) → x < 2 ^ 32
+    → root (loop_tree l) ≡ ret (val x)
+loop_tree_exit l x lx li bx =
+    let body_eq : actual_iter l ≡ pure (inr (D.exiting 0 (exit_locals l))) =
+        T.root_injective (mir_exit l li ∙ sym (T.root-node _)) in
+    let unroll = T.iterate_unfold actual_iter l
+       ∙ ap (λ body. body >>= T.again actual_iter) body_eq
+       ∙ T.pure-bind (inr (D.exiting 0 (exit_locals l))) (T.again actual_iter) in
+    ap (λ t. root (t >>= finish)) unroll
+      ∙ simp (T.root-node, T.pure-bind, T.node-bind, T.bind_assoc, lx, Wd.fits_word S.u32 bx)
+
+abbrev pub initial_locals : ℕ → Locals
+initial_locals x = put_all (get_elem? [ val x ])
+    [ (2, val x), (4, val x), (3, val x), (5, val 0),
+      (6, val 0), (8, val 0), (7, val 0) ]
+
+pub function_root : (x : ℕ) → x < 2 ^ 32
+    → root (D.run_function context simple_function [ val x ]) ≡ root (loop_tree (initial_locals x))
+function_root x bx =
+    simp (T.root-node, T.pure-bind, T.node-bind, T.bind_assoc,
+      Wd.fits_word S.u32 bx, native.Nat.mod-eq_of_lt bx) steps 5000000
+
+pub silent_n : ℕ → Tree (Op ⊕ Call) V.Value → Tree (Op ⊕ Call) V.Value
+silent_n zero t = t
+silent_n (suc n) t = step (silent_n n t)
+
+pub loop_closed : (remaining : ℕ) (l : Locals) (i x : ℕ)
+    → l 3 ≡ some (val x) → l 7 ≡ some (val i)
+    → i + remaining ≡ 1000 → x < 2 ^ 32
+    → loop_tree l ≡ silent_n remaining (pure (val ((x + 3 * remaining) % 2 ^ 32)))
+unfolding silent_n
+loop_closed zero l i x lx li bound bx =
+    let done : i ≡ 1000 = omega only bound in
+    let res = loop_tree_exit l x lx (rw done at li) bx in
+    let known : (x + 3 * zero) % 2 ^ 32 ≡ x = omega only bx in
+    T.root_injective (res ∙ sym (T.root-node _)) ∙ ap (λ n. pure (val n)) (sym known)
+loop_closed (suc n) l i x lx li bound bx =
+    let small : i < 1000 = omega only bound in
+    let next = next_locals l i x in
+    let ni : next 7 ≡ some (val (i + 1)) = refl in
+    let nx : next 3 ≡ some (val ((x + 3) % 2 ^ 32)) = refl in
+    let ih = loop_closed n next (i + 1) ((x + 3) % 2 ^ 32) nx ni
+        (omega only bound) omega in
+    let same : ((x + 3) % 2 ^ 32 + 3 * n) % 2 ^ 32 ≡ (x + 3 * suc n) % 2 ^ 32 = omega in
+    loop_tree_step l i x lx li small bx
+      ∙ ap step ih
+      ∙ ap (λ v. step (silent_n n (pure (val v)))) same
+
+abbrev pub invoke : ℕ → Invocation
+invoke x = call (record { id = 38; generic_args = [] }) [ val x ] (scalar (S.int S.u32))
+
+abbrev body_tree : ℕ → Tree (Op ⊕ Call) V.Value
+body_tree x = do
+    c ← D.or_fault (context_of program.declarations simple_function [])
+    RattleDenotation.Denotation.or_fault (D.check_result c simple_function (scalar (S.int S.u32)))
+      >>= λ _. D.run_function c simple_function [ val x ]
+
+abbrev checked_body : ℕ → Tree (Op ⊕ Call) V.Value
+checked_body x = do
+    c ← D.or_fault (context_of program.declarations simple_function [])
+    cond (D.goes_on c simple_function [ val x ] (scalar (S.int S.u32)))
+       (D.or_fault (D.check_result c simple_function (scalar (S.int S.u32)))
+          >>= λ _. D.run_function c simple_function [ val x ])
+       (D.aborting S.type_overflow)
+
+pub body_shape : (x : ℕ) → x < 2 ^ 32
+    → checked_body x ≡ D.run_function context simple_function [ val x ]
+body_shape x bx = simp (T.pure-bind, Wd.fits_word S.u32 bx)
+
+pub enter_closed : (x : ℕ) → x < 2 ^ 32
+    → enter program (invoke x) ≡
+       D.prologue simple_function (silent_n 1000 (pure (val ((x + 3000) % 2 ^ 32))))
+enter_closed x bx =
+    let initial = initial_locals x in
+    let same : (x + 3 * 1000) % 2 ^ 32 ≡ (x + 3000) % 2 ^ 32 = refl in
+    let body_eq = T.root_injective (function_root x bx) in
+    let loop_eq = loop_closed 1000 initial 0 x refl refl refl bx in
+    ap (D.prologue simple_function) (body_shape x bx ∙ body_eq ∙ loop_eq
+      ∙ ap (λ n. silent_n 1000 (pure (val n))) same)
+
+pub prologue_shape : (t : Tree (Op ⊕ Call) V.Value)
+    → D.prologue simple_function t ≡ node (op (inl (reserve for_frame)) λ _. node (op (inl (reserve for_tables)) λ _. t))
+prologue_shape t = refl
+
+-- Operational termination for exactly n silent choices, by induction. This
+-- invokes the real MIR step relation (not Darwin.pure_run's fixed fuel).
+pub silent_steps : (n : ℕ) (v : V.Value) (memory : Memory)
+    → Steps program
+        (running [ at_node (root (silent_n n (pure v))) [ pure ] ] (first_world memory))
+        (halted (returned v) [])
+unfolding silent_n
+silent_steps zero v memory =
+    let r : root (pure {E = Op ⊕ Call} v) ≡ ret v = T.root-node _ in
+    let terminal : Steps program (running [ at_node (root (pure v)) [] ] (first_world memory))
+          (halted (returned v) []) =
+        first_step (schedules _ _ 0 _ refl refl (halts _ (returned v) (rw r))) (no_steps _) in
+    rw r (first_step (schedules _ _ 0 _ refl refl (moves (Thread.returns v pure []))) terminal)
+silent_steps (suc n) v memory =
+    let t = silent_n n (pure v) in
+    let r : root (step t) ≡ choose (fin 0) (λ _. t) = T.root-node _ in
+    rw r (first_step
+      (schedules _ _ 0 _ refl refl
+        (moves (Thread.chooses (fin 0) (λ _. t) [ pure ] (0, native.Nat.zero-lt-suc 0))))
+      (silent_steps n v memory))
+
+pub mir_compositional_end : (x : ℕ) → x < 2 ^ 32 → (memory : Memory)
+    → first_memory program (no_scripts program) ≡ done memory
+    → MayEnd program (invoke x) (returned (val ((x + 3000) % 2 ^ 32))) []
+mir_compositional_end x bx memory boot =
+    let v = val ((x + 3000) % 2 ^ 32) in
+    let t = silent_n 1000 (pure v) in
+    let inner = node (op (inl (reserve for_tables)) λ _. t) in
+    let entry : root (enter program (invoke x)) ≡ op (inl (reserve for_frame)) (λ _. inner) =
+        ap root (enter_closed x bx ∙ prologue_shape t) ∙ T.root-node _ in
+    let inner_eq : root inner ≡ op (inl (reserve for_tables)) (λ _. t) = T.root-node _ in
+    Dar.end_from_steps program v [] (invoke x) memory boot
+      (rw entry
+        (first_step (schedules _ _ 0 _ refl refl (moves (Thread.reserves for_frame (λ _. inner) [ pure ])))
+          (rw inner_eq
+            (first_step (schedules _ _ 0 _ refl refl (moves (Thread.reserves for_tables (λ _. t) [ pure ])))
+              (silent_steps 1000 v memory)))))

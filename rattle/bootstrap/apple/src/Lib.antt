@@ -5092,6 +5092,59 @@ mod _ (destination : MO.Destination) (mir : List (Text × ℕ) × List Definitio
           mir_eq)
   justify_export _ _ _ true _ bad _ _ = absurd bad
 
+  -- Direct, compositional certificate route. It deliberately proves the same
+  -- machine and MIR propositions as justify_export; no evaluator fuel is
+  -- involved and neither prior checker nor Mach-O validation is weakened.
+  abbrev pub DirectExportCheck :
+      ℕ → List Wd.ScalarKind → Option Wd.ScalarKind → List ℕ → Type 0
+  DirectExportCheck id params result code =
+      (initial : A64.State) → Extended 0 params initial
+      → elim result [
+        | some kind ↦
+            (n : ℕ) × (n < 2 ^ Wd.kind_width kind)
+            × (raw : ℕ) × (fin : A64.Finished code initial raw) × (fin.x 0
+                  % 2 ^ Wd.kind_reg_bits kind
+                ≡ Wd.raw_val kind n)
+            × MayEnd export_program
+                (invoke_export id params (some kind) initial)
+                (returned (Wd.mir_val kind n))
+                []
+        | none ↦
+            (raw : ℕ) × (fin : A64.Finished code initial raw) × MayEnd export_program
+              (invoke_export id params none initial)
+              (returned Value.unit)
+              []
+      ]
+
+  abbrev pub verified_export_direct :
+      (artifact : MO.Artifact) (id : ℕ) (name : Text) (file : MO.File) (params : List Wd.ScalarKind)
+      (result : Option Wd.ScalarKind) (code : List ℕ)
+      → export_program.declarations.target ≡ apple_arm64
+      → {offset : ℕ} → MO.export_offset artifact destination name file (length code) ≡ some offset
+      → traverse (MO.byte_at file) (count_from offset (length code)) ≡ some code
+      → all (λ b. ltb b 256) code ≡ true
+      → (f : Function) → export_program.functions id ≡ some f
+      → Sc.export_kinds f ≡ some (params, result)
+      → DirectExportCheck id params result code
+      → ImplementsExport artifact id name file
+  verified_export_direct artifact id name file params result code target {offset} found read
+        bytes f defined sig proof =
+      record {
+        target = target;
+        function = f;
+        defined = defined;
+        params = params;
+        result = result;
+        signature = sig;
+        code = code;
+        offset = offset;
+        symbol = found;
+        read = read;
+        bytes = bytes;
+        correct = λ initial ext _ _ _ _.
+            proof initial ext;
+      }
+
   abbrev pub verified_export :
       (artifact : MO.Artifact) (id : ℕ) (name : Text) (file : MO.File) (params : List Wd.ScalarKind)
       (result : Option Wd.ScalarKind) (exhaustive : Bool) (code : List ℕ)

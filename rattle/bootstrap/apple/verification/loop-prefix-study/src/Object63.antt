@@ -1,0 +1,23 @@
+use RattleApple as A
+use LoopPrefixStudy.Machine63 as Machine
+use LoopPrefixStudy.Mir63 as Mir
+use LoopPrefixStudy.Certificate63 as Cert
+use RattleApple.Word as Wd
+from RattleApple.MachO use mac, relocatable, File
+from RattleLanguage.Syntax use u32
+from std.List use [], ◌∷◌
+from std.Option use some
+from std.Path use refl
+
+abbrev file : File
+file = [
+  [ 4277009103, 16777228, 0, 1, 4, 280, 0, 0, 25, 152, 0, 0, 0, 0, 0, 0, 40, 0, 312, 0, 40, 0, 7, 7, 1, 0, 1702125407, 29816, 0, 0, 1163157343, 21592, 0, 0, 0, 0, 40, 0, 312, 2, 0, 0, 2147483648, 0, 0, 0, 50, 24, 1, 720896, 0, 0, 2, 24, 352, 2, 384, 24, 11, 80, 0, 1, 1, 1, ],
+  [ 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1384120321, 1384122338, 1795293247, 1409286211, 3596551104, 285215746, 285213728, 2852127713, 2852258784, 402653176, 11, 270, 0, 0, 1, 271, 0, 0, 1634885376, 1869373303, 1811968111, 812674420, 0, 0, ],
+]
+pub compiled : A.ImplementsExports mac Mir.mir relocatable file
+compiled = A.verified_exports mac Mir.mir relocatable file omega
+  (A.cons_export
+    (A.verified_export_direct mac Mir.mir relocatable 38 [ 114, 97, 119, 95, 108, 111, 111, 112 ]
+      file [ Wd.k_int u32 ] (some (Wd.k_int u32)) Machine.simple63_text
+      refl refl refl refl _ refl refl Cert.direct)
+    A.no_exports) refl
