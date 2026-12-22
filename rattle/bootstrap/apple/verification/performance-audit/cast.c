@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+// Copyright (c) 2026 Chris Keasey
+// Scope and prior permissions: see RATTLED.md.
+
 #include <arm_neon.h>
 #include <stdint.h>
 #include <stdio.h>

@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: LicenseRef-MITNC-1.0; see RATTLED.md for scope and prior permissions. -->
+
 # Apple Silicon compiler and numerical performance audit
 
 Scope: fork head 7cb4f8816, M4 Max, compute-heavy numeric and model kernels,

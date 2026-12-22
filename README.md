@@ -1,4 +1,10 @@
-# Rattle
+# Rattled
+
+Independent Apple Silicon performance fork of Rattle. See [fork status and licensing](RATTLED.md) and the [numerical performance audit](rattle/bootstrap/apple/verification/performance-audit/README.md). Inherited source remains under its original licences.
+
+---
+
+## Upstream Rattle README
 
 Research preview. Not maintained and not accepting contributions.
 
