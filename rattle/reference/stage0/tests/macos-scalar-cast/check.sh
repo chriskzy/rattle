@@ -8,18 +8,29 @@ root=$(git -C "$here" rev-parse --show-toplevel)
 : "${ANTT:?Set ANTT to built checker}"
 export ANTT
 out=$(mktemp -d)
-trap 'rm -rf "$out"' EXIT
+trap 'rc=$?; if (( rc == 0 )); then rm -rf "$out"; else echo "Failed: receipts preserved at $out" >&2; fi' EXIT
 python3 - <<'PY'
-import struct
-state=0x98765432
-acc=[0,0]
+# Exact integer-only IEEE nearest-even oracle, avoids a binary64→32 double round.
+state=0x98765432abcdef01
+acc=[0]*8
 for _ in range(65536):
-    for i,v in enumerate((state,state if state<2**31 else state-2**32)):
-        bits,=struct.unpack('<I',struct.pack('<f',v))
-        acc[i]=(acc[i]+bits)&0xffffffff
-    state=(state+0x9e3779b9)&0xffffffff
-assert acc==[0xfab9b45a,0x02dc1184],acc
-print('Independent host IEEE reference checksums verified.')
+    u=state&0xffffffff
+    i=u if u<2**31 else u-2**32
+    j=state if state<2**63 else state-2**64
+    for k,(v,p) in enumerate(((i,24),(u,24),(i,53),(u,53),(j,24),(state,24),(j,53),(state,53))):
+        neg=v<0; mag=abs(v); bits=0
+        if mag:
+            e=mag.bit_length()-1; shift=max(e-p+1,0)
+            if shift:
+                q,r=divmod(mag,1<<shift); half=1<<(shift-1)
+                q+=r>half or (r==half and q%2)
+                if q==1<<p: q>>=1; e+=1
+            else: q=mag<<(p-1-e)
+            bits=(int(neg)<<(31 if p==24 else 63))|((e+(127 if p==24 else 1023))<<(p-1))|(q&((1<<(p-1))-1))
+        acc[k]=(acc[k]+bits)&((1<<(32 if p==24 else 64))-1)
+    state=(state+0x9e3779b97f4a7c15)&((1<<64)-1)
+assert acc==[0x819f5bf7,0xfbd82070,0x8033eb7fb8c00000,0xff7b040f09400000,0x831f19c1,0xfd12a6b4,0x8063e33856f0c3da,0xffa254d6debb63a9],acc
+print('Independent integer IEEE reference checksums verified for eight signatures.')
 PY
 cat "$root/rattle/bootstrap/apple/core.rt" "$here/../macos-packed-source/extra-core.rt" > "$out/core.rt"
 cat >> "$out/core.rt" <<'CORE'
@@ -50,9 +61,14 @@ PROJECT
 
 codesign --verify "$out/scalar"
 otool -tvV "$out/scalar" > "$out/disassembly"
-test "$(grep -Ec 'scvtf[[:space:]]+s[0-9]+' "$out/disassembly")" = 3
-test "$(grep -Ec 'ucvtf[[:space:]]+s[0-9]+' "$out/disassembly")" = 3
+for op in scvtf ucvtf; do
+  for fmt in s d; do
+    for width in w x; do
+      grep -Eq "$op[[:space:]]+$fmt[0-9]+,[[:space:]]*$width[0-9]+" "$out/disassembly"
+    done
+  done
+done
 rc=0
 "$out/scalar" || rc=$?
 test "$rc" = 37
-echo "Signed source-generated Mach-O: both scalar casts, four exact edges and 131,072 checked inputs, exit 37."
+echo "Signed source-generated Mach-O: all eight scalar casts, eleven exact edges and 524,288 checked inputs, exit 37."

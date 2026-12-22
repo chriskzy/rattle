@@ -53,3 +53,8 @@ Subsequent source work now closes the narrow 32-bit integer → binary32
 source path; see [`reference/stage0/tests/macos-scalar-cast`](../../../../../../reference/stage0/tests/macos-scalar-cast/README.md).
 The above was the prerequisite machine-layer finding; 64-bit integer and
 binary64 source paths remain separate tasks.
+
+The later width/format generalization of the Stage 0 source proof extends this
+same checked path to all eight signatures; see the source smoke document for
+its exact validation rather than interpreting the older remaining-gap paragraphs
+as the current status.

@@ -3,7 +3,7 @@ from Prim.Native.Nat use ℕ
 from RattleMini.Frames use Home, Plan
 from RattleMiniArm64.Statements.ScalarCasts use recognize, scalar_statement
 from RattleLanguage.Types use Concrete, scalar
-from RattleLanguage.Syntax use Ty, i32, u32, i64, strict, any_nan, assign, rounding_cast, copy
+from RattleLanguage.Syntax use Ty, i32, u32, i64, u64, i16, strict, any_nan, assign, rounding_cast, copy
 from RattleIeee.Float use binary32, binary64
 from native.Bool use eqb
 from std.Bool use true, false, cond
@@ -19,28 +19,59 @@ abbrev u32home : Home
 u32home = home (scalar (Ty.int u32)) 64 4
 abbrev f32 : Home
 f32 = home (scalar (Ty.float binary32)) 72 4
-pub signed_ok : recognize (valid_plan s32 f32) (scalar_statement true 0 1)
-    ≡ some (record {signed = true; source_depth = 64; target_depth = 72})
+pub signed_ok : recognize (valid_plan s32 f32) (scalar_statement false true binary32 0 1)
+    ≡ some (record {wide = false; signed = true; format = binary32; source_depth = 64; target_depth = 72})
 signed_ok = refl
-pub unsigned_ok : recognize (valid_plan u32home f32) (scalar_statement false 0 1)
-    ≡ some (record {signed = false; source_depth = 64; target_depth = 72})
+pub unsigned_ok : recognize (valid_plan u32home f32) (scalar_statement false false binary32 0 1)
+    ≡ some (record {wide = false; signed = false; format = binary32; source_depth = 64; target_depth = 72})
 unsigned_ok = refl
-pub wrong_signed_home : recognize (valid_plan u32home f32) (scalar_statement true 0 1) ≡ none
+pub wrong_signed_home : recognize (valid_plan u32home f32) (scalar_statement false true binary32 0 1) ≡ none
 wrong_signed_home = refl
-pub overlap_refused : recognize (valid_plan s32 (home (scalar (Ty.float binary32)) 66 4)) (scalar_statement true 0 1) ≡ none
+pub overlap_refused : recognize (valid_plan s32 (home (scalar (Ty.float binary32)) 66 4)) (scalar_statement false true binary32 0 1) ≡ none
 overlap_refused = refl
-pub missing_source_refused : recognize (valid_plan s32 f32) (scalar_statement true 2 1) ≡ none
+pub missing_source_refused : recognize (valid_plan s32 f32) (scalar_statement false true binary32 2 1) ≡ none
 missing_source_refused = refl
-pub bad_size_refused : recognize (valid_plan (home (scalar (Ty.int i32)) 64 8) f32) (scalar_statement true 0 1) ≡ none
+pub bad_size_refused : recognize (valid_plan (home (scalar (Ty.int i32)) 64 8) f32) (scalar_statement false true binary32 0 1) ≡ none
 bad_size_refused = refl
-pub out_of_bounds_refused : recognize (valid_plan s32 (home (scalar (Ty.float binary32)) 76 4)) (scalar_statement true 0 1) ≡ none
+pub out_of_bounds_refused : recognize (valid_plan s32 (home (scalar (Ty.float binary32)) 76 4)) (scalar_statement false true binary32 0 1) ≡ none
 out_of_bounds_refused = refl
 pub wrong_mode_refused : recognize (valid_plan s32 f32)
     (assign 1 (rounding_cast any_nan (Ty.int i32) (Ty.float binary32) (copy 0))) ≡ none
 wrong_mode_refused = refl
-pub scalar_f64_refused : recognize (valid_plan s32 (home (scalar (Ty.float binary64)) 72 8))
-    (assign 1 (rounding_cast strict (Ty.int i32) (Ty.float binary64) (copy 0))) ≡ none
-scalar_f64_refused = refl
-pub int64_refused : recognize (valid_plan (home (scalar (Ty.int i64)) 64 8) f32)
-    (assign 1 (rounding_cast strict (Ty.int i64) (Ty.float binary32) (copy 0))) ≡ none
-int64_refused = refl
+
+abbrev s64 : Home
+s64 = home (scalar (Ty.int i64)) 64 8
+abbrev u64home : Home
+u64home = home (scalar (Ty.int u64)) 64 8
+abbrev f64 : Home
+f64 = home (scalar (Ty.float binary64)) 72 8
+pub valid_new_0 : recognize (valid_plan s32 f64) (scalar_statement false true binary64 0 1)
+    ≡ some (record {wide = false; signed = true; format = binary64; source_depth = 64; target_depth = 72})
+valid_new_0 = refl
+pub valid_new_1 : recognize (valid_plan u32home f64) (scalar_statement false false binary64 0 1)
+    ≡ some (record {wide = false; signed = false; format = binary64; source_depth = 64; target_depth = 72})
+valid_new_1 = refl
+pub valid_new_2 : recognize (valid_plan s64 f32) (scalar_statement true true binary32 0 1)
+    ≡ some (record {wide = true; signed = true; format = binary32; source_depth = 64; target_depth = 72})
+valid_new_2 = refl
+pub valid_new_3 : recognize (valid_plan u64home f32) (scalar_statement true false binary32 0 1)
+    ≡ some (record {wide = true; signed = false; format = binary32; source_depth = 64; target_depth = 72})
+valid_new_3 = refl
+pub valid_new_4 : recognize (valid_plan s64 f64) (scalar_statement true true binary64 0 1)
+    ≡ some (record {wide = true; signed = true; format = binary64; source_depth = 64; target_depth = 72})
+valid_new_4 = refl
+pub valid_new_5 : recognize (valid_plan u64home f64) (scalar_statement true false binary64 0 1)
+    ≡ some (record {wide = true; signed = false; format = binary64; source_depth = 64; target_depth = 72})
+valid_new_5 = refl
+pub int16_refused : recognize (valid_plan (home (scalar (Ty.int i16)) 64 2) f32)
+    (assign 1 (rounding_cast strict (Ty.int i16) (Ty.float binary32) (copy 0))) ≡ none
+int16_refused = refl
+pub wrong_result_format : recognize (valid_plan s64 f32) (scalar_statement true true binary64 0 1) ≡ none
+wrong_result_format = refl
+pub wrong_input_width : recognize (valid_plan s32 f64) (scalar_statement true true binary64 0 1) ≡ none
+wrong_input_width = refl
+pub mixed_overlap_refused : recognize (valid_plan s32 (home (scalar (Ty.float binary64)) 70 8)) (scalar_statement false true binary64 0 1) ≡ none
+mixed_overlap_refused = refl
+pub touching_mixed_homes_ok : recognize (valid_plan (home (scalar (Ty.int i64)) 60 8) (home (scalar (Ty.float binary32)) 64 4)) (scalar_statement true true binary32 0 1)
+    ≡ some (record {wide = true; signed = true; format = binary32; source_depth = 60; target_depth = 64})
+touching_mixed_homes_ok = refl

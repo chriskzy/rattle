@@ -100,3 +100,26 @@ The bottleneck remains hundreds of stack-home copies and address computations,
 not the one native cast itself. The native cast instruction leaf equals Rust,
 while the full verified reference source compiler still needs register-resident
 induction, checksum, and SIMD/scalar intermediates before parity.
+
+### Next concrete stack-home reduction route
+
+Inspection of the exact committed 916-instruction scalar loop found **221**
+adjacent FP-relative `SUB xN,x29,#depth` + load/store instructions. Depths ranged
+from 96 to 1,288; only **34** fit signed negative `LDUR/STUR` imm9 (a 3.7%
+static loop instruction ceiling from that narrowly scoped fold). Most addresses
+could instead fit the unsigned scaled SP-relative mode using the proved stable
+`Ready` frame relation in `FrameOffsets.antt`. The safe integration points are
+`bootstrap/arm64/backend/src/A64.antt:into (load w address)` for frame reads and
+`Commands.antt:command_code (store/copy ...)` for frame writes. Its proof must
+reuse `FrameOffsets.direct_load_runs`/`direct_store_runs` with the actual
+`IsOrdered`/`HasRegisters` and rights invariants, while not selecting the stable
+SP relation during temporary-stack call preparation. This is a measured
+instruction-pattern opportunity, not an implemented or timed reduction.
+
+Reproduce the static count with `otool -tvV` output from the exact scalar
+binary built in the previous section (its back-edge is `0x100005450` to
+`0x100004604`):
+
+```bash
+python3 frame-pairs.py scalar-disassembly.txt 0x100004604 0x100005450
+```
