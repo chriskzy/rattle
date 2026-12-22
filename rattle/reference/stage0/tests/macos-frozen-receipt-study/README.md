@@ -36,7 +36,10 @@ On Apple ARM64 the script also compiles a C control which creates a temporary
 private directory and file with public macOS routines, asserts size/offset
 of `struct stat`, records actual fstat/descriptor results, and reads back
 all five expected bytes after unlink and writer close. The generator feeds
-the concrete observed syscall receipt into the same checked trace, yielding
+the captured descriptor numbers, returned metadata/flags/counts and known
+call parameters into the same checked trace; buffer/path addresses are
+normalized nonzero placeholders (the receipt model does not check their
+provenance). This yields
 150 admitted declarations with zero rejected/holes on the tested machine.
 The captured raw temporary metadata is not retained in the repository.
 A private single-process test still cannot prove the global host pinning

@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """Append a concrete trace using actual Darwin syscall/stat observations.
 The native capture is a one-process control, not an authoritative filesystem
-exclusivity proof and never supplies HostPinned or enables mmap.
+exclusivity proof and never supplies HostPinned or enables mmap. Nonzero
+buffer/path addresses are normalized placeholders; this receipt model only
+checks their nonzeroness, not pointer provenance.
 """
 import pathlib,sys
 source,observed,out=map(pathlib.Path,sys.argv[1:])
