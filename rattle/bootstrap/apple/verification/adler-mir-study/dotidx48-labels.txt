@@ -1,0 +1,8 @@
+dotidx48-inplace-0-before.dylib
+dotidx48-inplace-0-dot.dylib
+dotidx48-rotate-0-before.dylib
+dotidx48-rotate-0-dot.dylib
+Rust indexed0
+Rust indexed1
+Rust32_uzp_tpw
+mode5

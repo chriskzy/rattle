@@ -1,0 +1,80 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use AdlerMirStudy.Dot32Loop as P
+use RattleArm64.Step as S
+use AdlerMirStudy.VectorExport as E
+use AdlerMirStudy.VectorHot as H
+use AdlerMirStudy.DotWindowTrace as T
+use AdlerMirStudy.Dot32Hot as W
+use AdlerMirStudy.Lane32 as N
+use AdlerMirStudy.DotWindowBytes as B
+use AdlerResidencyStudy as M
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, ◌<◌, ◌≤◌
+from RattleFunction.Processor use Cpu, Image
+from native.Nat use mod-mod, mod-eq_of_lt
+from native.Bool use eqb, ltb
+from std.Bool use false, true, cond, not
+from std.Path use refl, ap, sym, ◌∙◌, ◌≡◌
+from native.List use length
+
+abbrev r : Cpu S.Registers → ℕ → ℕ
+r c = S.read_gpr_w false c.registers
+abbrev m32 : ℕ
+m32 = 2 ^ 32
+abbrev m64 : ℕ
+m64 = 2 ^ 64
+
+mod _ (image : Image) (origin : ℕ) (mapped : E.CodeMapped image B.file 312 origin (length B.code)) where
+ pub pair_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 340 → E.Trace image c (P.pair c)
+ pair_mapped c pc =
+  let f = W.fwd_run c in
+  let fp : f.registers.pc ≡ origin + 452 = P.fwd_pc c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
+  let d = P.data_pair c in
+  let dp : d.registers.pc ≡ origin + 564 = P.data_pc c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
+  let sp : (P.pair_sub d).registers.pc ≡ origin + 568 = rw dp (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
+  let cp : (P.pair_cmp d).registers.pc ≡ origin + 572 = rw sp (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
+  E.append_trace image (T.fwd_mapped image origin mapped c pc)
+   (E.append_trace image (T.rev_mapped image origin mapped f fp)
+    (E.append_trace image (T.decrement2_mapped image origin mapped d dp)
+     (E.append_trace image (T.compare_pair_mapped image origin mapped (P.pair_sub d) sp)
+      (T.repeat_branch_mapped image origin mapped (P.pair_cmp d) cp))))
+
+ pub pair_exit : (p e : ℕ) (c : Cpu S.Registers) → r c 9 ≡ 2 * suc p + e → e < 2 → 2 * suc p + e < m32 → c.registers.pc ≡ origin + 340 →
+  (P.pair c).registers.pc ≡ cond (eqb p 0) (origin + 576) (origin + 340)
+ pair_exit p e c count edge bound pc =
+  P.pair_pc c (2 * suc p + e) count omega bound ∙
+   rw pc (grind_qf only (edge,mapped.bound))
+ pub pairs_trace : (p e : ℕ) (c : Cpu S.Registers) →
+  r c 9 ≡ 2 * p + e → e < 2 → 2 * p + e < m32 →
+  c.registers.pc ≡ cond (eqb p 0) (origin + 576) (origin + 340) →
+  E.Trace image c (P.run_pairs p c)
+ pairs_trace zero e c count edge bound pc = E.stop c
+ pairs_trace (suc p) e c count edge bound pc =
+  let next_count : r (P.pair c) 9 ≡ 2 * p + e = P.pair_count c (2 * suc p + e) count omega bound ∙ omega in
+  let next_pc = pair_exit p e c count edge bound (pc ∙ grind_qf only) in
+  E.append_trace image (pair_mapped c (pc ∙ grind_qf only))
+    (pairs_trace p e (P.pair c) next_count edge (omega only bound) next_pc)
+ pub pairs_count : (p e : ℕ) (c : Cpu S.Registers) → r c 9 ≡ 2 * p + e → 2 * p + e < m32 →
+  r (P.run_pairs p c) 9 ≡ e
+ pairs_count zero e c count bound = count ∙ omega
+ pairs_count (suc p) e c count bound =
+  pairs_count p e (P.pair c) (P.pair_count c (2 * suc p + e) count omega bound ∙ omega) (omega only bound)
+ pub pairs_end : (p e : ℕ) (c : Cpu S.Registers) → r c 9 ≡ 2 * p + e → e < 2 → 2 * p + e < m32 →
+  c.registers.pc ≡ cond (eqb p 0) (origin + 576) (origin + 340) →
+  (P.run_pairs p c).registers.pc ≡ origin + 576
+ pairs_end zero e c count edge bound pc = pc
+ pairs_end (suc p) e c count edge bound pc =
+  pairs_end p e (P.pair c) (P.pair_count c (2 * suc p + e) count omega bound ∙ omega) edge (omega only bound)
+   (pair_exit p e c count edge bound (pc ∙ grind_qf only))
+
+mod _ (image : Image) (origin : ℕ) (mapped : E.CodeMapped image B.file 312 origin (length B.code)) where
+ pub odd_trace : (e : ℕ) (c : Cpu S.Registers) → r c 9 ≡ e → e < 2 → c.registers.pc ≡ origin + 576 →
+  E.Trace image c (P.odd_phase e c)
+ odd_trace zero c count edge pc = T.odd_branch_mapped image origin mapped c pc
+ odd_trace (suc e) c count edge pc =
+  let here : (P.odd_gate c).registers.pc ≡ origin + 580 = P.odd_pc c (suc e) count ∙ rw pc (grind_qf only mapped.bound) in
+  E.append_trace image (T.odd_branch_mapped image origin mapped c pc) (T.one_mapped image origin mapped (P.odd_gate c) here)
+ pub odd_end : (e : ℕ) (c : Cpu S.Registers) → r c 9 ≡ e → e < 2 → c.registers.pc ≡ origin + 576 →
+  (P.odd_phase e c).registers.pc ≡ origin + 692
+ odd_end zero c count edge pc = P.odd_pc c 0 count ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega)
+ odd_end (suc e) c count edge pc =
+  P.one_pc (P.odd_gate c) ∙ rw (P.odd_pc c (suc e) count,pc) (grind_qf only mapped.bound)

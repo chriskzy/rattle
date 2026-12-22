@@ -295,7 +295,7 @@ fi
 # The helper re-lowers the source, requires complete typed MIR equality,
 # and proves the actual Mach-O symbol and code bytes before publishing.
 if [[ ( "$rendered" == "none" || "$rendered" == "std.Option.none" ) &&
-      ("${RATTLE_COMPOSITIONAL_ADLER_STUDY:-0}" == 1 || "${RATTLE_COMPOSITIONAL_ADLER_STUDY:-0}" == 2 || "${RATTLE_COMPOSITIONAL_ADLER_STUDY:-0}" == 3 || "${RATTLE_COMPOSITIONAL_ADLER_STUDY:-0}" == 4 || "${RATTLE_COMPOSITIONAL_ADLER_STUDY:-0}" == 5) &&
+      ("${RATTLE_COMPOSITIONAL_ADLER_STUDY:-0}" == 1 || "${RATTLE_COMPOSITIONAL_ADLER_STUDY:-0}" == 2 || "${RATTLE_COMPOSITIONAL_ADLER_STUDY:-0}" == 3 || "${RATTLE_COMPOSITIONAL_ADLER_STUDY:-0}" == 4 || "${RATTLE_COMPOSITIONAL_ADLER_STUDY:-0}" == 5 || "${RATTLE_COMPOSITIONAL_ADLER_STUDY:-0}" == 6) &&
       "$prefer_latency" == true && "$mode" = exports && "$artifact" = relocatable && "$destination" = mac ]]; then
   # build.sh emits/compares the same exact source path. Any unsupported
   # shape or changed proof is refused and follows the unchanged fallback.
@@ -306,6 +306,7 @@ if [[ ( "$rendered" == "none" || "$rendered" == "std.Option.none" ) &&
   if [ "$RATTLE_COMPOSITIONAL_ADLER_STUDY" = 3 ]; then adler_flag=--vector4; fi
   if [ "$RATTLE_COMPOSITIONAL_ADLER_STUDY" = 4 ]; then adler_flag=--vector24; fi
   if [ "$RATTLE_COMPOSITIONAL_ADLER_STUDY" = 5 ]; then adler_flag=--vector32; fi
+  if [ "$RATTLE_COMPOSITIONAL_ADLER_STUDY" = 6 ]; then adler_flag=--window32; fi
   if ANTT="$antt" python3 "$here/verification/adler-mir-study/capture.py" "$source_path" "$action" "$output_path" "$adler_flag"; then
     echo "using opt-in compositional Adler study: exact MIR and Mach-O proof"
     exit 0
