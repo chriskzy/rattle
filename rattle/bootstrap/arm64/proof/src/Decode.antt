@@ -3,13 +3,13 @@
 
 -- Encoder/decoder round-trips for the A64 instructions emitted by `RattleMiniArm64.{Code, A64}`.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
 from RattleArm64.Decode use decode, encode
 from RattleArm64.Syntax use
     AtomicSize, LogicalOp, a1, a2, a4, a8, add_sub_carry, add_sub_ext, add_sub_imm, add_sub_shift,
     atomic_size_code, bit_op1, bitfield, branch_cond, branch_imm, clz, cond_select, csinc,
     decode_atomic_size, div, load_store, load_u, logical_shift, mov_wide, movk, movz, mul_add_sub,
-    mul_high, op_and, op_eor, op_orr, rbit, sbfm, shift_var, store_m, ubfm, unsigned_off
+    mul_high, op_and, op_eor, op_orr, rbit, sbfm, shift_var, store_m, ubfm, unsigned_off, unscaled_off
 from RattleArm64.Words use
     Condition, ExtendKind, ShiftKind, asr, cond_decode, cond_encode, extend_decode, extend_encode,
     lsl, lsr, ror, sign_extend, trunc
@@ -427,6 +427,84 @@ uoff_decode_ok sz opc imm12 rn rt w hsz hopc himm hrn hrt val =
             f24, f27, f30, f22, f10, f5, f0, hsz, hopc)
           steps 12800000))
 
+
+neg_off_decode_ok : (sz opc depth rn rt w : ℕ)
+    → sz < 4
+    → opc < 2
+    → 0 < depth
+    → depth < 257
+    → rn < 32
+    → rt < 32
+    → sz * 2 ^ 30 + (0x38000000 + (512 - depth) * 4096) + opc * 2 ^ 22 + rn * 32 + rt ≡ w
+    → (w < 2 ^ 32)
+      × (decode w
+          ≡ some (
+              load_store
+                (decode_atomic_size sz)
+                (cond (eqb opc 1) load_u store_m)
+                (unscaled_off (2 ^ 64 - depth))
+                rn rt))
+neg_off_decode_ok sz opc depth rn rt w hsz hopc hpos himm hrn hrt val =
+    let w_lt : w < 2 ^ 32 = omega only (val, hsz, hopc, hpos, himm, hrn, hrt) in
+    let b_lt : ltb w (2 ^ 32) ≡ true = (ltb-eq-true_iff w (2 ^ 32)).1 w_lt in
+    let f_svc : eqb (w / 2 ^ 21 * 2 ^ 21 + w % 32) 0xd4000001 ≡ false =
+      (eqb-eq-false_iff _ _).1 (omega only (val, hsz, hopc, hpos, himm, hrn, hrt)) in
+    let f26 : eqb (w / 2 ^ 26 % 2 ^ 5) 5 ≡ false =
+      (eqb-eq-false_iff _ _).1 (omega only (val, hsz, hopc, hpos, himm, hrn, hrt)) in
+    let f24_8 : eqb (w / 2 ^ 24 % 2 ^ 8) 0x54 ≡ false =
+      (eqb-eq-false_iff _ _).1 (omega only (val, hsz, hopc, hpos, himm, hrn, hrt)) in
+    let f25a : eqb (w / 2 ^ 25 % 2 ^ 6) 0x1a ≡ false =
+      (eqb-eq-false_iff _ _).1 (omega only (val, hsz, hopc, hpos, himm, hrn, hrt)) in
+    let f25b : eqb (w / 2 ^ 25 % 2 ^ 6) 0x1b ≡ false =
+      (eqb-eq-false_iff _ _).1 (omega only (val, hsz, hopc, hpos, himm, hrn, hrt)) in
+    let f25_7 : eqb (w / 2 ^ 25 % 2 ^ 7) 0x6b ≡ false =
+      (eqb-eq-false_iff _ _).1 (omega only (val, hsz, hopc, hpos, himm, hrn, hrt)) in
+    let f12_20 : eqb (w / 2 ^ 12 % 2 ^ 20) 0xd5033 ≡ false =
+      (eqb-eq-false_iff _ _).1 (omega only (val, hsz, hopc, hpos, himm, hrn, hrt)) in
+    let fw1 : eqb w 0xd5033fdf ≡ false =
+      (eqb-eq-false_iff _ _).1 (omega only (val, hsz, hopc, hpos, himm, hrn, hrt)) in
+    let fw2 : eqb w 0xd503201f ≡ false =
+      (eqb-eq-false_iff _ _).1 (omega only (val, hsz, hopc, hpos, himm, hrn, hrt)) in
+    let fw3 : eqb w 0xd503203f ≡ false =
+      (eqb-eq-false_iff _ _).1 (omega only (val, hsz, hopc, hpos, himm, hrn, hrt)) in
+    let f5_27 : eqb (w / 2 ^ 5 % 2 ^ 27) (0xd53bd060 / 32) ≡ false =
+      (eqb-eq-false_iff _ _).1 (omega only (val, hsz, hopc, hpos, himm, hrn, hrt)) in
+    let f21_11 : eqb (w / 2 ^ 21 % 2 ^ 11) 0x6a1 ≡ false =
+      (eqb-eq-false_iff _ _).1 (omega only (val, hsz, hopc, hpos, himm, hrn, hrt)) in
+    let fw_lo : ltb w 0x10000 ≡ false =
+      (ltb-eq-false_iff _ _).1 (omega only (val, hsz, hopc, hpos, himm, hrn, hrt)) in
+    let f24_5 : w / 2 ^ 24 % 2 ^ 5 ≡ 0x18 = omega only (val, hsz, hopc, hpos, himm, hrn, hrt) in
+    let f23_6 : w / 2 ^ 23 % 2 ^ 6 ≡ 0x30 = omega only (val, hsz, hopc, hpos, himm, hrn, hrt) in
+    let f21_8d0 : eqb (w / 2 ^ 21 % 2 ^ 8) 0xd0 ≡ false =
+      (eqb-eq-false_iff _ _).1 (omega only (val, hsz, hopc, hpos, himm, hrn, hrt)) in
+    let f21_8d4 : eqb (w / 2 ^ 21 % 2 ^ 8) 0xd4 ≡ false =
+      (eqb-eq-false_iff _ _).1 (omega only (val, hsz, hopc, hpos, himm, hrn, hrt)) in
+    let f21_8d2 : eqb (w / 2 ^ 21 % 2 ^ 8) 0xd2 ≡ false =
+      (eqb-eq-false_iff _ _).1 (omega only (val, hsz, hopc, hpos, himm, hrn, hrt)) in
+    let f21_10a : eqb (w / 2 ^ 21 % 2 ^ 10) 0x0d6 ≡ false =
+      (eqb-eq-false_iff _ _).1 (omega only (val, hsz, hopc, hpos, himm, hrn, hrt)) in
+    let f21_10b : eqb (w / 2 ^ 21 % 2 ^ 10) 0x0d8 ≡ false =
+      (eqb-eq-false_iff _ _).1 (omega only (val, hsz, hopc, hpos, himm, hrn, hrt)) in
+    let f21_10c : eqb (w / 2 ^ 21 % 2 ^ 10) 0x2d6 ≡ false =
+      (eqb-eq-false_iff _ _).1 (omega only (val, hsz, hopc, hpos, himm, hrn, hrt)) in
+    let f24_7 : eqb (w / 2 ^ 24 % 2 ^ 7) 0x1b ≡ false =
+      (eqb-eq-false_iff _ _).1 (omega only (val, hsz, hopc, hpos, himm, hrn, hrt)) in
+    let f24 : w / 2 ^ 24 % 2 ^ 6 ≡ 0x38 = omega only (val, hsz, hopc, hpos, himm, hrn, hrt) in
+    let f27 : w / 2 ^ 27 % 2 ^ 3 ≡ 7 = omega only (val, hsz, hopc, hpos, himm, hrn, hrt) in
+    let f30 : w / 2 ^ 30 % 2 ^ 2 ≡ sz = omega only (val, hsz, hopc, hpos, himm, hrn, hrt) in
+    let f22 : w / 2 ^ 22 % 2 ^ 2 ≡ opc = omega only (val, hsz, hopc, hpos, himm, hrn, hrt) in
+    let f10 : w / 2 ^ 10 % 2 ^ 2 ≡ 0 = omega only (val, hsz, hopc, hpos, himm, hrn, hrt) in
+    let f12 : w / 2 ^ 12 % 2 ^ 9 ≡ 512 - depth = omega only (val, hsz, hopc, hpos, himm, hrn, hrt) in
+    let f21 : w / 2 ^ 21 % 2 ≡ 0 = omega only (val, hsz, hopc, hpos, himm, hrn, hrt) in
+    let signed : sign_extend 9 64 (512 - depth) ≡ 2 ^ 64 - depth = grind_qf only (hpos, himm) in
+    let f5 : w / 2 ^ 5 % 2 ^ 5 ≡ rn = omega only (val, hsz, hopc, hpos, himm, hrn, hrt) in
+    let f0 : w / 2 ^ 0 % 2 ^ 5 ≡ rt = omega only (val, hsz, hopc, hpos, himm, hrn, hrt) in
+    (w_lt,
+      simp (b_lt, f_svc, f26, f24_8, f25a, f25b, f25_7, f12_20, fw1, fw2, fw3, f5_27, f21_11, fw_lo)
+        (grind_qf only (f24_5, f23_6, f21_8d0, f21_8d4, f21_8d2, f21_10a, f21_10b, f21_10c, f24_7,
+            f24, f27, f30, f22, f10, f12, f21, signed, f5, f0, hsz, hopc)
+          steps 12800000))
+
 load_u_uoff_case : (size : AtomicSize) (imm12 rn rt w : ℕ)
     → ltb imm12 4096 ≡ true
     → only_if
@@ -562,3 +640,61 @@ rt_store_uoff a8 imm12 rn rt w eq = go (ltb imm12 4096) refl eq
         → (w < 2 ^ 32) × (decode w ≡ some (load_store a8 store_m (unsigned_off imm12) rn rt))
     go false hb bad = absurd (grind_qf only (hb, bad))
     go true hb eq' = store_uoff_case a8 imm12 rn rt w hb (rw hb at eq')
+
+pub rt_load_neg_off : (size : AtomicSize) (depth rn rt w : ℕ)
+    → 0 < depth → depth < 257
+    → encode (load_store size load_u (unscaled_off (2 ^ 64 - depth)) rn rt) ≡ some w
+    → (w < 2 ^ 32) × (decode w ≡ some (load_store size load_u (unscaled_off (2 ^ 64 - depth)) rn rt))
+rt_load_neg_off a1 depth rn rt w hpos hdepth enc =
+    let trunc_eq : trunc 9 (2 ^ 64 - depth) ≡ 512 - depth = omega only (hpos, hdepth) in
+    let (bounds, val) = only_if_some (true && true && ltb rn 32 && ltb rt 32)
+        (0 * 2 ^ 30 + (0x38000000 + trunc 9 (2 ^ 64 - depth) * 4096) + 1 * 2 ^ 22 + rn * 32 + rt) w enc in
+    let h : (rn < 32) × (rt < 32) = grind_qf only bounds in
+    neg_off_decode_ok 0 1 depth rn rt w omega omega hpos hdepth h.0 h.1 (rw (← trunc_eq) val)
+rt_load_neg_off a2 depth rn rt w hpos hdepth enc =
+    let trunc_eq : trunc 9 (2 ^ 64 - depth) ≡ 512 - depth = omega only (hpos, hdepth) in
+    let (bounds, val) = only_if_some (true && true && ltb rn 32 && ltb rt 32)
+        (1 * 2 ^ 30 + (0x38000000 + trunc 9 (2 ^ 64 - depth) * 4096) + 1 * 2 ^ 22 + rn * 32 + rt) w enc in
+    let h : (rn < 32) × (rt < 32) = grind_qf only bounds in
+    neg_off_decode_ok 1 1 depth rn rt w omega omega hpos hdepth h.0 h.1 (rw (← trunc_eq) val)
+rt_load_neg_off a4 depth rn rt w hpos hdepth enc =
+    let trunc_eq : trunc 9 (2 ^ 64 - depth) ≡ 512 - depth = omega only (hpos, hdepth) in
+    let (bounds, val) = only_if_some (true && true && ltb rn 32 && ltb rt 32)
+        (2 * 2 ^ 30 + (0x38000000 + trunc 9 (2 ^ 64 - depth) * 4096) + 1 * 2 ^ 22 + rn * 32 + rt) w enc in
+    let h : (rn < 32) × (rt < 32) = grind_qf only bounds in
+    neg_off_decode_ok 2 1 depth rn rt w omega omega hpos hdepth h.0 h.1 (rw (← trunc_eq) val)
+rt_load_neg_off a8 depth rn rt w hpos hdepth enc =
+    let trunc_eq : trunc 9 (2 ^ 64 - depth) ≡ 512 - depth = omega only (hpos, hdepth) in
+    let (bounds, val) = only_if_some (true && true && ltb rn 32 && ltb rt 32)
+        (3 * 2 ^ 30 + (0x38000000 + trunc 9 (2 ^ 64 - depth) * 4096) + 1 * 2 ^ 22 + rn * 32 + rt) w enc in
+    let h : (rn < 32) × (rt < 32) = grind_qf only bounds in
+    neg_off_decode_ok 3 1 depth rn rt w omega omega hpos hdepth h.0 h.1 (rw (← trunc_eq) val)
+
+pub rt_store_neg_off : (size : AtomicSize) (depth rn rt w : ℕ)
+    → 0 < depth → depth < 257
+    → encode (load_store size store_m (unscaled_off (2 ^ 64 - depth)) rn rt) ≡ some w
+    → (w < 2 ^ 32) × (decode w ≡ some (load_store size store_m (unscaled_off (2 ^ 64 - depth)) rn rt))
+rt_store_neg_off a1 depth rn rt w hpos hdepth enc =
+    let trunc_eq : trunc 9 (2 ^ 64 - depth) ≡ 512 - depth = omega only (hpos, hdepth) in
+    let (bounds, val) = only_if_some (true && true && ltb rn 32 && ltb rt 32)
+        (0 * 2 ^ 30 + (0x38000000 + trunc 9 (2 ^ 64 - depth) * 4096) + 0 * 2 ^ 22 + rn * 32 + rt) w enc in
+    let h : (rn < 32) × (rt < 32) = grind_qf only bounds in
+    neg_off_decode_ok 0 0 depth rn rt w omega omega hpos hdepth h.0 h.1 (rw (← trunc_eq) val)
+rt_store_neg_off a2 depth rn rt w hpos hdepth enc =
+    let trunc_eq : trunc 9 (2 ^ 64 - depth) ≡ 512 - depth = omega only (hpos, hdepth) in
+    let (bounds, val) = only_if_some (true && true && ltb rn 32 && ltb rt 32)
+        (1 * 2 ^ 30 + (0x38000000 + trunc 9 (2 ^ 64 - depth) * 4096) + 0 * 2 ^ 22 + rn * 32 + rt) w enc in
+    let h : (rn < 32) × (rt < 32) = grind_qf only bounds in
+    neg_off_decode_ok 1 0 depth rn rt w omega omega hpos hdepth h.0 h.1 (rw (← trunc_eq) val)
+rt_store_neg_off a4 depth rn rt w hpos hdepth enc =
+    let trunc_eq : trunc 9 (2 ^ 64 - depth) ≡ 512 - depth = omega only (hpos, hdepth) in
+    let (bounds, val) = only_if_some (true && true && ltb rn 32 && ltb rt 32)
+        (2 * 2 ^ 30 + (0x38000000 + trunc 9 (2 ^ 64 - depth) * 4096) + 0 * 2 ^ 22 + rn * 32 + rt) w enc in
+    let h : (rn < 32) × (rt < 32) = grind_qf only bounds in
+    neg_off_decode_ok 2 0 depth rn rt w omega omega hpos hdepth h.0 h.1 (rw (← trunc_eq) val)
+rt_store_neg_off a8 depth rn rt w hpos hdepth enc =
+    let trunc_eq : trunc 9 (2 ^ 64 - depth) ≡ 512 - depth = omega only (hpos, hdepth) in
+    let (bounds, val) = only_if_some (true && true && ltb rn 32 && ltb rt 32)
+        (3 * 2 ^ 30 + (0x38000000 + trunc 9 (2 ^ 64 - depth) * 4096) + 0 * 2 ^ 22 + rn * 32 + rt) w enc in
+    let h : (rn < 32) × (rt < 32) = grind_qf only bounds in
+    neg_off_decode_ok 3 0 depth rn rt w omega omega hpos hdepth h.0 h.1 (rw (← trunc_eq) val)

@@ -33,7 +33,7 @@ from RattleMini.Words use
     shift_right_signed, sign_extend_from, subtract, thread_pointer, trailing_zeros, unary, xor,
     zero_extend
 from RattleMiniArm64.A64 use
-    Target, based, cmp_next_byte, cmp_next_word, compared, comparing, comparison, comparison_step,
+    Target, based, below_depth, cmp_next_byte, cmp_next_word, compared, comparing, comparison, comparison_step,
     cset, direct, displacement, division_step, fails_if, flag_imm, in_half, into, is_chain,
     is_working, item_address, jump_if_zero, long_division, long_operands, on_registers, operands,
     popcount_code, r_acc, r_fp, r_sec, r_sp, r_tp, reload, skip_equal_words, skipping, small_number,
@@ -412,23 +412,34 @@ mutual
   size_of_into_mod4 places (address_of item) r _ = size_of_item_address_mod4 places r item
   size_of_into_mod4 _ thread_pointer _ _ = size_of_emit_mod4 _
   size_of_into_mod4 places (load w address) r depth =
-      elim (based places address r depth)
-          as (λ o.
-            based places address r depth ≡ o
-            → size_of (elim o [
+      elim (below_depth address) as (λ found.
+        size_of (elim found [
+          | some off ↦ load_below w r_fp off r
+          | none ↦ elim (based places address r depth) [
               | some it ↦ it.0 ++ load_at w false r it.1 r
               | none ↦ into places address r depth ++ load_at w false r 0 r
-            ])
-                % 4
-              ≡ 0) [
-                | some it ↦ λ eq.
-                    size_of_join_mod4 _ _ (size_of_based_mod4 places address r depth it eq)
-                      (size_of_load_at_mod4 w false r it.1 r)
-                | none ↦ λ _.
-                    size_of_join_mod4 _ _ (size_of_into_mod4 places address r depth)
-                      (size_of_load_at_mod4 w false r 0 r)
-              ]
-        refl
+            ]
+        ]) % 4 ≡ 0) [
+          | some off ↦ size_of_load_below_mod4 w r_fp off r
+          | none ↦
+              elim (based places address r depth)
+                  as (λ o.
+                    based places address r depth ≡ o
+                    → size_of (elim o [
+                      | some it ↦ it.0 ++ load_at w false r it.1 r
+                      | none ↦ into places address r depth ++ load_at w false r 0 r
+                    ])
+                        % 4
+                      ≡ 0) [
+                        | some it ↦ λ eq.
+                            size_of_join_mod4 _ _ (size_of_based_mod4 places address r depth it eq)
+                              (size_of_load_at_mod4 w false r it.1 r)
+                        | none ↦ λ _.
+                            size_of_join_mod4 _ _ (size_of_into_mod4 places address r depth)
+                              (size_of_load_at_mod4 w false r 0 r)
+                      ]
+                refl
+      ]
   size_of_into_mod4 places (unary op a) r depth =
       size_of_join_mod4 _ _ (size_of_into_mod4 places a r depth) (size_of_unary_code_mod4 op r)
   size_of_into_mod4 places (binary op a b) r depth =
@@ -1467,6 +1478,21 @@ mod _ {abi : Abi} {setting : Setting} {Goal : SimState (arm64 abi) → Type 0} w
         bytes = λ addr _. ap (λ f. f addr) b_eq;
       }
 
+  below_depth_exact : (address : Word) (off : ℕ)
+      → below_depth address ≡ some off → address ≡ below off
+  below_depth_exact (below n) off found = grind_qf only found
+  below_depth_exact (number _) _ impossible = absurd (cc only impossible)
+  below_depth_exact (above _) _ impossible = absurd (cc only impossible)
+  below_depth_exact (address_of _) _ impossible = absurd (cc only impossible)
+  below_depth_exact thread_pointer _ impossible = absurd (cc only impossible)
+  below_depth_exact (load _ _) _ impossible = absurd (cc only impossible)
+  below_depth_exact (unary _ _) _ impossible = absurd (cc only impossible)
+  below_depth_exact (binary _ _ _) _ impossible = absurd (cc only impossible)
+  below_depth_exact (choose _ _ _) _ impossible = absurd (cc only impossible)
+  below_depth_exact (long_quotient _ _ _ _ _) _ impossible = absurd (cc only impossible)
+  below_depth_exact (long_remainder _ _ _ _ _) _ impossible = absurd (cc only impossible)
+  below_depth_exact (compare_bytes _ _ _) _ impossible = absurd (cc only impossible)
+
   -- ## Mutual word lowering (`into_runs`, `based_runs`, `compared_runs`)
 
   mutual
@@ -1523,34 +1549,74 @@ mod _ {abi : Abi} {setting : Setting} {Goal : SimState (arm64 abi) → Type 0} w
               at.cpu_bytes b1 tp_eq (λ i ner _. grind_qf only (rg1, ner))
               (λ h. grind_qf only (rg1, h)) (grind_qf only rg1))
     into_runs {now} station bytes (load w address) can r depth from suits placed at at_pc next =
-        elim (based station.frame.places address r depth)
-            as (λ found.
-              based station.frame.places address r depth ≡ found
-              → AtArm64 setting.image
-                  (elim found [
-                    | some it ↦ it.0 ++ load_at w false r it.1 r
-                    | none ↦ into station.frame.places address r depth ++ load_at w false r 0 r
-                  ])
-                  from
-              → Reaches (arm64 abi) setting Goal now) [
-                | some it ↦ λ e_eq pl.
-                    finish_load it.0 it.1 (rw e_eq refl)
-                      (λ mid s p a.
-                        based_runs station bytes address r depth it can.0 e_eq mid s p a)
-                      (size_of_based_mod4 station.frame.places address r depth it e_eq) pl
-                | none ↦ λ e_eq pl.
-                    finish_load (into station.frame.places address r depth) 0 (rw e_eq refl)
-                      (λ mid s p a pc cont.
-                        into_runs station bytes address can.0 r depth mid s p a pc
-                          λ st1 m1 pc1 (has, ch1).
-                            let aw =
-                              value_is_word {rights = station.rights} station.fits address can.0 in
-                            cont st1 m1 pc1 (omega only (has, aw), ch1))
-                      (size_of_into_mod4 station.frame.places address r depth) pl
-              ]
-          refl placed
+        elim (below_depth address) as (λ found.
+          below_depth address ≡ found
+          → AtArm64 setting.image (elim found [
+              | some off ↦ load_below w r_fp off r
+              | none ↦ elim (based station.frame.places address r depth) [
+                  | some it ↦ it.0 ++ load_at w false r it.1 r
+                  | none ↦ into station.frame.places address r depth ++ load_at w false r 0 r
+                ]
+            ]) from
+          → Reaches (arm64 abi) setting Goal now) [
+            | some off ↦ λ h0 pl.
+                let a_eq = below_depth_exact address off h0 in
+                let r_lt = suits_lt31 suits in
+                let fp_lt : now.cpu.registers.x r_fp < 2 ^ 64 = at.words.0 r_fp omega in
+                let can_off = rw a_eq at can.0 in
+                let ea_eq : trunc 64 (read_sp now.cpu.registers r_fp + (2 ^ 64 - off % 2 ^ 64))
+                    ≡ value station.frame bytes address =
+                  grind_qf only (a_eq, at.pointer, fp_lt, can_off, station.fits.pointer) in
+                let r_ok : all_read (plain_rights (arm64 abi) setting now)
+                    (trunc 64 (read_sp now.cpu.registers r_fp + (2 ^ 64 - off % 2 ^ 64))) (byte_count w) ≡ true =
+                  rw ea_eq (all_read_of_in {abi = abi} {setting = setting} {now = now} _ (byte_count w)
+                    λ a lo hi. (station.reads a (can.1 a lo hi)).0) in
+                load_below_runs w r_fp off r from now omega r_lt omega r_ok pl at_pc
+                  λ st1 m1 pc1 (b1, rm1).
+                    let val_eq : st1.cpu.registers.x r
+                        ≡ read (byte_count w) (value station.frame bytes address) bytes =
+                      rm1.rd_val r_lt
+                      ∙ ap (λ t. read (byte_count w) t now.cpu.bytes) ea_eq
+                      ∙ load_cong (byte_count w) _ _ bytes now.cpu.bytes λ i inside.
+                          ap (◌% 256) (at.has_bytes _ (station.reads _ (can.1 _ omega (omega only inside))).2) in
+                    let v_lt : read (byte_count w) (value station.frame bytes address) bytes < 2 ^ 64 =
+                      RattleMiniProof.Machine.Words.read_is_word w _ bytes in
+                    let chain : is_chain address ≡ true = rw a_eq refl in
+                    let changed = changed_set_gpr {depth = depth} {chain = true} r_lt v_lt at.words
+                        at.cpu_bytes b1 val_eq (λ i ner nes. grind_qf only (rm1.x i nes, ner))
+                        rm1.tmp_word (rm1.sp ∙ grind_qf only r_lt, rm1.base.v, rm1.base.tpidrro,
+                          rm1.base.fpcr, rm1.base.fpsr) in
+                    (rw h0 at next) st1 m1 pc1 (val_eq, rw chain changed)
+            | none ↦ λ h0 outer.
+                  elim (based station.frame.places address r depth)
+                      as (λ found.
+                        based station.frame.places address r depth ≡ found
+                        → AtArm64 setting.image
+                            (elim found [
+                              | some it ↦ it.0 ++ load_at w false r it.1 r
+                              | none ↦ into station.frame.places address r depth ++ load_at w false r 0 r
+                            ])
+                            from
+                        → Reaches (arm64 abi) setting Goal now) [
+                          | some it ↦ λ e_eq pl.
+                              finish_load h0 it.0 it.1 (rw (h0, e_eq) refl)
+                                (λ mid s p a.
+                                  based_runs station bytes address r depth it can.0 e_eq mid s p a)
+                                (size_of_based_mod4 station.frame.places address r depth it e_eq) pl
+                          | none ↦ λ e_eq pl.
+                              finish_load h0 (into station.frame.places address r depth) 0 (rw (h0, e_eq) refl)
+                                (λ mid s p a pc cont.
+                                  into_runs station bytes address can.0 r depth mid s p a pc
+                                    λ st1 m1 pc1 (has, ch1).
+                                      let aw =
+                                        value_is_word {rights = station.rights} station.fits address can.0 in
+                                      cont st1 m1 pc1 (omega only (has, aw), ch1))
+                                (size_of_into_mod4 station.frame.places address r depth) pl
+                        ]
+                    refl outer
+        ] refl placed
       where
-        finish_load : (code : Code) (off : ℕ)
+        finish_load : below_depth address ≡ none → (code : Code) (off : ℕ)
             → into station.frame.places (load w address) r depth ≡ code ++ load_at w false r off r
             → ((mid : ℕ)
                 → Suits (is_chain address) r
@@ -1562,7 +1628,7 @@ mod _ {abi : Abi} {setting : Setting} {Goal : SimState (arm64 abi) → Type 0} w
             → size_of code % 4 ≡ 0
             → AtArm64 setting.image (code ++ load_at w false r off r) from
             → Reaches (arm64 abi) setting Goal now
-        finish_load code off code_eq base_run sz_c pl =
+        finish_load h0 code off code_eq base_run sz_c pl =
             let r_lt = suits_lt31 suits in
             let ne_s = (suits_not_scratch suits).0 in
             let (p_b, p_ld) = split_arm64 code (load_at w false r off r) sz_c pl in
