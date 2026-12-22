@@ -246,10 +246,6 @@ is_chain (long_remainder _ _ _ _ _) = false
 is_chain (compare_bytes _ _ _) = false
 is_chain _ = true
 
-abbrev pub below_depth : Word → Option ℕ
-below_depth (below off) = some off
-below_depth _ = none
-
 abbrev pub Target : Type 0
 Target = (r depth : ℕ) → Code
 
@@ -298,12 +294,9 @@ mod _ (places : Places) where
     into (above offset) r _ = RattleMiniArm64.Code.lea_above r_fp offset r
     into (address_of item) r _ = item_address r item
     into thread_pointer r _ = mov_reg r r_tp
-    into (load w address) r depth = elim (below_depth address) [
-      | some off ↦ load_below w r_fp off r
-      | none ↦ elim (based address r depth) [
-          | some it ↦ it.0 ++ load_at w false r it.1 r
-          | none ↦ into address r depth ++ load_at w false r 0 r
-        ]
+    into (load w address) r depth = elim (based address r depth) [
+      | some it ↦ it.0 ++ load_at w false r it.1 r
+      | none ↦ into address r depth ++ load_at w false r 0 r
     ]
     into (unary op a) r depth = into a r depth ++ unary_code op r
     into (binary op a b) r depth = elim (direct op b) [

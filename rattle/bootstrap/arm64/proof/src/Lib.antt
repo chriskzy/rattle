@@ -52,4 +52,3 @@ pub mod FrameOffsets
 pub mod ScalarCastFrame
 pub mod ScalarCastHolds
 pub mod ScalarCastSource
-pub mod FrameNegatives

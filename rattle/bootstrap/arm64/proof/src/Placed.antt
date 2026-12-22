@@ -28,7 +28,7 @@ from RattleMini.Item use Item
 from RattleMini.Statements.Calls use or_invalid
 from RattleMiniArm64.Code use
     add_imm, assemble, emit, invert_cond, jump, jump_back, jump_if, jump_if_size, jump_size,
-    load_at, load_below, load_neg, store_neg, mov64, mov64_fixed, scratch0, store_at, store_below, sub_imm, width_size
+    load_at, load_below, mov64, mov64_fixed, scratch0, store_at, store_below, sub_imm, width_size
 from RattleMiniProof.Machine.Placed use
     At, ends_low, first_of, given_code, has_size, moved_to, not_invalid, past, rest_of,
     size_of-join, size_of-nothing, split, was_given
@@ -257,24 +257,14 @@ size_of_sub_imm_mod4 rd rn offset tmp =
 pub size_of_load_below_mod4 :
     (w : Width) (base depth rd : ℕ) → size_of (load_below w base depth rd) % 4 ≡ 0
 unfolding load_below
-size_of_load_below_mod4 w base depth rd =
-    elim (ltb base 31 && ltb 0 depth && ltb depth 257) as (λ b.
-      (ltb base 31 && ltb 0 depth && ltb depth 257) ≡ b
-      → size_of (load_below w base depth rd) % 4 ≡ 0) [
-      | true ↦ λ h. rw h (size_of_emit_mod4 _)
-      | false ↦ λ h. rw h (size_of_join_mod4 _ _ (size_of_sub_imm_mod4 _ base depth _) (size_of_emit_mod4 _))
-    ] refl
+size_of_load_below_mod4 _ base depth _ =
+    size_of_join_mod4 _ _ (size_of_sub_imm_mod4 _ base depth _) (size_of_emit_mod4 _)
 
 pub size_of_store_below_mod4 :
     (w : Width) (base depth rs : ℕ) → size_of (store_below w base depth rs) % 4 ≡ 0
 unfolding store_below
-size_of_store_below_mod4 w base depth rs =
-    elim (ltb base 31 && ltb 0 depth && ltb depth 257) as (λ b.
-      (ltb base 31 && ltb 0 depth && ltb depth 257) ≡ b
-      → size_of (store_below w base depth rs) % 4 ≡ 0) [
-      | true ↦ λ h. rw h (size_of_emit_mod4 _)
-      | false ↦ λ h. rw h (size_of_join_mod4 _ _ (size_of_sub_imm_mod4 _ base depth _) (size_of_emit_mod4 _))
-    ] refl
+size_of_store_below_mod4 _ base depth _ =
+    size_of_join_mod4 _ _ (size_of_sub_imm_mod4 _ base depth _) (size_of_emit_mod4 _)
 
 pub size_of_load_at_mod4 : (w : Width) (signed : Bool) (base offset rd : ℕ)
     → size_of (load_at w signed base offset rd) % 4 ≡ 0

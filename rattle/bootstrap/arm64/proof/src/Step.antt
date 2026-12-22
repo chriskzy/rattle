@@ -15,23 +15,22 @@ from RattleArm64.Step use
     step_outcome, write_sp, write_xzr
 from RattleArm64.Syntax use
     Instr, MovWideKind, add_sub_ext, add_sub_imm, atomic_size_bytes, branch_cond, branch_imm,
-    load_store, load_u, logical_shift, mov_wide, movk, movz, op_orr, store_m, unsigned_off, unscaled_off
+    load_store, load_u, logical_shift, mov_wide, movk, movz, op_orr, store_m, unsigned_off
 from RattleArm64.Words use
     Condition, Flags, add_with_carry, bit_not, cond_holds, lsl, read_le, sign_extend,
     sub_with_borrow, trunc, uxtx, write_le
 from RattleFunction.Processor use Cpu, Image, Rights, Setting
-from RattleFunction.Proofs.Blocks use by_test
 from RattleFunction.Simulation use Reaches, State, after_instruction, by_instruction, plain_rights
 from RattleMini.Code use Code, mention, nothing, size_of, ◌++◌
 from RattleMini.Item use Item
 from RattleMiniArm64.Code use
     add_imm, alloc_temporaries, emit, free_temporaries, invert_cond, jump, jump_back, jump_if,
-    jump_if_size, jump_size, lea_above, lea_below, load_above, load_at, load_below, load_neg, store_neg, mov64,
+    jump_if_size, jump_size, lea_above, lea_below, load_above, load_at, load_below, mov64,
     mov64_fixed, mov_from_sp, mov_reg, mov_to_sp, scratch0, store_above, store_at, store_below,
     sub_imm, width_size
 from RattleMiniArm64Proof.Decode use
     rt_add_sub_ext64, rt_add_sub_imm, rt_branch_cond, rt_branch_imm, rt_load_u_uoff,
-    rt_logical_shift64, rt_movk, rt_movz, rt_store_uoff, rt_load_neg_off, rt_store_neg_off
+    rt_logical_shift64, rt_movk, rt_movz, rt_store_uoff
 from RattleMiniArm64Proof.Placed use
     AtArm64, emit_at, ends_low_arm64, jump_at, jump_back_at, jump_if_at, moved_arm64,
     size_of_add_imm_mod4, size_of_emit_mod4, size_of_emit_some, size_of_emit_valid, size_of_mention,
@@ -1303,70 +1302,6 @@ mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} wher
                       λ h. grind_qf only (le, rm.tmp_word h),
                       same_gpr_trans rm.base (grind_qf only le))
 
-  pub load_neg_runs : (w : Width) (base depth rd from : ℕ) (now : State (arm64 abi))
-      → base < 31 → rd < 31 → 0 < depth → depth < 257
-      → all_read (plain_rights (arm64 abi) setting now)
-          (trunc 64 (read_sp now.cpu.registers base + (2 ^ 64 - depth))) (byte_count w) ≡ true
-      → AtArm64 setting.image (load_neg w base depth rd) from
-      → Runs (load_neg w base depth rd) from now λ cpu.
-        (cpu.bytes ≡ now.cpu.bytes)
-        × SetsSpAllowing rd scratch0
-            (load (byte_count w) (trunc 64 (read_sp now.cpu.registers base + (2 ^ 64 - depth))) now.cpu.bytes)
-            now.cpu.registers cpu.registers
-  load_neg_runs w base depth rd from now base_lt rd_lt dpos dsmall r_ok placed at_pc next =
-      let ea = trunc 64 (read_sp now.cpu.registers base + (2 ^ 64 - depth)) in
-      let val = load (byte_count w) ea now.cpu.bytes in
-      let instr = load_store (width_size w) load_u (unscaled_off (2 ^ 64 - depth)) base rd in
-      let next_cpu : Cpu Registers = record now.cpu {
-        registers = record (write_xzr true rd val now.cpu.registers) { pc = from + 4 };
-      } in
-      let ok : exec_instr (plain_rights (arm64 abi) setting now) instr now.cpu ≡ some next_cpu =
-        grind_qf only (at_pc, ends_low_arm64 placed, base_lt, rd_lt, r_ok,
-          read_le_eq_load (byte_count w) ea now.cpu.bytes, atomic_size_bytes_eq w,
-          write_xzr_load_width w rd ea now.cpu.bytes now.cpu.registers rd_lt) in
-      emit_runs instr from now next_cpu placed
-        (λ word enc. rt_load_neg_off (width_size w) depth base rd word dpos dsmall enc) (λ _ f. f) ok refl at_pc
-        λ l m lp le.
-          next l m lp (ap (λ (c : Cpu Registers). c.bytes) le, record {
-              sp = grind_qf only (le, rd_lt);
-              x = λ i _. ap (λ (c : Cpu Registers). c.registers.x i) le ∙ grind_qf only rd_lt;
-              rd_val = λ r31. grind_qf only (le, r31, load_lt_2_64 w ea now.cpu.bytes);
-              tmp_word = λ h. grind_qf only (le, h, rd_lt, load_lt_2_64 w ea now.cpu.bytes);
-              base = grind_qf only le;
-            })
-
-  pub store_neg_runs : (w : Width) (base depth rs from : ℕ) (now : State (arm64 abi))
-      → base < 31 → rs < 31 → 0 < depth → depth < 257
-      → all_write (plain_rights (arm64 abi) setting now)
-          (trunc 64 (read_sp now.cpu.registers base + (2 ^ 64 - depth))) (byte_count w) ≡ true
-      → AtArm64 setting.image (store_neg w base depth rs) from
-      → Runs (store_neg w base depth rs) from now λ cpu.
-        (cpu.bytes ≡ stored (byte_count w)
-            (trunc 64 (read_sp now.cpu.registers base + (2 ^ 64 - depth)))
-            (trunc (8 * byte_count w) (now.cpu.registers.x rs)) now.cpu.bytes)
-        × (cpu.registers.sp ≡ now.cpu.registers.sp)
-        × ((i : ℕ) → i ≢ scratch0 → cpu.registers.x i ≡ now.cpu.registers.x i)
-        × (now.cpu.registers.x scratch0 < 2 ^ 64 → cpu.registers.x scratch0 < 2 ^ 64)
-        × SameGprBase now.cpu.registers cpu.registers
-  store_neg_runs w base depth rs from now base_lt rs_lt dpos dsmall w_ok placed at_pc next =
-      let ea = trunc 64 (read_sp now.cpu.registers base + (2 ^ 64 - depth)) in
-      let new_bytes = stored (byte_count w) ea
-          (trunc (8 * byte_count w) (now.cpu.registers.x rs)) now.cpu.bytes in
-      let instr = load_store (width_size w) store_m (unscaled_off (2 ^ 64 - depth)) base rs in
-      let next_cpu : Cpu Registers = record {
-        registers = record now.cpu.registers { pc = from + 4 };
-        bytes = new_bytes;
-      } in
-      let ok : exec_instr (plain_rights (arm64 abi) setting now) instr now.cpu ≡ some next_cpu =
-        grind_qf only (at_pc, ends_low_arm64 placed, base_lt, rs_lt, w_ok,
-          write_le_eq_stored (byte_count w) (trunc (8 * byte_count w) (now.cpu.registers.x rs))
-             ea now.cpu.bytes, atomic_size_bytes_eq w) in
-      emit_runs instr from now next_cpu placed
-        (λ word enc. rt_store_neg_off (width_size w) depth base rs word dpos dsmall enc) (λ _ f. f) ok refl at_pc
-        λ l m lp le.
-          next l m lp (ap (λ (c : Cpu Registers). c.bytes) le, grind_qf only le,
-            λ i _. grind_qf only le, λ h. grind_qf only (le,h), grind_qf only le)
-
   pub load_below_runs : (w : Width) (base depth rd from : ℕ) (now : State (arm64 abi))
       → base < 32
       → rd < 31
@@ -1387,52 +1322,41 @@ mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} wher
             now.cpu.registers cpu.registers
   unfolding load_below
   load_below_runs w base depth rd from now base_lt rd_lt ne_s r_ok placed at_pc next =
-      by_test (ltb base 31 && ltb 0 depth && ltb depth 257)
-        (λ hb.
-          let pl = rw hb at placed in
-          let finish = rw hb at next in
-          let bounds : (base < 31) × (0 < depth) × (depth < 257) = grind_qf only hb in
-          let norm : depth % 2 ^ 64 ≡ depth = mod-eq_of_lt (omega only bounds.2) in
-          load_neg_runs w base depth rd from now bounds.0 rd_lt bounds.1 bounds.2
-            (rw norm at r_ok) pl at_pc (rw norm at finish))
-        λ hb.
-          let placed = rw hb at placed in
-          let next = rw hb at next in
-          let (p_sub, p_ld) = split_arm64 _ _ (size_of_sub_imm_mod4 _ base depth _) placed in
-          let ea = trunc 64 (read_sp now.cpu.registers base + (2 ^ 64 - depth % 2 ^ 64)) in
-          sub_imm_runs scratch0 base depth scratch0 from now omega base_lt omega ne_s
-            (inl (grind_qf only ne_s)) p_sub at_pc
-            λ mid m1 mid_pc (bm, rm).
-              let s0_eq : mid.cpu.registers.x scratch0 ≡ ea = rm.rd_val omega in
-              let r_ok' : all_read (plain_rights (arm64 abi) setting mid) ea (byte_count w) ≡ true =
-                subst (λ r. all_read r ea (byte_count w) ≡ true)
-                  (sym (plain_rights_same {setting = setting} m1)) r_ok in
-              let val = load (byte_count w) ea now.cpu.bytes in
-              let instr = load_store (width_size w) load_u (unsigned_off 0) scratch0 rd in
-              let next_cpu : Cpu Registers = record mid.cpu {
-                registers = record (write_xzr true rd val mid.cpu.registers) {
-                  pc = past (sub_imm scratch0 base depth scratch0) from + 4;
-                };
-              } in
-              let ok : exec_instr (plain_rights (arm64 abi) setting mid) instr mid.cpu ≡ some next_cpu =
-                grind_qf only (mid_pc, ends_low_arm64 p_ld, rd_lt, s0_eq, bm, r_ok',
-                  read_le_eq_load (byte_count w) ea now.cpu.bytes, atomic_size_bytes_eq w,
-                  write_xzr_load_width w rd ea now.cpu.bytes mid.cpu.registers rd_lt) in
-              emit_runs instr (past (sub_imm scratch0 base depth scratch0) from) mid next_cpu p_ld
-                (rt_load_u_uoff (width_size w) 0 scratch0 rd) (λ _ f. f) ok refl mid_pc
-                λ l m2 lp le.
-                  next l (same_meta_trans m1 m2)
-                    (subst (λ x. l.cpu.registers.pc ≡ x)
-                      (sym (past-join (sub_imm scratch0 base depth scratch0) (emit instr) from)) lp)
-                    (ap (λ (c : Cpu Registers). c.bytes) le ∙ bm,
-                      record {
-                        sp = grind_qf only (le, rm.sp, rd_lt);
-                        x = λ i ne_i. grind_qf only (le, rm.x i ne_i, ne_i, rd_lt);
-                        rd_val = λ r31. grind_qf only (le, r31, load_lt_2_64 w ea now.cpu.bytes);
-                        tmp_word = λ h.
-                            grind_qf only (le, rm.tmp_word h, rd_lt, load_lt_2_64 w ea now.cpu.bytes);
-                        base = same_gpr_trans rm.base (grind_qf only le);
-                      })
+      let (p_sub, p_ld) = split_arm64 _ _ (size_of_sub_imm_mod4 _ base depth _) placed in
+      let ea = trunc 64 (read_sp now.cpu.registers base + (2 ^ 64 - depth % 2 ^ 64)) in
+      sub_imm_runs scratch0 base depth scratch0 from now omega base_lt omega ne_s
+        (inl (grind_qf only ne_s)) p_sub at_pc
+        λ mid m1 mid_pc (bm, rm).
+          let s0_eq : mid.cpu.registers.x scratch0 ≡ ea = rm.rd_val omega in
+          let r_ok' : all_read (plain_rights (arm64 abi) setting mid) ea (byte_count w) ≡ true =
+            subst (λ r. all_read r ea (byte_count w) ≡ true)
+              (sym (plain_rights_same {setting = setting} m1)) r_ok in
+          let val = load (byte_count w) ea now.cpu.bytes in
+          let instr = load_store (width_size w) load_u (unsigned_off 0) scratch0 rd in
+          let next_cpu : Cpu Registers = record mid.cpu {
+            registers = record (write_xzr true rd val mid.cpu.registers) {
+              pc = past (sub_imm scratch0 base depth scratch0) from + 4;
+            };
+          } in
+          let ok : exec_instr (plain_rights (arm64 abi) setting mid) instr mid.cpu ≡ some next_cpu =
+            grind_qf only (mid_pc, ends_low_arm64 p_ld, rd_lt, s0_eq, bm, r_ok',
+              read_le_eq_load (byte_count w) ea now.cpu.bytes, atomic_size_bytes_eq w,
+              write_xzr_load_width w rd ea now.cpu.bytes mid.cpu.registers rd_lt) in
+          emit_runs instr (past (sub_imm scratch0 base depth scratch0) from) mid next_cpu p_ld
+            (rt_load_u_uoff (width_size w) 0 scratch0 rd) (λ _ f. f) ok refl mid_pc
+            λ l m2 lp le.
+              next l (same_meta_trans m1 m2)
+                (subst (λ x. l.cpu.registers.pc ≡ x)
+                  (sym (past-join (sub_imm scratch0 base depth scratch0) (emit instr) from)) lp)
+                (ap (λ (c : Cpu Registers). c.bytes) le ∙ bm,
+                  record {
+                    sp = grind_qf only (le, rm.sp, rd_lt);
+                    x = λ i ne_i. grind_qf only (le, rm.x i ne_i, ne_i, rd_lt);
+                    rd_val = λ r31. grind_qf only (le, r31, load_lt_2_64 w ea now.cpu.bytes);
+                    tmp_word = λ h.
+                        grind_qf only (le, rm.tmp_word h, rd_lt, load_lt_2_64 w ea now.cpu.bytes);
+                    base = same_gpr_trans rm.base (grind_qf only le);
+                  })
 
   pub store_below_runs : (w : Width) (base depth rs from : ℕ) (now : State (arm64 abi))
       → base < 32
@@ -1457,52 +1381,41 @@ mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} wher
         × SameGprBase now.cpu.registers cpu.registers
   unfolding store_below
   store_below_runs w base depth rs from now base_lt rs_lt ne_b ne_r w_ok placed at_pc next =
-      by_test (ltb base 31 && ltb 0 depth && ltb depth 257)
-        (λ hb.
-          let pl = rw hb at placed in
-          let finish = rw hb at next in
-          let bounds : (base < 31) × (0 < depth) × (depth < 257) = grind_qf only hb in
-          let norm : depth % 2 ^ 64 ≡ depth = mod-eq_of_lt (omega only bounds.2) in
-          store_neg_runs w base depth rs from now bounds.0 rs_lt bounds.1 bounds.2
-            (rw norm at w_ok) pl at_pc (rw norm at finish))
-        λ hb.
-          let placed = rw hb at placed in
-          let next = rw hb at next in
-          let (p_sub, p_st) = split_arm64 _ _ (size_of_sub_imm_mod4 _ base depth _) placed in
-          let ea = trunc 64 (read_sp now.cpu.registers base + (2 ^ 64 - depth % 2 ^ 64)) in
-          sub_imm_runs scratch0 base depth scratch0 from now omega base_lt omega ne_b
-            (inl (grind_qf only ne_b)) p_sub at_pc
-            λ mid m1 mid_pc (bm, rm).
-              let s0_eq : mid.cpu.registers.x scratch0 ≡ ea = rm.rd_val omega in
-              let rs_eq : mid.cpu.registers.x rs ≡ now.cpu.registers.x rs =
-                grind_qf only (rm.x rs ne_r, ne_r) in
-              let w_ok' : all_write (plain_rights (arm64 abi) setting mid) ea (byte_count w) ≡ true =
-                subst (λ r. all_write r ea (byte_count w) ≡ true)
-                  (sym (plain_rights_same {setting = setting} m1)) w_ok in
-              let new_bytes =
-                stored (byte_count w) ea (trunc (8 * byte_count w) (now.cpu.registers.x rs))
-                  now.cpu.bytes in
-              let instr = load_store (width_size w) store_m (unsigned_off 0) scratch0 rs in
-              let next_cpu : Cpu Registers = record {
-                registers = record mid.cpu.registers {
-                  pc = past (sub_imm scratch0 base depth scratch0) from + 4;
-                };
-                bytes = new_bytes;
-              } in
-              let ok : exec_instr (plain_rights (arm64 abi) setting mid) instr mid.cpu ≡ some next_cpu =
-                grind_qf only (mid_pc, ends_low_arm64 p_st, rs_lt, s0_eq, rs_eq, bm, w_ok',
-                  write_le_eq_stored (byte_count w) (trunc (8 * byte_count w) (now.cpu.registers.x rs))
-                    ea now.cpu.bytes,
-                  atomic_size_bytes_eq w) in
-              emit_runs instr (past (sub_imm scratch0 base depth scratch0) from) mid next_cpu p_st
-                (rt_store_uoff (width_size w) 0 scratch0 rs) (λ _ f. f) ok refl mid_pc
-                λ l m2 lp le.
-                  next l (same_meta_trans m1 m2)
-                    (subst (λ x. l.cpu.registers.pc ≡ x)
-                      (sym (past-join (sub_imm scratch0 base depth scratch0) (emit instr) from)) lp)
-                    (ap (λ (c : Cpu Registers). c.bytes) le, grind_qf only (le, rm.sp),
-                      λ i ne_i. grind_qf only (le, rm.x i ne_i, ne_i),
-                      λ h. grind_qf only (le, rm.tmp_word h), same_gpr_trans rm.base (grind_qf only le))
+      let (p_sub, p_st) = split_arm64 _ _ (size_of_sub_imm_mod4 _ base depth _) placed in
+      let ea = trunc 64 (read_sp now.cpu.registers base + (2 ^ 64 - depth % 2 ^ 64)) in
+      sub_imm_runs scratch0 base depth scratch0 from now omega base_lt omega ne_b
+        (inl (grind_qf only ne_b)) p_sub at_pc
+        λ mid m1 mid_pc (bm, rm).
+          let s0_eq : mid.cpu.registers.x scratch0 ≡ ea = rm.rd_val omega in
+          let rs_eq : mid.cpu.registers.x rs ≡ now.cpu.registers.x rs =
+            grind_qf only (rm.x rs ne_r, ne_r) in
+          let w_ok' : all_write (plain_rights (arm64 abi) setting mid) ea (byte_count w) ≡ true =
+            subst (λ r. all_write r ea (byte_count w) ≡ true)
+              (sym (plain_rights_same {setting = setting} m1)) w_ok in
+          let new_bytes =
+            stored (byte_count w) ea (trunc (8 * byte_count w) (now.cpu.registers.x rs))
+              now.cpu.bytes in
+          let instr = load_store (width_size w) store_m (unsigned_off 0) scratch0 rs in
+          let next_cpu : Cpu Registers = record {
+            registers = record mid.cpu.registers {
+              pc = past (sub_imm scratch0 base depth scratch0) from + 4;
+            };
+            bytes = new_bytes;
+          } in
+          let ok : exec_instr (plain_rights (arm64 abi) setting mid) instr mid.cpu ≡ some next_cpu =
+            grind_qf only (mid_pc, ends_low_arm64 p_st, rs_lt, s0_eq, rs_eq, bm, w_ok',
+              write_le_eq_stored (byte_count w) (trunc (8 * byte_count w) (now.cpu.registers.x rs))
+                ea now.cpu.bytes,
+              atomic_size_bytes_eq w) in
+          emit_runs instr (past (sub_imm scratch0 base depth scratch0) from) mid next_cpu p_st
+            (rt_store_uoff (width_size w) 0 scratch0 rs) (λ _ f. f) ok refl mid_pc
+            λ l m2 lp le.
+              next l (same_meta_trans m1 m2)
+                (subst (λ x. l.cpu.registers.pc ≡ x)
+                  (sym (past-join (sub_imm scratch0 base depth scratch0) (emit instr) from)) lp)
+                (ap (λ (c : Cpu Registers). c.bytes) le, grind_qf only (le, rm.sp),
+                  λ i ne_i. grind_qf only (le, rm.x i ne_i, ne_i),
+                  λ h. grind_qf only (le, rm.tmp_word h), same_gpr_trans rm.base (grind_qf only le))
 
   pub load_above_runs : (w : Width) (base offset rd from : ℕ) (now : State (arm64 abi))
       → base < 32

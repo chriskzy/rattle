@@ -10,7 +10,7 @@ from Rattle.assembler.specs.Machine use byte_count
 from RattleArm64.Decode use encode
 from RattleArm64.Syntax use
     AtomicSize, Instr, a1, a2, a4, a8, add_sub_ext, add_sub_imm, branch_cond, branch_imm, load_s64,
-    load_store, load_u, logical_shift, mov_wide, movk, movz, op_orr, store_m, unsigned_off, unscaled_off
+    load_store, load_u, logical_shift, mov_wide, movk, movz, op_orr, store_m, unsigned_off
 from RattleArm64.Words use Condition, al, lsl, uxtx
 pub from RattleMini.Code use
     Code, Parts, both, bytes_before, bytes_in, bytes_of, concat, failure, given, invalid, is_valid,
@@ -130,29 +130,15 @@ store_at w base offset rs =
           ++ emit (load_store sz store_m (unsigned_off 0) scratch0 rs)
     ]
 
--- Single negative unscaled offset; the caller must establish
--- 1 <= depth <= 256 and a non-SP base (no alignment assumption needed).
-abbrev pub load_neg : Width → (base depth rd : ℕ) → Code
-load_neg w base depth rd =
-    emit (load_store (width_size w) load_u (unscaled_off (2 ^ 64 - depth)) base rd)
-
-abbrev pub store_neg : Width → (base depth rs : ℕ) → Code
-store_neg w base depth rs =
-    emit (load_store (width_size w) store_m (unscaled_off (2 ^ 64 - depth)) base rs)
-
 unfoldable pub load_below : Width → (base depth rd : ℕ) → Code
-load_below w base depth rd = elim (ltb base 31 && ltb 0 depth && ltb depth 257) [
-    | true ↦ load_neg w base depth rd
-    | false ↦ sub_imm scratch0 base depth scratch0
-        ++ emit (load_store (width_size w) load_u (unsigned_off 0) scratch0 rd)
-]
+load_below w base depth rd =
+    sub_imm scratch0 base depth scratch0
+    ++ emit (load_store (width_size w) load_u (unsigned_off 0) scratch0 rd)
 
 unfoldable pub store_below : Width → (base depth rs : ℕ) → Code
-store_below w base depth rs = elim (ltb base 31 && ltb 0 depth && ltb depth 257) [
-    | true ↦ store_neg w base depth rs
-    | false ↦ sub_imm scratch0 base depth scratch0
-        ++ emit (load_store (width_size w) store_m (unsigned_off 0) scratch0 rs)
-]
+store_below w base depth rs =
+    sub_imm scratch0 base depth scratch0
+    ++ emit (load_store (width_size w) store_m (unsigned_off 0) scratch0 rs)
 
 unfoldable pub load_above : Width → (base offset rd : ℕ) → Code
 load_above w base offset rd = load_at w false base offset rd
