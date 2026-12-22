@@ -15,7 +15,7 @@ from RattleLanguage.Bytes use byte_number
 from RattleLanguage.Layout use layout_of
 from RattleLanguage.Layout.Rules use round_up
 from RattleLanguage.Operators use binary_mode
-from RattleLanguage.Options use any, bind, only_if, repeat, traverse, without, ◌>>=◌
+from RattleLanguage.Options use any, bind, find, only_if, repeat, traverse, without, ◌>>=◌
 from RattleLanguage.Syntax use
     Arms, BinaryOp, Body, Function, FunctionId, GenericArg, IntTy, Local, Operand, Place, Rvalue,
     Statement, Static, StaticId, Ty, UnaryOp, abs, add, address_of, align_from, align_of, arm,
@@ -131,6 +131,7 @@ mutual
     empty : Location
     register : ScalarKind → ℕ → Location
     literal : Bool → Location
+    integer_literal : ScalarKind → ℕ → Location
     test : ScalarKind → BinaryOp → (left right : ℕ) → Location
     inverted : Location → Location
     aggregate : (variant : ℕ) (fields : Locations) → Location
@@ -334,7 +335,15 @@ load_const state kind dest bits = do
   })
 
 abbrev locate : State → Operand → Option (Location × State)
-locate state (copy id) = do value ← state.locals id; some (value, state)
+locate state (copy id) = do
+  value ← state.locals id
+  elim value [
+    | integer_literal kind bits ↦ do
+      (reg, after) ← fresh state
+      loaded ← load_const after kind reg bits
+      some (register kind reg, record loaded { locals = update loaded.locals id (register kind reg) })
+    | other ↦ some (other, state)
+  ]
 locate state (constant unit zero) = some (empty, state)
 locate state (constant bool bits) = only_if (ltb bits 2) (literal (eqb bits 1), state)
 locate state (constant ty bits) = do
@@ -447,6 +456,7 @@ materialize_bool_bytes sense kind op dest left right = do
 
 abbrev materialize_into : State → (dest : ℕ) → Location → Option State
 materialize_into state dest (literal value) = load_const state k_bool dest (cond value 1 0)
+materialize_into state dest (integer_literal kind bits) = load_const state kind dest bits
 materialize_into state dest (register kind reg) =
     let wide = kind_is_wide kind in
     let bytes = cond (eqb dest reg) [] (Arm64.move wide dest reg) in
@@ -645,8 +655,55 @@ emit_binary state (k_int ty) op dest left right = do
       })
   ]
 
+-- A scalar literal assignment does not require a register until a non-
+-- immediate consumer asks for one. Framed mains retain the old lowering.
+abbrev deferred_integer : State → Operand → Option (ScalarKind × ℕ)
+deferred_integer state (constant ty bits) = do
+  kind ← kind_of_ty ty
+  let immediate = ltb bits 4096 || any (λ k. ltb 0 k && eqb (2 ^ k) bits) (count_from 0 (kind_width kind))
+  only_if (not state.framed && (eqb_kind kind (k_int u32) || eqb_kind kind (k_int u64))
+      && fits_const state kind bits && immediate) (kind, bits)
+deferred_integer state (copy id) = do
+  value ← state.locals id
+  elim value [ integer_literal kind bits ↦ some (kind, bits) | _ ↦ none ]
+
+-- Keep unsigned full-width immediate arithmetic out of the register file.
+-- Strict operations retain their existing MIR bounds proofs. The machine
+-- decoder admits exactly the corresponding immediate encodings.
+abbrev literal_binary : State → ScalarKind → BinaryOp → ℕ → Operand → Option (Location × State)
+literal_binary state kind op left source = do
+  (rk, value) ← deferred_integer state source
+  _ ← only_if (not state.framed && eqb_kind rk kind && (eqb_kind kind (k_int u32) || eqb_kind kind (k_int u64))
+      && fits_const state kind value && ltb left 31) tt
+  let wide = kind_is_wide kind
+  (dest, after) ← fresh state
+  _ ← only_if (ltb dest 31) tt
+  code ← elim op [
+    | add strict ↦ only_if (ltb value 4096) (Arm64.add_sub_immediate wide false dest left value)
+    | add wrapping ↦ only_if (ltb value 4096) (Arm64.add_sub_immediate wide false dest left value)
+    | sub strict ↦ only_if (ltb value 4096) (Arm64.add_sub_immediate wide true dest left value)
+    | sub wrapping ↦ only_if (ltb value 4096) (Arm64.add_sub_immediate wide true dest left value)
+    | mul wrapping ↦ do
+        shift ← find (λ k. ltb 0 k && eqb (2 ^ k) value) (count_from 0 (kind_width kind))
+        some (Arm64.lsl_immediate wide dest left shift)
+    | _ ↦ none
+  ]
+  hints ← elim after.hints [
+    | none ↦ some none
+    | some h ↦ do some (some (← Word.binary_literal h kind op dest left value))
+  ]
+  let folded = bind (const_reg after kind left) λ a. Word.fold_unsigned (kind_width kind) op a value
+  some (register kind dest, record after {
+    chunks = append_code state code;
+    hints = hints;
+    consts = λ r. cond (eqb r dest) folded (after.consts r);
+  })
+
 abbrev compute : State → Rvalue → Option (Location × State)
-compute state (operand source) = locate state source
+compute state (operand source) = elim (deferred_integer state source) [
+  | some (kind, bits) ↦ some (integer_literal kind bits, state)
+  | none ↦ locate state source
+]
 compute state (cast from to source) = do
   fc ← resolve_ty state.context from
   tc ← resolve_ty state.context to
@@ -761,75 +818,79 @@ compute state (Rvalue.binary op ty left right) = do
     | BinaryOp.ge ↦ deferred_cmp kind BinaryOp.ge
     | other_op ↦ do
       (_, a, first) ← ensure_reg state left
-      let is_shift : Bool = elim other_op [
-        | shl _ ↦ true
-        | shr _ ↦ true
-        | rotate_left ↦ true
-        | rotate_right ↦ true
-        | _ ↦ false
-      ]
-      let tk = k_int (cond (kind_is_wide kind) u64 u32)
-      let const_shift : Option (ℕ × State) =
-          cond is_shift
-            (elim right [
-              | constant r_ty bits ↦ do
-                rk ← kind_of_ty r_ty
-                _ ← only_if (fits_const first rk bits) tt
-                _ ← only_if (not (kind_is_signed rk) || ltb bits (2 ^ (kind_width rk - 1))) tt
-                _ ← only_if (ltb bits (2 ^ kind_width tk)) tt
-                (tmp, alloc) ← fresh first
-                loaded ← load_const alloc tk tmp bits
-                some (tmp, loaded)
-              | _ ↦ none
-            ])
-            none
-      elim const_shift [
-        | some (amt, loaded) ↦ finish_binary kind other_op a amt loaded
+      elim (literal_binary first kind other_op a right) [
+        | some fast ↦ some fast
         | none ↦ do
-          (rk, b, second) ← ensure_reg first right
-          let strict_shift : Bool = elim other_op [
-            | shl mode ↦ elim mode [ strict ↦ true | _ ↦ false ]
-            | shr mode ↦ elim mode [ strict ↦ true | _ ↦ false ]
+          let is_shift : Bool = elim other_op [
+            | shl _ ↦ true
+            | shr _ ↦ true
+            | rotate_left ↦ true
+            | rotate_right ↦ true
             | _ ↦ false
           ]
-          let exact_count = do
-            _ ← only_if (strict_shift && eqb_kind kind (k_int u64) && not (eqb a b) && ltb b 31
-              && not (any (eqb b) second.free) && eqb_kind rk (k_int i32)) tt
-            v ← const_reg second rk b
-            only_if (leb (2 ^ 31) v && ltb v (2 ^ 32)) (v - 2 ^ 31)
-          elim exact_count [
-            | some count ↦ do
-              -- The nonnegative known i32 is already zero-extended. Use
-              -- the same register with the usual cast facts for this shift.
-              hints ← elim second.hints [
-                | none ↦ some none
-                | some h ↦ do some (some (← Word.cast h rk tk b b))
-              ]
-              let adapted = record second {
-                hints = hints;
-                consts = λ r. cond (eqb r b) (some count) (second.consts r);
-              }
-              (value, done) ← finish_binary kind other_op a b adapted
-              let restore : Hints → Hints = λ h. elim second.hints [
-                | none ↦ h
-                | some original ↦ Word.restore_reg h original b
-              ]
-              some (value, record done {
-                hints = map restore done.hints;
-                consts = λ r. cond (eqb r b) (second.consts r) (done.consts r);
-              })
+          let tk = k_int (cond (kind_is_wide kind) u64 u32)
+          let const_shift : Option (ℕ × State) =
+              cond is_shift
+                (elim right [
+                  | constant r_ty bits ↦ do
+                    rk ← kind_of_ty r_ty
+                    _ ← only_if (fits_const first rk bits) tt
+                    _ ← only_if (not (kind_is_signed rk) || ltb bits (2 ^ (kind_width rk - 1))) tt
+                    _ ← only_if (ltb bits (2 ^ kind_width tk)) tt
+                    (tmp, alloc) ← fresh first
+                    loaded ← load_const alloc tk tmp bits
+                    some (tmp, loaded)
+                  | _ ↦ none
+                ])
+                none
+          elim const_shift [
+            | some (amt, loaded) ↦ finish_binary kind other_op a amt loaded
             | none ↦ do
-              (amt, third) ← cond (is_shift && not (eqb_kind rk tk))
-                (do
-                  (tmp, alloc) ← fresh second
-                  let bytes = emit_cast_bytes rk tk tmp b
-                  hints ← elim alloc.hints [
+              (rk, b, second) ← ensure_reg first right
+              let strict_shift : Bool = elim other_op [
+                | shl mode ↦ elim mode [ strict ↦ true | _ ↦ false ]
+                | shr mode ↦ elim mode [ strict ↦ true | _ ↦ false ]
+                | _ ↦ false
+              ]
+              let exact_count = do
+                _ ← only_if (strict_shift && eqb_kind kind (k_int u64) && not (eqb a b) && ltb b 31
+                  && not (any (eqb b) second.free) && eqb_kind rk (k_int i32)) tt
+                v ← const_reg second rk b
+                only_if (leb (2 ^ 31) v && ltb v (2 ^ 32)) (v - 2 ^ 31)
+              elim exact_count [
+                | some count ↦ do
+                  -- The nonnegative known i32 is already zero-extended. Use
+                  -- the same register with the usual cast facts for this shift.
+                  hints ← elim second.hints [
                     | none ↦ some none
-                    | some h ↦ do some (some (← Word.cast h rk tk tmp b))
+                    | some h ↦ do some (some (← Word.cast h rk tk b b))
                   ]
-                  some (tmp, record alloc { chunks = append_code second bytes; hints = hints }))
-                (some (b, second))
-              finish_binary kind other_op a amt third
+                  let adapted = record second {
+                    hints = hints;
+                    consts = λ r. cond (eqb r b) (some count) (second.consts r);
+                  }
+                  (value, done) ← finish_binary kind other_op a b adapted
+                  let restore : Hints → Hints = λ h. elim second.hints [
+                    | none ↦ h
+                    | some original ↦ Word.restore_reg h original b
+                  ]
+                  some (value, record done {
+                    hints = map restore done.hints;
+                    consts = λ r. cond (eqb r b) (second.consts r) (done.consts r);
+                  })
+                | none ↦ do
+                  (amt, third) ← cond (is_shift && not (eqb_kind rk tk))
+                    (do
+                      (tmp, alloc) ← fresh second
+                      let bytes = emit_cast_bytes rk tk tmp b
+                      hints ← elim alloc.hints [
+                        | none ↦ some none
+                        | some h ↦ do some (some (← Word.cast h rk tk tmp b))
+                      ]
+                      some (tmp, record alloc { chunks = append_code second bytes; hints = hints }))
+                    (some (b, second))
+                  finish_binary kind other_op a amt third
+              ]
           ]
       ]
   ]
@@ -1434,6 +1495,9 @@ mod _ (types : List Ty) (pool : List ℕ) (invoke : Call) (return_to : Location 
   abbrev mutual
     setup_loc : Location → List ℕ → State → Option (SlotShape × List ℕ × State)
     setup_loc empty claimed state = some (s_empty, claimed, state)
+    setup_loc (integer_literal kind bits) claimed state = do
+      (reg, next_c, after) ← alloc_slot kind (some (integer_literal kind bits)) claimed state
+      some (s_reg kind reg, next_c, after)
     setup_loc (register kind r) claimed state = do
       (reg, next_c, after) ← alloc_slot kind (some (register kind r)) claimed state
       some (s_reg kind reg, next_c, after)
@@ -1497,6 +1561,19 @@ mod _ (types : List Ty) (pool : List ℕ) (invoke : Call) (return_to : Location 
         (fs, s1) ← init_fields (eqb idx active_v) v active_fields s
         (rest, s2) ← init_variants active_v (suc idx) vs active_fields s1
         some (fs ∷ rest, s2)
+
+  -- Preserve the old placement of a live unmodified constant: materialize
+  -- it at the loop entry, not repeatedly at each backedge's body use.
+  abbrev prepare_literals : List Local → State → Option State
+  prepare_literals [] state = some state
+  prepare_literals (id ∷ rest) state = do
+    after ← elim (state.locals id) [
+      | some (integer_literal _ _) ↦ do
+        (_, ready) ← locate state (copy id)
+        some ready
+      | _ ↦ some state
+    ]
+    prepare_literals rest after
 
   abbrev setup_slots : List Local → List ℕ → State → Option (List (Local × SlotShape) × State)
   setup_slots [] _ state = some ([], state)
@@ -1639,7 +1716,7 @@ mod _ (types : List Ty) (pool : List ℕ) (invoke : Call) (return_to : Location 
       let written = writes_body body
       let unmodified = without (λ id. not (header_live id) || written id) all_locals
       let modified = without (λ id. not (header_live id) || not (written id)) all_locals
-      let pruned = reclaim header_live state
+      pruned ← prepare_literals unmodified (reclaim header_live state)
       let reserved =
           without (λ r. any (eqb r) pool && not (used_in pruned.locals unmodified r))
             (count_from 0 31)
@@ -1774,6 +1851,10 @@ emit_ret empty after =
     let proof : String = elim after.hints [ none ↦ "λ _. refl" | some h ↦ Word.proof h none ] in
     some (append_code after Arm64.ret, proof, after.budget, after.used_getpid, after.used_syscall)
 emit_ret (register kind reg) after = emit_ret_reg kind reg after
+emit_ret (integer_literal kind bits) after = do
+  (reg, alloc) ← fresh after
+  moved ← load_const alloc kind reg bits
+  emit_ret_reg kind reg moved
 emit_ret other after = do
   (reg, alloc) ← fresh after
   moved ← materialize_into alloc reg other

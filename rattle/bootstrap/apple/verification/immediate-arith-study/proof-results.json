@@ -1,0 +1,92 @@
+{
+  "raw8-final": {
+    "object_sha256": "7f7e949193b53f1dd2bfcf575e3f1ca0b9641387326c9445024f8d936d6f8ebe",
+    "verdict": "3 declaration(s) admitted, 0 rejected, 0 with holes",
+    "reason": "admitted"
+  },
+  "algebra8-final": {
+    "object_sha256": "edb169dcea63f0b386c4c9c83cc9c863bdf3908c1b10591714832c065aed7105",
+    "verdict": "3 declaration(s) admitted, 0 rejected, 0 with holes",
+    "reason": "admitted"
+  },
+  "immediate-final": {
+    "object_sha256": "3a2277ffa922ccb8fcbf782ee09f949f8ecd149e36c39ac77a5135ef33a5271b",
+    "verdict": "3 declaration(s) admitted, 0 rejected, 0 with holes",
+    "reason": "admitted"
+  },
+  "raw8-hoist-final": {
+    "object_sha256": "b201430676289c305636f346a0fc0df949523a8a2cfee64634ff7e39b82384cd",
+    "verdict": "3 declaration(s) admitted, 0 rejected, 0 with holes",
+    "reason": "admitted"
+  },
+  "algebra20-final": {
+    "object_sha256": "a73318b1e4675997d54bb5325de5bd4b18fd347d3d7b91e34f1a7a17542e18ba",
+    "verdict": "3 declaration(s) admitted, 0 rejected, 0 with holes",
+    "reason": "admitted"
+  },
+  "immediate-baseline-exact": {
+    "object_sha256": "5c505522949df640de8bc5a4357e59a58937c3e2042b3c61b61233144643b7ae",
+    "verdict": "3 declaration(s) admitted, 0 rejected, 0 with holes",
+    "reason": "admitted"
+  },
+  "algebra20-baseline-exact": {
+    "object_sha256": "9c390e24266610c15d3ba34fd454df81a0d1a88d545fcc8b37aea793bd342184",
+    "verdict": "3 declaration(s) admitted, 0 rejected, 0 with holes",
+    "reason": "admitted"
+  },
+  "lazy-reuse": {
+    "object_sha256": "0d9dd071c80041f6a534e4b8697943f023c98d8677a75199c8f83f985db2ae0a",
+    "verdict": "3 declaration(s) admitted, 0 rejected, 0 with holes",
+    "reason": "admitted"
+  },
+  "lazy-invariant": {
+    "object_sha256": "5013bd95aff0d3dee8918d46b16f43e3825bb323a33e6847d9a0cfc246021930",
+    "verdict": "3 declaration(s) admitted, 0 rejected, 0 with holes",
+    "reason": "admitted"
+  },
+  "lazy-branch_const": {
+    "object_sha256": "2a09a6aeaf1e510fbba6c3413179495a6141a9ee1d7ae4e55a9b5ab23b823e7d",
+    "verdict": "3 declaration(s) admitted, 0 rejected, 0 with holes",
+    "reason": "admitted"
+  },
+  "lazy-direct_return": {
+    "object_sha256": "1ca7f5716e6ca381f6edaf7dbea4df462d65678ddc968970fbe282b7529c7403",
+    "verdict": "3 declaration(s) admitted, 0 rejected, 0 with holes",
+    "reason": "admitted"
+  },
+  "lazy-no_leak": {
+    "object_sha256": "f44e379a1d9bf9873edb1c833f03b2f49fa871f69a0dc20519964ffd3dce0f2e",
+    "verdict": "3 declaration(s) admitted, 0 rejected, 0 with holes",
+    "reason": "admitted"
+  },
+  "lazy-nested": {
+    "object_sha256": null,
+    "verdict": "unsupported export",
+    "reason": "unsupported"
+  },
+  "lazy-nested-base": {
+    "object_sha256": null,
+    "verdict": "unsupported export",
+    "reason": "unsupported"
+  },
+  "algebra16": {
+    "object_sha256": "24c74daf9bc21f88c0b5098fee23f9357fddaa5aab449680e45b21705f276a4c",
+    "verdict": "3 declaration(s) admitted, 0 rejected, 0 with holes",
+    "reason": "admitted"
+  },
+  "algebra20": {
+    "object_sha256": "a73318b1e4675997d54bb5325de5bd4b18fd347d3d7b91e34f1a7a17542e18ba",
+    "verdict": "3 declaration(s) admitted, 0 rejected, 0 with holes",
+    "reason": "admitted"
+  },
+  "algebra25": {
+    "object_sha256": null,
+    "verdict": "2 declaration(s) admitted, 1 rejected, 0 with holes",
+    "reason": "32M simp budget"
+  },
+  "algebra32": {
+    "object_sha256": null,
+    "verdict": "2 declaration(s) admitted, 1 rejected, 0 with holes",
+    "reason": "32M simp budget"
+  }
+}

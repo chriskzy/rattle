@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+#[unsafe(no_mangle)] pub extern "C" fn invariant(x:u32)->u32 {
+    let c=3u32; let mut a=x; let mut i=0u32;
+    while i<5 { a=core::intrinsics::wrapping_mul::<u32>(a,c); i=i+1; }
+    a
+}

@@ -3793,6 +3793,16 @@ binary hints (k_int ty) op dest left right =
           | _ ↦ none
         ]
 
+-- A literal in the MIR need not occupy a hardware register. Use a virtual
+-- index outside the architectural register file only as proof-generation
+-- metadata; literal introduces no assertion about physical register contents.
+abbrev pub binary_literal : Hints → ScalarKind → BinaryOp → (dest left value : ℕ) → Option Hints
+binary_literal hints kind op dest left value =
+    elim (binary (literal hints 32 kind value) kind op dest left 32) [
+      | some h ↦ some (restore_reg h hints 32)
+      | none ↦ none
+    ]
+
 abbrev pub unary : Hints → ScalarKind → UnaryOp → (dest src : ℕ) → Option Hints
 unary hints k_bool UnaryOp.not dest src =
     let i = number hints.next in
