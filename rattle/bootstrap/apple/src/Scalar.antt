@@ -666,6 +666,8 @@ deferred_integer state (constant ty bits) = do
       || (state.prefer_latency && eqb_kind kind (k_int u32)
           && elim (Word.magic32 bits) [ some _ ↦ true | none ↦ false ])
       || any (λ k. ltb 0 k && eqb (2 ^ k) bits) (count_from 0 (kind_width kind))
+      || ((eqb_kind kind (k_int u32) || state.prefer_latency)
+          && is_some (Word.low_mask_width (kind_width kind) bits))
   only_if (not state.framed && ((eqb_kind kind (k_int u32) || eqb_kind kind (k_int u64)) ||
           (state.prefer_latency && (eqb_kind kind (k_int i32) || eqb_kind kind (k_int i64))
             && is_some (Word.signed_power_shift (kind_width kind) bits)))
@@ -731,11 +733,22 @@ power_literal_binary state kind op left source = do
     | rem _ ↦ do
         shift ← find (λ k. ltb 0 k && eqb (2 ^ k) value) (count_from 0 (kind_width kind))
         some (Arm64.low_bits wide dest left shift)
+    | BinaryOp.bit_and ↦ do
+        -- u32 has a repeatable measured gain. u64's isolated timing is
+        -- neutral/mixed; retain it as an explicit policy experiment.
+        _ ← only_if (eqb_kind kind (k_int u32) || state.prefer_latency) tt
+        shift ← Word.low_mask_width (kind_width kind) value
+        some (Arm64.low_bits wide dest left shift)
     | _ ↦ none
   ]
   hints ← elim after.hints [
     | none ↦ some none
-    | some h ↦ do some (some (← Word.binary_literal h kind op dest left value))
+    | some h ↦ do
+        next ← elim op [
+          | BinaryOp.bit_and ↦ Word.binary_low_mask h kind dest left value
+          | other ↦ Word.binary_literal h kind other dest left value
+        ]
+        some (some next)
   ]
   let folded = bind (const_reg after kind left) λ a. Word.fold_unsigned (kind_width kind) op a value
   some (register kind dest, record after {

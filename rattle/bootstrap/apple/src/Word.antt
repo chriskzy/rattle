@@ -5,7 +5,7 @@
 -- `omega` and `grind` stay on native ℕ without unfolding `from_bits`.
 
 from Prim.Native.Nat use
-    bit_and, bit_or, bit_xor, max, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+    bit_and, bit_or, bit_xor, log2, max, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Prim.Native.String use String, ◌++◌
 use RattleApple.Arm64 as Arm64
 use RattleApple.Darwin as Darwin
@@ -3930,6 +3930,24 @@ binary_literal hints kind op dest left value =
       | some h ↦ some (restore_reg h hints 32)
       | none ↦ none
     ]
+
+-- A low contiguous bitmask is identical to remainder modulo a power of
+-- two. The existing UBFM decoder evaluates the latter exactly.
+abbrev pub low_mask_width : (bits value : ℕ) → Option ℕ
+low_mask_width bits value =
+    let k = log2 (value + 1) in
+    only_if (ltb 0 k && ltb k bits && eqb value (2 ^ k - 1)) k
+
+pub low_mask_mod_eq : (k a : ℕ) → a % 2 ^ k ≡ bit_and a (2 ^ k - 1)
+low_mask_mod_eq k a = sym (bit_and-two-pow-sub-one k a)
+
+abbrev pub binary_low_mask : Hints → ScalarKind → (dest left value : ℕ) → Option Hints
+binary_low_mask hints kind dest left value = do
+    width ← low_mask_width (kind_width kind) value
+    h ← binary_literal hints kind BinaryOp.bit_and dest left value
+    some (record h {
+      machine = h.machine ++ ", RattleApple.Word.low_mask_mod_eq " ++ number width ++ " " ++ reg_expr hints left;
+    })
 
 -- Reuse the standard MIR div/rem facts and append the exact reciprocal
 -- evaluation equality to the machine proof. The literal itself is virtual.

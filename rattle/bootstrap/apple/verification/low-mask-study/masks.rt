@@ -1,0 +1,6 @@
+#[unsafe(no_mangle)] pub extern "C" fn m8(x:u32)->u32 { x & 0xffu32 }
+#[unsafe(no_mangle)] pub extern "C" fn m13(x:u32)->u32 { x & 0x1fffu32 }
+#[unsafe(no_mangle)] pub extern "C" fn m31(x:u32)->u32 { x & 0x7fffffffu32 }
+#[unsafe(no_mangle)] pub extern "C" fn m16(x:u64)->u64 { x & 0xffffu64 }
+#[unsafe(no_mangle)] pub extern "C" fn m40(x:u64)->u64 { x & 0xffffffffffu64 }
+#[unsafe(no_mangle)] pub extern "C" fn m63(x:u64)->u64 { x & 0x7fffffffffffffffu64 }
