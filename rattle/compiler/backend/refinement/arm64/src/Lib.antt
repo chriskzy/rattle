@@ -17,3 +17,4 @@ pub mod HalfWiden
 pub mod SingleWiden
 pub mod FpArithmetic
 pub mod FpArithmeticState
+pub mod FpArithmeticMir

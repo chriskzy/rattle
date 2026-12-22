@@ -1,0 +1,97 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Strict scalar MIR arithmetic has a value only if its result is not NaN.
+-- Machine NaN payloads are deliberately not identified with MIR values.
+from Prim.Native.Nat use ℕ, ◌^◌, ◌<◌
+from RattleArm64.FpArithmetic use Op, plus, minus, times, ieee_op, binary_result, binary_matches
+from RattleFunction.Proofs.Blocks use by_test
+from RattleArm64.Simd use fp_bits, fp_load, fp_store
+from RattleArm64.Words use trunc
+from RattleIeee.Float use Float, Format, binary32, binary64, is_nan, nan, fin, inf
+from RattleIeee.Bits use of_bits, to_bits
+from RattleLanguage.Operators use binary_value
+from RattleLanguage.Syntax use BinaryOp, strict, add, sub, mul
+from RattleLanguage.Value use Value, float
+from native.Nat use mod-eq_of_lt
+from std.Bool use true, false, cond
+from std.Option use some, none
+from std.Path use refl, ◌∙◌, ◌≡◌
+
+abbrev pub mir_op : Op → BinaryOp
+mir_op plus = add strict
+mir_op minus = sub strict
+mir_op times = mul strict
+
+pub strict_binary : (op : Op) (f : Format) (a b : ℕ)
+    → let result = ieee_op op f (of_bits f a) (of_bits f b) in
+      binary_value (mir_op op) (float f a) (float f b) ≡
+          cond (is_nan result) none (some (float f (to_bits f result)))
+strict_binary plus binary32 a b =
+    by_test (is_nan (ieee_op plus binary32 (of_bits binary32 a) (of_bits binary32 b)))
+      (λ nan_result. rw nan_result refl) λ valid. rw valid refl
+strict_binary plus binary64 a b =
+    by_test (is_nan (ieee_op plus binary64 (of_bits binary64 a) (of_bits binary64 b)))
+      (λ nan_result. rw nan_result refl) λ valid. rw valid refl
+strict_binary minus binary32 a b =
+    by_test (is_nan (ieee_op minus binary32 (of_bits binary32 a) (of_bits binary32 b)))
+      (λ nan_result. rw nan_result refl) λ valid. rw valid refl
+strict_binary minus binary64 a b =
+    by_test (is_nan (ieee_op minus binary64 (of_bits binary64 a) (of_bits binary64 b)))
+      (λ nan_result. rw nan_result refl) λ valid. rw valid refl
+strict_binary times binary32 a b =
+    by_test (is_nan (ieee_op times binary32 (of_bits binary32 a) (of_bits binary32 b)))
+      (λ nan_result. rw nan_result refl) λ valid. rw valid refl
+strict_binary times binary64 a b =
+    by_test (is_nan (ieee_op times binary64 (of_bits binary64 a) (of_bits binary64 b)))
+      (λ nan_result. rw nan_result refl) λ valid. rw valid refl
+
+
+pub nan_left : (op : Op) (f : Format) (x y : Float) → is_nan x ≡ true → is_nan (ieee_op op f x y) ≡ true
+nan_left plus f (nan _ _ _) y _ = refl
+nan_left minus f (nan _ _ _) y _ = refl
+nan_left times f (nan _ _ _) y _ = refl
+nan_left _ _ (inf _) _ never = absurd (cc only never)
+nan_left _ _ (fin _ _ _) _ never = absurd (cc only never)
+
+pub nan_right : (op : Op) (f : Format) (x y : Float) → is_nan y ≡ true → is_nan (ieee_op op f x y) ≡ true
+nan_right plus f (nan _ _ _) (nan _ _ _) _ = refl
+nan_right plus f (inf _) (nan _ _ _) _ = refl
+nan_right plus f (fin _ _ _) (nan _ _ _) _ = refl
+nan_right minus f (nan _ _ _) (nan _ _ _) _ = refl
+nan_right minus f (inf _) (nan _ _ _) _ = refl
+nan_right minus f (fin _ _ _) (nan _ _ _) _ = refl
+nan_right times f (nan _ _ _) (nan _ _ _) _ = refl
+nan_right times f (inf _) (nan _ _ _) _ = refl
+nan_right times f (fin _ _ _) (nan _ _ _) _ = refl
+nan_right _ _ _ (inf _) never = absurd (cc only never)
+nan_right _ _ _ (fin _ _ _) never = absurd (cc only never)
+
+pub valid_arguments : (op : Op) (f : Format) (x y : Float)
+    → is_nan (ieee_op op f x y) ≡ false
+    → (is_nan x ≡ false) × (is_nan y ≡ false)
+valid_arguments op f x y valid =
+    (by_test (is_nan x)
+      (λ invalid. absurd (cc only (valid, nan_left op f x y invalid))) λ ok. ok,
+     by_test (is_nan y)
+      (λ invalid. absurd (cc only (valid, nan_right op f x y invalid))) λ ok. ok)
+
+pub mir_defined : (op : Op) (f : Format) (a b : ℕ)
+    → a < 2 ^ fp_bits f → b < 2 ^ fp_bits f
+    → is_nan (ieee_op op f (of_bits f a) (of_bits f b)) ≡ false
+    → (out : ℕ)
+      × (binary_value (mir_op op) (float f a) (float f b) ≡ some (float f out))
+      × ((binary_result op f a b).bits ≡ trunc (fp_bits f) out)
+mir_defined op f a b small_a small_b valid =
+    let x = of_bits f a in
+    let y = of_bits f b in
+    let out = to_bits f (ieee_op op f x y) in
+    let (ok_a, ok_b) = valid_arguments op f x y valid in
+    let held_a : fp_load f a ≡ x = rw (mod-eq_of_lt small_a) refl in
+    let held_b : fp_load f b ≡ y = rw (mod-eq_of_lt small_b) refl in
+    (out, strict_binary op f a b ∙ rw valid refl,
+      binary_matches op f a b (rw held_a ok_a) (rw held_b ok_b)
+      ∙ rw (held_a, held_b) refl)
+
+pub mir_fault : (op : Op) (f : Format) (a b : ℕ)
+    → is_nan (ieee_op op f (of_bits f a) (of_bits f b)) ≡ true
+    → binary_value (mir_op op) (float f a) (float f b) ≡ none
+mir_fault op f a b invalid = strict_binary op f a b ∙ rw invalid refl

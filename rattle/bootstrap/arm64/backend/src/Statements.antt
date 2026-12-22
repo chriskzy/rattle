@@ -7,3 +7,4 @@ pub mod Floats
 pub mod PackedCasts
 pub mod ScalarCasts
 pub mod SingleWiden
+pub mod FloatArithmetic

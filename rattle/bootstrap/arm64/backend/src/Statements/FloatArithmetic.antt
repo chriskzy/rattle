@@ -1,0 +1,102 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Strict scalar add/sub/mul of two FP32 or FP64 homes.
+from Prim.Native.Nat use ℕ, ◌+◌
+from RattleArm64.Syntax use Instr, load_store_simd, unsigned_off
+from RattleArm64.FpArithmetic use Op, plus, minus, times
+from RattleArm64.FpArithmeticState use arithmetic_i
+from RattleArm64.FpArithmeticMir use mir_op
+from RattleIeee.Float use Format
+from RattleLanguage.Options use bind, only_if, ◌>>=◌
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from RattleLanguage.Syntax use Local, Statement, Ty, assign, copy, binary, strict, add, sub, mul
+from RattleMini.Frames use Plan, Home
+from RattleMiniArm64.Code use Code, emit, lea_below, ◌++◌
+from RattleMiniArm64.A64 use r_fp
+from RattleMiniArm64.Statements.PackedCasts use PackedCastPlan, frame_address_code
+from RattleMiniArm64.Statements.ScalarCasts use output_bytes, target_type
+from native.Bool use eqb, leb
+from std.Bool use Bool, false, true, not, ◌&&◌, ◌||◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+pub record FloatBinPlan : Type 0 where
+  pub operation : Op
+  pub format : Format
+  pub left_depth : ℕ
+  pub right_depth : ℕ
+  pub target_depth : ℕ
+abbrev pub in_frame : Plan → Format → Home → Bool
+in_frame plan f home = target_type f home && eqb home.size (output_bytes f)
+    && leb (output_bytes f) home.depth && leb home.depth plan.size
+abbrev pub apart : Format → Home → Home → Bool
+apart f a b = leb (a.depth + output_bytes f) b.depth || leb (b.depth + output_bytes f) a.depth
+
+-- Same source may appear twice (a*a). Destination is separate; accepting
+-- source/target alias will require the appropriate continuation proof.
+abbrev pub valid_homes : Plan → Format → (a b dst : Local) → Home → Home → Home → Bool
+valid_homes plan f a b dst left right output =
+    (in_frame plan f left && in_frame plan f right && in_frame plan f output)
+    && (not (eqb a dst) && not (eqb b dst) && apart f left output && apart f right output)
+
+abbrev planned : Op → Format → Home → Home → Home → FloatBinPlan
+planned op f left right output = record {
+  operation = op; format = f; left_depth = left.depth; right_depth = right.depth; target_depth = output.depth
+}
+abbrev pub plan_bin : Plan → Op → Format → (a b dst : Local) → Option FloatBinPlan
+plan_bin plan op f a b dst = do
+    left ← plan.home a
+    right ← plan.home b
+    output ← plan.home dst
+    only_if (valid_homes plan f a b dst left right output) (planned op f left right output)
+pub plan_bin_sound : (plan : Plan) (op : Op) (f : Format) (a b dst : Local) (candidate : FloatBinPlan)
+    → plan_bin plan op f a b dst ≡ some candidate
+    → (left right output : Home) × (plan.home a ≡ some left) × (plan.home b ≡ some right)
+      × (plan.home dst ≡ some output) × (valid_homes plan f a b dst left right output ≡ true)
+      × (planned op f left right output ≡ candidate)
+plan_bin_sound plan op f a b dst candidate accepted =
+    let (left, has_a, rest) = bind_found (plan.home a) (λ left. bind (plan.home b) λ right.
+        bind (plan.home dst) λ output. only_if (valid_homes plan f a b dst left right output) (planned op f left right output)) accepted in
+    let (right, has_b, next) = bind_found (plan.home b) (λ right. bind (plan.home dst) λ output.
+        only_if (valid_homes plan f a b dst left right output) (planned op f left right output)) rest in
+    let (output, has_dst, last) = bind_found (plan.home dst) (λ output.
+        only_if (valid_homes plan f a b dst left right output) (planned op f left right output)) next in
+    let (valid, same) = only_if_found (valid_homes plan f a b dst left right output) (planned op f left right output) last in
+    (left, right, output, has_a, has_b, has_dst, valid, same)
+
+abbrev pub statement : Op → Format → Local → Local → Local → Statement
+statement op f a b dst = assign dst (binary (mir_op op) (Ty.float f) (copy a) (copy b))
+abbrev pub recognize : Plan → Statement → Option FloatBinPlan
+recognize plan (assign dst (binary (add strict) (Ty.float f) (copy a) (copy b))) = plan_bin plan plus f a b dst
+recognize plan (assign dst (binary (sub strict) (Ty.float f) (copy a) (copy b))) = plan_bin plan minus f a b dst
+recognize plan (assign dst (binary (mul strict) (Ty.float f) (copy a) (copy b))) = plan_bin plan times f a b dst
+recognize _ _ = none
+pub recognize_sound : (plan : Plan) (stmt : Statement) (candidate : FloatBinPlan)
+    → recognize plan stmt ≡ some candidate
+    → (op : Op) × (f : Format) × (a b dst : Local) × (stmt ≡ statement op f a b dst)
+      × (plan_bin plan op f a b dst ≡ some candidate)
+recognize_sound plan (assign dst (binary (add strict) (Ty.float f) (copy a) (copy b))) candidate accepted =
+    (plus, f, a, b, dst, refl, accepted)
+recognize_sound plan (assign dst (binary (sub strict) (Ty.float f) (copy a) (copy b))) candidate accepted =
+    (minus, f, a, b, dst, refl, accepted)
+recognize_sound plan (assign dst (binary (mul strict) (Ty.float f) (copy a) (copy b))) candidate accepted =
+    (times, f, a, b, dst, refl, accepted)
+recognize_sound _ _ _ never = absurd (cc only never)
+
+abbrev pub load_left : Format → Instr
+load_left f = load_store_simd (output_bytes f) true (unsigned_off 0) 0 0
+abbrev pub load_right : Format → Instr
+load_right f = load_store_simd (output_bytes f) true (unsigned_off 0) 1 1
+abbrev pub operate : Op → Format → Instr
+operate op f = arithmetic_i op f 1 0 0
+abbrev pub store_result : Format → Instr
+store_result f = load_store_simd (output_bytes f) false (unsigned_off 0) 2 0
+
+abbrev pub pair_plan : FloatBinPlan → PackedCastPlan
+pair_plan p = record {signed = false; source_depth = p.left_depth; target_depth = p.right_depth}
+abbrev pub addresses : FloatBinPlan → Code
+addresses p = frame_address_code (pair_plan p) ++ lea_below r_fp p.target_depth 2
+abbrev pub data_code : Op → Format → Code
+data_code op f = emit (load_left f) ++ (emit (load_right f) ++
+    (emit (operate op f) ++ emit (store_result f)))
+abbrev pub code : FloatBinPlan → Code
+code p = addresses p ++ data_code p.operation p.format
