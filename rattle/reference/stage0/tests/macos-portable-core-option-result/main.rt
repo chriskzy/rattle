@@ -1,0 +1,64 @@
+#![targets("aarch64-macos", "aarch64-ios")]
+
+fn val(x: Option<u32>) -> u32 {
+    match x { Some(v) => v, None => 0xffffffff }
+}
+fn rv(x: Result<u32,u32>) -> u32 {
+    match x { Ok(v) => v, Err(v) => v ^ 0x80000000 }
+}
+fn opt(seed:u32, a_some:bool,b_some:bool)->bool {
+    let a=if a_some { Some(seed) } else { None };
+    let b=if b_some { Some(seed+1) } else { None };
+    if a.is_some()!=a_some || a.is_none()==a_some {return false;}
+    if val(a.as_ref().copied()) != val(a) {return false;}
+    let mut c=a;
+    match c.as_mut() { Some(v) => {*v=seed+2;}, None => {} }
+    if val(c) != if a_some {seed+2} else {0xffffffff} {return false;}
+    let prior=c.replace(seed+3);
+    if val(prior)!=if a_some {seed+2} else {0xffffffff} {return false;}
+    if val(c)!=seed+3 || val(c.take())!=seed+3 || !c.is_none() {return false;}
+    if val(c.take())!=0xffffffff {return false;}
+    if a.unwrap_or(seed+5)!=if a_some {seed} else {seed+5} {return false;}
+    if rv(a.ok_or(seed+4))!=if a_some {seed} else {(seed+4)^0x80000000} {return false;}
+    if val(a.and(b))!=if a_some && b_some {seed+1} else {0xffffffff} {return false;}
+    if val(a.or(b))!=if a_some {seed} else if b_some {seed+1} else {0xffffffff} {return false;}
+    if val(a.xor(b))!=if a_some==b_some {0xffffffff} else if a_some {seed} else {seed+1} {return false;}
+    match a.zip(b) {
+       Some((l,r)) => { if !a_some || !b_some || l!=seed || r!=seed+1 {return false;} },
+       None => { if a_some && b_some {return false;} }
+    }
+    let (l,r)=a.zip(b).unzip();
+    if val(l)!=if a_some && b_some {seed} else {0xffffffff} {return false;}
+    if val(r)!=if a_some && b_some {seed+1} else {0xffffffff} {return false;}
+    let inner:Option<Result<u32,u32>>=if a_some { Some(if b_some {Ok(seed)} else {Err(seed+1)}) } else {None};
+    match inner.transpose() {
+       Ok(Some(v)) => { if !a_some || !b_some || v!=seed {return false;} },
+       Ok(None) => { if a_some {return false;} },
+       Err(v) => { if !a_some || b_some || v!=seed+1 {return false;} }
+    }
+    true
+}
+fn result(seed:u32,a_ok:bool,b_ok:bool)->bool {
+    let a=if a_ok {Ok(seed)} else {Err(seed+1)};
+    let b=if b_ok {Ok(seed+2)} else {Err(seed+3)};
+    if a.is_ok()!=a_ok || a.is_err()==a_ok {return false;}
+    match a.as_ref() { Ok(v)=>{if !a_ok || *v!=seed{return false;}},Err(e)=>{if a_ok || *e!=seed+1{return false;}} }
+    let mut c=a;
+    match c.as_mut() { Ok(v)=>{*v=seed+4;},Err(e)=>{*e=seed+5;} }
+    if rv(c)!=if a_ok {seed+4} else {(seed+5)^0x80000000} {return false;}
+    if val(a.ok())!=if a_ok {seed} else {0xffffffff} {return false;}
+    if val(a.err())!=if a_ok {0xffffffff} else {seed+1} {return false;}
+    if a.unwrap_or(seed+6)!=if a_ok {seed} else {seed+6} {return false;}
+    if rv(a.and(b))!=if a_ok {rv(b)} else {rv(a)} {return false;}
+    if rv(a.or(b))!=if a_ok {rv(a)} else {rv(b)} {return false;}
+    true
+}
+fn main()->u8 {
+    let mut seed=core::hint::black_box::<u32>(0);
+    while seed<16384 {
+       if !opt(seed,false,false) || !opt(seed,false,true) || !opt(seed,true,false) || !opt(seed,true,true) { return 1; }
+       if !result(seed,false,false) || !result(seed,false,true) || !result(seed,true,false) || !result(seed,true,true) {return 2;}
+       seed+=1;
+    }
+    37
+}

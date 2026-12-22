@@ -1,0 +1,148 @@
+[
+  {
+    "source": "library/core/src/option.rt",
+    "source_sha256": "1711ec3e25d8d50e741aefb94f65f884ace9a2feddabb4c550d1558de68b41de",
+    "start": 668,
+    "end_exclusive": 1889,
+    "output": "core/option-borrow.raw",
+    "output_sha256": "100ea869077d083afe6fbfe750bf96dc839cae1ac9e525d01c87103c6205b431"
+  },
+  {
+    "source": "library/core/src/option.rt",
+    "source_sha256": "1711ec3e25d8d50e741aefb94f65f884ace9a2feddabb4c550d1558de68b41de",
+    "start": 2210,
+    "end_exclusive": 3049,
+    "output": "core/option-edit.raw",
+    "output_sha256": "ecc96f7655cd501a3cbefa800998e3015b1d7a319dc8628c3d38f0150f4ae861"
+  },
+  {
+    "source": "library/core/src/option.rt",
+    "source_sha256": "1711ec3e25d8d50e741aefb94f65f884ace9a2feddabb4c550d1558de68b41de",
+    "start": 7702,
+    "end_exclusive": 7978,
+    "output": "core/option-ok-or.raw",
+    "output_sha256": "37028df618ab367b725788e89988555b1fbc351bfd7864d7f6cb9102e1292c50"
+  },
+  {
+    "source": "library/core/src/option.rt",
+    "source_sha256": "1711ec3e25d8d50e741aefb94f65f884ace9a2feddabb4c550d1558de68b41de",
+    "start": 9049,
+    "end_exclusive": 9652,
+    "output": "core/option-and-or.raw",
+    "output_sha256": "55c216e7be778627c0a2edfa79db02a63bb6e5c6f8d10767b4525f141dc91358"
+  },
+  {
+    "source": "library/core/src/option.rt",
+    "source_sha256": "1711ec3e25d8d50e741aefb94f65f884ace9a2feddabb4c550d1558de68b41de",
+    "start": 10341,
+    "end_exclusive": 10642,
+    "output": "core/option-copied.raw",
+    "output_sha256": "6842df3210ceca390752f29a24f673e2a6451f1eb9954400b9df047935a1f94d"
+  },
+  {
+    "output": "core/portable_option.rt",
+    "output_sha256": "547e8ddb042481c490f4d76b8a0cf4e96d74b7803e53fef1b5b40f1dc7a2158c",
+    "original_spans": [
+      "option-borrow",
+      "option-edit",
+      "option-ok-or",
+      "option-and-or",
+      "option-copied"
+    ],
+    "glue": [
+      "use crate::{mem, Drop};",
+      "impl<T> Option<T> {",
+      "} impl<T: Drop> Option<T> {",
+      "}",
+      "}"
+    ]
+  },
+  {
+    "source": "library/core/src/option/combine.rt",
+    "source_sha256": "ec246807fd720b0d58d2b03029e1ffcf3db850d8873c75ad5ce7516ed1387582",
+    "start": 0,
+    "end_exclusive": 1766,
+    "output": "core/portable_combine.rt",
+    "output_sha256": "73ad2976e40f5973e0b442e2ea788b9af1d3946e2abeff0b7a34ae1fcc3ae5b3",
+    "appended_glue": "\nuse crate::Drop;\n"
+  },
+  {
+    "source": "library/core/src/result.rt",
+    "source_sha256": "68a45e2f8bb4a39794b01b75af108a84ea674ff93fb3c53dcc0b587e0af5c585",
+    "start": 402,
+    "end_exclusive": 2608,
+    "output": "core/result-basic.raw",
+    "output_sha256": "fe27b4f3fc5fb7910743f177b10dcf15aab0244350850b425b6c13a7585a334b"
+  },
+  {
+    "source": "library/core/src/result.rt",
+    "source_sha256": "68a45e2f8bb4a39794b01b75af108a84ea674ff93fb3c53dcc0b587e0af5c585",
+    "start": 8207,
+    "end_exclusive": 8967,
+    "output": "core/result-and-or.raw",
+    "output_sha256": "74d5b1da8c7fb68623baf8227ea73b2b61c66b525f12fbd63b8c4f02ae32d646"
+  },
+  {
+    "output": "core/portable_result.rt",
+    "output_sha256": "f425d14404a31cd058950b8038791ad431e1b02bfe0e9a0807dc7ebfd6366b04",
+    "original_spans": [
+      "result-basic",
+      "result-and-or"
+    ],
+    "glue": [
+      "use crate::Drop;",
+      "}"
+    ]
+  },
+  {
+    "source": "library/core/src/mem.rt",
+    "source_sha256": "d150a476eace11d888ed3b812ccf83f288be84517275fc472116547cd7495e97",
+    "start": 1578,
+    "end_exclusive": 1871,
+    "output": "core/mem-replace.raw",
+    "output_sha256": "74ef0385498b7b7d4cbfc5711afc3b922b375e8d02336d74065ef9e38539bce0"
+  },
+  {
+    "source": "library/core/src/mem.rt",
+    "source_sha256": "d150a476eace11d888ed3b812ccf83f288be84517275fc472116547cd7495e97",
+    "start": 2467,
+    "end_exclusive": 2783,
+    "output": "core/mem-drop.raw",
+    "output_sha256": "93bbf77f4413fb970eabdec75e5bab5730e4e994ccd88d08b1bceb8ab9ef39d1"
+  },
+  {
+    "source": "library/core/src/intrinsics.rt",
+    "source_sha256": "f4f6f7f0adb32fcfa10450ca1676ed2bd941e8fae8d1dc7cbada8501c6fda118",
+    "start": 9687,
+    "end_exclusive": 9830,
+    "output": "core/intrinsic-load-store.raw",
+    "output_sha256": "236851464509acf0c29131196f7a8df4979218747124f5f90c9cc380252d9cb0"
+  },
+  {
+    "source": "library/core/src/ops.rt",
+    "source_sha256": "4fddbff5e77625465738eeb95e14af17a991ffe6cd5b12e41c0e8c805192601e",
+    "start": 1256,
+    "end_exclusive": 2882,
+    "output": "core/portable_drop.rt",
+    "output_sha256": "b48418de1d1030b672beaca8c8040bcc1e8373ef62ed0f94e493b6e60f799392"
+  },
+  {
+    "source": "bootstrap/apple/core.rt",
+    "source_sha256": "799aa72763c3d3708a31f14911facc09da4406e62528b95238896388e65b4148",
+    "start": 0,
+    "end_exclusive": 22679,
+    "output": "core/lib.rt",
+    "output_sha256": "d90d9abc5c4dcf07c287d6b466d9fd493ce0145498d735d2c0a2ee35faf3d91e",
+    "exact_insertions": [
+      "mem-replace",
+      "mem-drop",
+      "intrinsic-load-store"
+    ],
+    "anchors": [
+      "    pub const fn align_of<T>() -> usize;\n",
+      "    pub const fn truncating_cast<From, To>(a: From) -> To;\n"
+    ],
+    "mem_glue_prefix": "use crate::{intrinsics, Drop};",
+    "appended_glue": "\nmod portable_drop;\npub use portable_drop::Drop;\nmod portable_option;\nmod portable_combine;\nmod portable_result;\n"
+  }
+]
