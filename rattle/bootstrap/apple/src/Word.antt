@@ -3968,6 +3968,49 @@ binary_signed_power hints kind op dest left value = do
         ++ " (RattleApple.Word.raw_signed_lt " ++ name ++ " refl " ++ ba ++ ")";
     })
 
+pub rotate_zero_eq : (w a : ℕ) → a < 2 ^ w → rotated_right w a 0 ≡ a
+rotate_zero_eq w a ha =
+    from_own_bits w a (λ place. bit_at a ((place + 0) % w))
+      (λ place below. ap (bit_at a) (ap (λ x. x % w) (native.Nat.add-zero place) ∙ mod-eq_of_lt below))
+    ∙ mod-eq_of_lt ha
+
+-- An unsigned low byte/half duplicated into a W register contains both
+-- halves of every narrow rotation. UBFX evaluates the exact rotated
+-- window while preserving all modular truncations of hardware writes.
+pub narrow_rot_window : (w a k : ℕ)
+    → (eqb w 8 || eqb w 16) ≡ true
+    → a < 2 ^ w → k < w
+    → (((a + a * 2 ^ w % 2 ^ 32) % 2 ^ 32) / 2 ^ k % 2 ^ w) % 2 ^ 32
+       ≡ rotated_right w a k
+narrow_rot_window w a k hw ha hk =
+    let product : a * 2 ^ w < 2 ^ 32 = grind_qf only (hw,ha) in
+    let doubled : a + a * 2 ^ w < 2 ^ 32 = grind_qf only (hw,ha) in
+    let result : (a + a * 2 ^ w) / 2 ^ k % 2 ^ w < 2 ^ 32 =
+      grind_qf only (hw, mod-lt ((a + a * 2 ^ w) / 2 ^ k) (two-pow-pos w)) in
+    rw (mod-eq_of_lt product, mod-eq_of_lt doubled, mod-eq_of_lt result, native.Nat.add_comm a (a * 2 ^ w))
+      (sym (rotated_by_window w a k ha (omega only hk)))
+
+-- A shift/rotate literal is unsigned count metadata, independent of the
+-- value's signedness and width. No physical count register is required.
+abbrev pub binary_rotate_literal : Hints → ScalarKind → BinaryOp → (dest left count : ℕ) → Option Hints
+binary_rotate_literal hints kind op dest left count =
+    let ck = k_int (cond (eqb (kind_width kind) 64) u64 u32) in
+    elim (binary (literal hints 32 ck count) kind op dest left 32) [
+      | some h ↦
+        let base = restore_reg h hints 32 in
+        let bits = kind_width kind in
+        let shift : ℕ = elim op [ rotate_left ↦ (bits - count % bits) % bits | _ ↦ count % bits ] in
+        some (record base {
+          machine = base.machine ++ cond (eqb_kind kind (k_int u8) || eqb_kind kind (k_int u16))
+            (cond (eqb shift 0)
+              (", RattleApple.Word.rotate_zero_eq " ++ number bits ++ " " ++ reg_expr hints left ++ " b" ++ hints.names left)
+              (", RattleApple.Word.narrow_rot_window " ++ number bits ++ " " ++ reg_expr hints left
+                ++ " " ++ number shift ++ " refl b" ++ hints.names left ++ " omega")) "";
+        })
+      | none ↦ none
+    ]
+
+
 abbrev pub unary : Hints → ScalarKind → UnaryOp → (dest src : ℕ) → Option Hints
 unary hints k_bool UnaryOp.not dest src =
     let i = number hints.next in

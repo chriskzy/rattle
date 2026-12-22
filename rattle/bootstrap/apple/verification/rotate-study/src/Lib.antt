@@ -1,0 +1,45 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌
+use RattleApple.Arm64 as A64
+use RattleApple.Scalar as S
+from RattleApple.Word use k_int
+from RattleLanguage.Syntax use u8, u16, u32, u64
+from std.Bool use false
+from std.Option use some, none
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Path use ◌≡◌, refl
+
+abbrev right32 : List ℕ
+right32 = A64.ror_immediate false 1 0 7 ++ A64.move false 0 1 ++ A64.ret
+pub direct32 : S.retarget_rotate_return [ k_int u32 ] (some (k_int u32)) right32
+  ≡ some (A64.ror_immediate false 0 0 7 ++ A64.ret)
+direct32 = refl
+
+abbrev narrow8 : List ℕ
+narrow8 = A64.uxtb 1 0 ++ A64.add_lsl32 1 1 1 8 ++ A64.extract32 1 1 3 8 ++ A64.move false 0 1 ++ A64.ret
+pub direct8 : S.retarget_rotate_return [ k_int u8 ] (some (k_int u8)) narrow8
+  ≡ some (A64.add_lsl32 1 0 0 8 ++ A64.extract32 0 1 3 8 ++ A64.ret)
+direct8 = refl
+
+pub wrong_param_kept : S.retarget_rotate_return [ k_int u16 ] (some (k_int u8)) narrow8 ≡ none
+wrong_param_kept = refl
+pub extra_param_kept : S.retarget_rotate_return [ k_int u8, k_int u8 ] (some (k_int u8)) narrow8 ≡ none
+extra_param_kept = refl
+pub wrong_width_kept : S.retarget_rotate_return [ k_int u64 ] (some (k_int u64)) right32 ≡ none
+wrong_width_kept = refl
+pub wrong_move_kept : S.retarget_rotate_return [ k_int u32 ] (some (k_int u32))
+    (A64.ror_immediate false 1 0 7 ++ A64.move false 0 2 ++ A64.ret) ≡ none
+wrong_move_kept = refl
+pub wrong_narrow_extract_kept : S.retarget_rotate_return [ k_int u8 ] (some (k_int u8))
+    (A64.uxtb 1 0 ++ A64.add_lsl32 1 1 1 8 ++ A64.extract32 1 1 3 16 ++ A64.move false 0 1 ++ A64.ret) ≡ none
+wrong_narrow_extract_kept = refl
+pub wrong_narrow_source_kept : S.retarget_rotate_return [ k_int u8 ] (some (k_int u8))
+    (A64.uxtb 1 2 ++ A64.add_lsl32 1 1 1 8 ++ A64.extract32 1 1 3 8 ++ A64.move false 0 1 ++ A64.ret) ≡ none
+wrong_narrow_source_kept = refl
+pub unknown_count_kept : S.retarget_rotate_return [ k_int u32, k_int u32 ] (some (k_int u32))
+    (A64.ror_op false 2 0 1 ++ A64.move false 0 2 ++ A64.ret) ≡ none
+unknown_count_kept = refl
+pub invalid_ror_width_kept : A64.decode_ror_immediate false (0x13800000 + 32 * 1024) ≡ none
+invalid_ror_width_kept = refl
+pub different_extr_sources_kept : A64.decode_ror_immediate false (0x13800000 + 1 * 65536 + 3 * 1024) ≡ none
+different_extr_sources_kept = refl

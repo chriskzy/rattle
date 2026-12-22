@@ -1,0 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+#[unsafe(no_mangle)] pub extern "C" fn signed_probe(x:i32)->i32 {
+    core::intrinsics::rotate_right(x, 7u32)
+}

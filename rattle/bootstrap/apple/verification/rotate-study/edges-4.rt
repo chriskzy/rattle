@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
+#[unsafe(no_mangle)] pub extern "C" fn w64_s0_0(x:u64)->u64 { core::intrinsics::rotate_right(x,0u32) }
+#[unsafe(no_mangle)] pub extern "C" fn w64_s0_1(x:u64)->u64 { core::intrinsics::rotate_left(x,64u32) }
+#[unsafe(no_mangle)] pub extern "C" fn w64_s0_2(x:u64)->u64 { core::intrinsics::rotate_right(x,131u32) }
+#[unsafe(no_mangle)] pub extern "C" fn w64_s0_3(x:u64)->u64 { core::intrinsics::rotate_left(x,4294967295u32) }

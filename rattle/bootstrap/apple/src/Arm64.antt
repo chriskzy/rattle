@@ -166,6 +166,21 @@ lsr_op wide dest left right = word_bytes (sf wide + 0x1ac02400 + right * 65536 +
 abbrev pub asr_op : Bool → (dest left right : ℕ) → List ℕ
 asr_op wide dest left right = word_bytes (sf wide + 0x1ac02800 + right * 65536 + left * 32 + dest)
 
+-- Narrow rotate helper: duplicate a bounded low half/byte in W, then
+-- extract the requested window with UBFX. ADD's shifted limb is exact.
+abbrev pub add_lsl32 : (dest left right shift : ℕ) → List ℕ
+add_lsl32 dest left right shift =
+    word_bytes (0x0b000000 + right * 65536 + shift * 1024 + left * 32 + dest)
+
+abbrev pub extract32 : (dest src shift width : ℕ) → List ℕ
+extract32 dest src shift width =
+    word_bytes (0x53000000 + shift * 65536 + (shift + width - 1) * 1024 + src * 32 + dest)
+
+-- ROR #imm is EXTR with matching source operands, not a variable shift.
+abbrev pub ror_immediate : Bool → (dest src shift : ℕ) → List ℕ
+ror_immediate wide dest src shift =
+    word_bytes (cond wide 0x93c00000 0x13800000 + src * 65536 + shift * 1024 + src * 32 + dest)
+
 abbrev pub ror_op : Bool → (dest left right : ℕ) → List ℕ
 ror_op wide dest left right = word_bytes (sf wide + 0x1ac02c00 + right * 65536 + left * 32 + dest)
 
@@ -524,6 +539,50 @@ pub decode_sub_lsl_sound : (wide : Bool) (dest left right shift : ℕ)
 decode_sub_lsl_sound false dest left right shift d l r lo hi = grind_qf only (d,l,r,lo,hi)
 decode_sub_lsl_sound true dest left right shift d l r lo hi = grind_qf only (d,l,r,lo,hi)
 
+abbrev pub decode_ror_immediate : Bool → ℕ → Option Instruction
+decode_ror_immediate wide body =
+    let dest = body % 32 in
+    let src = body / 32 % 32 in
+    let shift = body / 1024 % 64 in
+    only_if (ltb dest 31 && ltb src 31 && ltb shift (bits_of wide) &&
+        eqb body (cond wide 0x13c00000 0x13800000 + src * 65536 + shift * 1024 + src * 32 + dest))
+      (write wide dest λ x. rorv_val wide (x src) shift)
+
+pub decode_ror_immediate_sound : (wide : Bool) (dest src shift : ℕ)
+    → dest < 31 → src < 31 → shift < bits_of wide
+    → decode_ror_immediate wide (cond wide 0x13c00000 0x13800000 + src * 65536 + shift * 1024 + src * 32 + dest)
+        ≡ some (write wide dest λ x. rorv_val wide (x src) shift)
+decode_ror_immediate_sound false dest src shift d s hi = grind_qf only (d,s,hi)
+decode_ror_immediate_sound true dest src shift d s hi = grind_qf only (d,s,hi)
+
+abbrev pub decode_rotate_window : Bool → ℕ → Option Instruction
+decode_rotate_window wide body =
+    let dest = body % 32 in
+    let left = body / 32 % 32 in
+    let right = body / 65536 % 32 in
+    let shift = body / 1024 % 64 in
+    let immr = body / 65536 % 64 in
+    let imms = body / 1024 % 64 in
+    bind (only_if (not wide && ltb dest 31 && ltb left 31) tt) λ _.
+      cond (ltb right 31 && ltb 0 shift && ltb shift 32 &&
+        eqb body (0x0b000000 + right * 65536 + shift * 1024 + left * 32 + dest))
+        (some (write false dest λ x. x left + x right * 2 ^ shift % 2 ^ 32))
+        (only_if (leb immr imms && ltb imms 32 &&
+          eqb body (0x53000000 + immr * 65536 + imms * 1024 + left * 32 + dest))
+          (write false dest λ x. x left / 2 ^ immr % 2 ^ (imms + 1 - immr)))
+
+pub decode_add_lsl32_sound : (dest left right shift : ℕ)
+    → dest < 31 → left < 31 → right < 31 → 0 < shift → shift < 32
+    → decode_rotate_window false (0x0b000000 + right * 65536 + shift * 1024 + left * 32 + dest)
+      ≡ some (write false dest λ x. x left + x right * 2 ^ shift % 2 ^ 32)
+decode_add_lsl32_sound dest left right shift d l r lo hi = grind_qf only (d,l,r,lo,hi)
+
+pub decode_extract32_sound : (dest src shift width : ℕ)
+    → dest < 31 → src < 31 → 0 < width → shift + width ≤ 32
+    → decode_rotate_window false (0x53000000 + shift * 65536 + (shift + width - 1) * 1024 + src * 32 + dest)
+      ≡ some (write false dest λ x. x src / 2 ^ shift % 2 ^ width)
+decode_extract32_sound dest src shift width d s lo hi = grind_qf only (d,s,lo,hi)
+
 abbrev pub decode_data : Bool → ℕ → Option Instruction
 decode_data wide body =
     let dest = body % 32 in
@@ -551,7 +610,13 @@ decode_data wide body =
                         | some fused ↦ some fused
                         | none ↦ elim (decode_shifted_arith wide body) [
                             | some shifted ↦ some shifted
-                            | none ↦ decode_immediate (sf wide + body)
+                            | none ↦ elim (decode_ror_immediate wide body) [
+                                | some imm ↦ some imm
+                                | none ↦ elim (decode_immediate (sf wide + body)) [
+                                    | some imm ↦ some imm
+                                    | none ↦ decode_rotate_window wide body
+                                  ]
+                              ]
                           ]
                       ]
                   ]
