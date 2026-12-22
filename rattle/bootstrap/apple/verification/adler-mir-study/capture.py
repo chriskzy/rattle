@@ -3,15 +3,18 @@
 """Lower the real fixture, require exact captured function shape, prove binding.
 
 The untrusted textual extraction is checked against the fresh complete typed
-MIR returned by lower_exports. No compiler emission or Stage0 build here.
+MIR returned by lower_exports. Optional relocatable object emission or verification uses the existing full object proof; no Stage0 build.
 """
 from pathlib import Path
+import argparse
 import hashlib
 import json
 import os
 import re
 import subprocess
+import struct
 import sys
+import shutil
 import tempfile
 
 here = Path(__file__).resolve().parent
@@ -19,7 +22,14 @@ apple = here.parent.parent
 loop_project = here.parent / "loop-prefix-study"
 machine = here.parent / "adler-residency-study"
 checker = os.environ["ANTT"]
-source = Path(sys.argv[1]).resolve() if len(sys.argv)>1 else here/"block.rt"
+parser = argparse.ArgumentParser()
+parser.add_argument("source",nargs="?",type=Path,default=here/"block.rt")
+action = parser.add_mutually_exclusive_group()
+action.add_argument("--emit",type=Path)
+action.add_argument("--verify",type=Path)
+options = parser.parse_args()
+source = options.source.resolve()
+
 out = Path(tempfile.mkdtemp(prefix="adler-mir-study-"))
 print(f"Receipts: {out}", flush=True)
 config = json.loads((loop_project / "antt-project.json").read_text())
@@ -45,7 +55,7 @@ with (out/"lower.log").open("w") as log:
     raw = subprocess.check_output([checker,"nf","--no-cache","--whole",str(src/"Lib.antt"),"result"],text=True,stderr=log)
 (out/"lowered.txt").write_text(raw)
 match = re.fullmatch(r"accepted \(\((97 ∷ 100 ∷ 108 ∷ 101 ∷ 114 ∷ 95 ∷ 98 ∷ 108 ∷ 111 ∷ 99 ∷ 107 ∷ \[\]), (\d+)\) ∷ \[\], RattleReference.Encoding.BuiltIn.of_code (\d+) record (.*)\)\s*", raw,re.S)
-assert match and match[2]==match[3],"Refused: export or source shape changed"
+if not match or match[2]!=match[3]: raise ValueError("Refused: export or source shape changed")
 entry = match[2]; name = match[1]
 raw = raw.removeprefix("accepted ").strip()
 a = raw.index("record {generics"); depth=0
@@ -55,17 +65,17 @@ for i in range(a,len(raw)):
         depth-=1
         if depth==0: break
 function=raw[a:i+1]; tail=raw[i+1:]
-assert tail.startswith(" ∷ ") and tail.endswith(")")
+if not tail.startswith(" ∷ ") or not tail.endswith(")"): raise ValueError("Refused: incomplete definition tail")
 tail=tail[3:-1]
 digest=hashlib.sha256(function.encode()).hexdigest()
-assert digest=="40d2d56b3e8edd66718544a5ffac641efcbbde732d2ec0004fe0b04311c00ba8", f"Refused: exact MIR changed: {digest}"
+if digest!="40d2d56b3e8edd66718544a5ffac641efcbbde732d2ec0004fe0b04311c00ba8": raise ValueError(f"Refused: exact MIR changed: {digest}")
 body=function.split("; body = ",1)[1][:-1]
 start=body.index("RattleLanguage.Syntax.loop (")+len("RattleLanguage.Syntax.loop (")
 i=start; depth=1
 while depth:
     depth+=(body[i]=="(")-(body[i]==")"); i+=1
 loop=body[start:i-1]
-assert function.count(loop)==1
+if function.count(loop)!=1: raise ValueError("Refused: nonunique loop body")
 function_template=function.replace(loop,"loop_body",1)
 (src/"Captured.antt").write_text("""-- Generated actual frontend lowering, exact captured syntax.
 use RattleApple as A
@@ -95,6 +105,8 @@ pub function_exact : program.functions entry ≡ some function
 function_exact = refl
 pub context_exact : context_of program.declarations function [] ≡ some context
 context_exact = refl
+abbrev pub mir : List (List ℕ × ℕ) × List Definition
+mir = (("""+name+""", entry) ∷ [], RattleReference.Encoding.BuiltIn.of_code entry function ∷ definitions)
 """)
 (src/"Match.antt").write_text("""use AdlerMirStudy.Captured as C
 from Prim.Native.Nat use ℕ
@@ -107,9 +119,61 @@ pub exact_whole_mir : actual ≡ (("""+name+""", C.entry) ∷ [], RattleReferenc
 exact_whole_mir = refl
 """)
 (src/"Mir.antt").write_bytes((here/"Mir.antt").read_bytes())
-(src/"Lib.antt").write_text("pub mod Captured\npub mod Match\npub mod Mir\n")
-for module in ("Match","Mir"):
+for module in ("Small","Direct","Abi"):
+    (src/f"{module}.antt").write_bytes((here/f"{module}.antt").read_bytes())
+(src/"Lib.antt").write_text("pub mod Captured\npub mod Match\npub mod Mir\npub mod Small\npub mod Direct\npub mod Abi\n")
+for module in ("Match","Mir","Small","Direct","Abi"):
     with (out/f"{module}.log").open("w") as log:
         subprocess.run([checker,"check","--no-cache",str(src/f"{module}.antt")],stdout=log,stderr=subprocess.STDOUT,check=True)
     print((out/f"{module}.log").read_text().splitlines()[-1],flush=True)
 print("Exact frontend shape and full captured MIR matched, entry",entry,flush=True)
+
+# Object materialization is guarded by the actual typed source shape and
+# proven compositional certificate. No bytes are installed before proof.
+if options.emit or options.verify:
+    artifact = options.verify.resolve() if options.verify else (out/"candidate.o")
+    if options.emit:
+        subprocess.run(["xcrun","--sdk","macosx","clang","-target","arm64-apple-macos11.0",
+                        "-c","-x","assembler",str(here/"adler.s"),"-o",str(artifact)],check=True)
+    raw_file=artifact.read_bytes()
+    if len(raw_file)%4: raise ValueError("Refused: partial object word")
+    words=struct.unpack("<"+"I"*(len(raw_file)//4),raw_file)
+    file="[\n"+"".join("  [ "+", ".join(map(str,words[i:i+64]))+" ],\n" for i in range(0,len(words),64))+"]"
+    with (src/"Lib.antt").open("a") as header: header.write("pub mod Object\n")
+    (src/"Object.antt").write_text("""use RattleApple as A
+use AdlerMirStudy.Captured as C
+use AdlerMirStudy.Direct as D
+use AdlerMirStudy.Small as S
+use RattleApple.Word as Wd
+from RattleApple.MachO use mac, relocatable, File
+from RattleLanguage.Syntax use u32
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl
+abbrev pub file : File
+file = """+file+"""
+pub compiled : A.ImplementsExports mac C.mir relocatable file
+compiled = A.verified_exports mac C.mir relocatable file omega
+ (A.cons_export
+   (A.verified_export_direct mac C.mir relocatable C.entry [ 97,100,108,101,114,95,98,108,111,99,107 ]
+    file D.params (some (Wd.k_int u32)) S.text
+    refl refl refl refl C.function C.function_exact refl D.direct)
+   A.no_exports) refl
+""")
+    with (out/"Object.log").open("w") as log:
+        subprocess.run([checker,"check","--no-cache",str(src/"Object.antt")],stdout=log,stderr=subprocess.STDOUT,check=True)
+    print((out/"Object.log").read_text().splitlines()[-1],flush=True)
+    print("Verified object SHA-256",hashlib.sha256(raw_file).hexdigest(),flush=True)
+    if options.emit:
+        target=options.emit.absolute()
+        if target.resolve()==source or (target.exists() and target.samefile(source)):
+            raise ValueError("Refused: source and output are the same")
+        # Atomic replacement of the requested output; no partial artefact.
+        with tempfile.NamedTemporaryFile(dir=target.parent,delete=False) as handle:
+            handle.write(raw_file)
+            tmp=Path(handle.name)
+        try:
+            os.chmod(tmp,0o644)
+            os.replace(tmp,target)
+        finally:
+            if tmp.exists():tmp.unlink()

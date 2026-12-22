@@ -8,17 +8,28 @@ use RattleArm64.Step as A64
 from RattleFunction.Processor use Cpu, Rights
 use RattleDenotation.Denotation as D
 from RattleDenotation.Expressions use Locals, update
-from RattleDenotation.Operations use Op, Call, for_tables
+from RattleDenotation.Operations use Op, Call, Invocation, call, reserve, for_frame, for_tables
 from RattleDenotation.Tables use late_method
 from RattleLanguage.Options use is_some
 from RattleIntegers.Integer use pos, ltb_ℤ
-from RattleTrees.Node use ret, ◌⊕◌
-from RattleTrees.Tree use Tree, root, pure, step, iterate, ◌>>=◌
+from RattleTrees.Node use ret, op, choose, fin, ◌⊕◌
+from RattleTrees.Tree use Tree, root, pure, step, iterate, node, ◌>>=◌
 use RattleTrees.Proofs.Tree as T
+use RattleApple.Darwin as Dar
+from RattleLanguage.Types use scalar
+from RattleDenotation.Program use enter
+from RattleDenotation.Denotation use context_of
+from RattleMachine.Machine use Steps, MayEnd, running, halted, returned, first_step, schedules, moves, no_steps, halts
+use RattleMachine.Thread as Thread
+from RattleMachine.Thread use at_node
+from RattleMachineTests.Run use first_memory, first_world
+from RattleMachineTests.Script use no_scripts
+from RattleMemory.Memory use Memory
+from RattleMemory.Result use done
 from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, ◌<◌, suc, zero
 from native.Bool use ltb
 from native.List use get_elem?
-from std.Bool use true, false
+from std.Bool use true, false, cond
 from std.List use List, [], ◌∷◌
 from std.Logic use ◌⊎◌, inl, inr
 from std.Option use some, none
@@ -320,3 +331,71 @@ source_machine rights cpu mul inc =
    (Machine.read32_bound cpu.registers 11) (Machine.read32_bound cpu.registers 10)
    (Machine.read32_bound cpu.registers 8) (Machine.read32_bound cpu.registers 16)
  ∙ ap (λ x. silent_n n (pure (val x.b))) (sym match)
+
+abbrev pub invoke : (state a b remaining : ℕ) → Invocation
+invoke state a b remaining =
+ call (record { id = C.entry; generic_args = [] }) (arguments state a b remaining) (scalar (S.int S.u32))
+
+abbrev checked_body : (state a b remaining : ℕ) → Tree (Op ⊕ Call) V.Value
+checked_body state a b remaining = do
+ c ← D.or_fault (context_of C.program.declarations C.function [])
+ cond (D.goes_on c C.function (arguments state a b remaining) (scalar (S.int S.u32)))
+   (D.or_fault (D.check_result c C.function (scalar (S.int S.u32)))
+    >>= λ _. D.run_function c C.function (arguments state a b remaining))
+   (D.aborting S.type_overflow)
+
+pub body_shape : (state a b remaining : ℕ) →
+ state < m32 → a < m32 → b < m32 → remaining < m32 →
+ checked_body state a b remaining ≡ D.run_function C.context C.function (arguments state a b remaining)
+body_shape state a b remaining bs ba bb br =
+ simp (T.pure-bind,Wd.fits_word S.u32 bs,Wd.fits_word S.u32 ba,Wd.fits_word S.u32 bb,Wd.fits_word S.u32 br)
+
+pub enter_closed : (state a b remaining : ℕ) →
+ state < m32 → a < m32 → b < m32 → remaining < m32 →
+ enter C.program (invoke state a b remaining) ≡
+ D.prologue C.function (silent_n remaining (pure (val
+    (Machine.repeat_scalar remaining 1664525 1013904223 (source_state state a b remaining)).b)))
+enter_closed state a b remaining bs ba bb br =
+ ap (D.prologue C.function) (body_shape state a b remaining bs ba bb br
+    ∙ full_source state a b remaining bs ba bb br)
+
+pub prologue_shape : (t : Tree (Op ⊕ Call) V.Value) →
+ D.prologue C.function t ≡ node (op (inl (reserve for_frame)) λ _. node (op (inl (reserve for_tables)) λ _. t))
+prologue_shape t = refl
+
+pub silent_steps : (n : ℕ) (v : V.Value) (memory : Memory) →
+ Steps C.program
+ (running [ at_node (root (silent_n n (pure v))) [ pure ] ] (first_world memory))
+ (halted (returned v) [])
+silent_steps zero v memory =
+ let r : root (pure {E = Op ⊕ Call} v) ≡ ret v = T.root-node _ in
+ let terminal : Steps C.program (running [ at_node (root (pure v)) [] ] (first_world memory))
+      (halted (returned v) []) =
+    first_step (schedules _ _ 0 _ refl refl (halts _ (returned v) (rw r))) (no_steps _) in
+ rw r (first_step (schedules _ _ 0 _ refl refl (moves (Thread.returns v pure []))) terminal)
+silent_steps (suc n) v memory =
+ let t = silent_n n (pure v) in
+ let r : root (step t) ≡ choose (fin 0) (λ _. t) = T.root-node _ in
+ rw r (first_step
+     (schedules _ _ 0 _ refl refl
+       (moves (Thread.chooses (fin 0) (λ _. t) [ pure ] (0, native.Nat.zero-lt-suc 0))))
+     (silent_steps n v memory))
+
+pub compositional_end : (state a b remaining : ℕ) →
+ state < m32 → a < m32 → b < m32 → remaining < m32 →
+ (memory : Memory) → first_memory C.program (no_scripts C.program) ≡ done memory →
+ MayEnd C.program (invoke state a b remaining)
+   (returned (val (Machine.repeat_scalar remaining 1664525 1013904223 (source_state state a b remaining)).b)) []
+compositional_end state a b remaining bs ba bb br memory boot =
+ let v = val (Machine.repeat_scalar remaining 1664525 1013904223 (source_state state a b remaining)).b in
+ let t = silent_n remaining (pure v) in
+ let inner = node (op (inl (reserve for_tables)) λ _. t) in
+ let entry : root (enter C.program (invoke state a b remaining)) ≡ op (inl (reserve for_frame)) (λ _. inner) =
+   ap root (enter_closed state a b remaining bs ba bb br ∙ prologue_shape t) ∙ T.root-node _ in
+ let inner_eq : root inner ≡ op (inl (reserve for_tables)) (λ _. t) = T.root-node _ in
+ Dar.end_from_steps C.program v [] (invoke state a b remaining) memory boot
+   (rw entry
+     (first_step (schedules _ _ 0 _ refl refl (moves (Thread.reserves for_frame (λ _. inner) [ pure ])))
+       (rw inner_eq
+         (first_step (schedules _ _ 0 _ refl refl (moves (Thread.reserves for_tables (λ _. t) [ pure ])))
+           (silent_steps remaining v memory)))))

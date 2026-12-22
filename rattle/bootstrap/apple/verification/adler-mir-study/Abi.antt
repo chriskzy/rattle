@@ -1,0 +1,133 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use AdlerResidencyStudy as M
+use RattleArm64.Step as S
+from RattleArm64.Decode use decode
+from RattleArm64.Syntax use logical_shift, op_orr, mov_wide, movz, movk, compare_branch, branch_reg, ret
+from RattleArm64.Words use lsl
+from RattleFunction.Processor use Cpu, Rights
+from RattleLanguage.Options use ◌>>=◌
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌%◌, ◌^◌, ◌<◌
+from native.Bool use eqb
+from std.Bool use true, false, cond
+from std.Option use Option, some, none, some-injective
+from std.Path use refl, ap, sym, subst, ◌∙◌, ◌≡◌
+
+-- A candidate ABI wrapper for the exact five-word hot body, not emitted
+-- by the production compiler. All encoded words decode in its model.
+pub arg0_word : decode 0x2a0003eb ≡ some (logical_shift false op_orr false lsl 0 0 31 11)
+arg0_word = refl
+pub arg1_word : decode 0x2a0103ea ≡ some (logical_shift false op_orr false lsl 1 0 31 10)
+arg1_word = refl
+pub arg2_word : decode 0x2a0203e8 ≡ some (logical_shift false op_orr false lsl 2 0 31 8)
+arg2_word = refl
+pub arg3_word : decode 0x2a0303f0 ≡ some (logical_shift false op_orr false lsl 3 0 31 16)
+arg3_word = refl
+pub mul_low_word : decode 0x528cc1ac ≡ some (mov_wide false movz 0 0x660d 12)
+mul_low_word = refl
+pub mul_high_word : decode 0x72a0032c ≡ some (mov_wide false movk 1 0x19 12)
+mul_high_word = refl
+pub inc_low_word : decode 0x529e6bed ≡ some (mov_wide false movz 0 0xf35f 13)
+inc_low_word = refl
+pub inc_high_word : decode 0x72a78dcd ≡ some (mov_wide false movk 1 0x3c6e 13)
+inc_high_word = refl
+pub zero_guard_word : decode 0x340000d0 ≡ some (compare_branch false false 6 16)
+zero_guard_word = refl
+pub return_b_word : decode 0x2a0803e0 ≡ some (logical_shift false op_orr false lsl 8 0 31 0)
+return_b_word = refl
+pub ret_word : decode 0xd65f03c0 ≡ some (branch_reg ret 30)
+ret_word = refl
+
+abbrev pub prepare : Rights → Cpu S.Registers → Option (Cpu S.Registers)
+prepare rights cpu = do
+ c1 ← M.word_step rights 0x2a0003eb cpu
+ c2 ← M.word_step rights 0x2a0103ea c1
+ c3 ← M.word_step rights 0x2a0203e8 c2
+ c4 ← M.word_step rights 0x2a0303f0 c3
+ c5 ← M.word_step rights 0x528cc1ac c4
+ c6 ← M.word_step rights 0x72a0032c c5
+ c7 ← M.word_step rights 0x529e6bed c6
+ c8 ← M.word_step rights 0x72a78dcd c7
+ M.word_step rights 0x340000d0 c8
+
+abbrev prepare_instr : Rights → Cpu S.Registers → Option (Cpu S.Registers)
+prepare_instr rights cpu = do
+ c1 ← S.exec_instr rights (logical_shift false op_orr false lsl 0 0 31 11) cpu
+ c2 ← S.exec_instr rights (logical_shift false op_orr false lsl 1 0 31 10) c1
+ c3 ← S.exec_instr rights (logical_shift false op_orr false lsl 2 0 31 8) c2
+ c4 ← S.exec_instr rights (logical_shift false op_orr false lsl 3 0 31 16) c3
+ c5 ← S.exec_instr rights (mov_wide false movz 0 0x660d 12) c4
+ c6 ← S.exec_instr rights (mov_wide false movk 1 0x19 12) c5
+ c7 ← S.exec_instr rights (mov_wide false movz 0 0xf35f 13) c6
+ c8 ← S.exec_instr rights (mov_wide false movk 1 0x3c6e 13) c7
+ S.exec_instr rights (compare_branch false false 6 16) c8
+
+pub exact_prepare : (rights : Rights) (cpu : Cpu S.Registers) →
+ prepare rights cpu ≡ prepare_instr rights cpu
+exact_prepare rights cpu = refl
+
+abbrev pub prepared : Rights → Cpu S.Registers → Cpu S.Registers
+prepared rights cpu = elim (prepare rights cpu) [ | some c ↦ c | none ↦ cpu ]
+
+pub prepare_present : (rights : Rights) (cpu : Cpu S.Registers) →
+ prepare rights cpu ≡ some (prepared rights cpu)
+prepare_present rights cpu = refl
+
+pub prepare_regs : (rights : Rights) (cpu : Cpu S.Registers) →
+ M.scalar (prepared rights cpu).registers ≡
+ record { state = M.read cpu.registers 0; a = M.read cpu.registers 1;
+    b = M.read cpu.registers 2; remaining = M.read cpu.registers 3 }
+prepare_regs rights cpu = simp (M.mod32_mod64,M.mod64_mod32,native.Nat.mod-mod,native.Bits.zero-bit_or,native.Nat.mul-one) refl
+
+pub prepare_mul : (rights : Rights) (cpu : Cpu S.Registers) →
+ M.read (prepared rights cpu).registers 12 ≡ 1664525
+prepare_mul rights cpu = refl
+pub prepare_inc : (rights : Rights) (cpu : Cpu S.Registers) →
+ M.read (prepared rights cpu).registers 13 ≡ 1013904223
+prepare_inc rights cpu = refl
+
+pub prepare_memory : (rights : Rights) (cpu : Cpu S.Registers) →
+ (prepared rights cpu).bytes ≡ cpu.bytes
+prepare_memory rights cpu = refl
+
+abbrev pub finish : Rights → Cpu S.Registers → Option (Cpu S.Registers)
+finish rights cpu = do
+ c1 ← M.word_step rights 0x2a0803e0 cpu
+ M.word_step rights 0xd65f03c0 c1
+
+abbrev pub finished : Rights → Cpu S.Registers → Cpu S.Registers
+finished rights cpu = elim (finish rights cpu) [ | some c ↦ c | none ↦ cpu ]
+pub finish_present : (rights : Rights) (cpu : Cpu S.Registers) →
+ finish rights cpu ≡ some (finished rights cpu)
+finish_present rights cpu = refl
+
+pub finish_value : (rights : Rights) (cpu : Cpu S.Registers) →
+ M.read (finished rights cpu).registers 0 ≡ M.read cpu.registers 8
+finish_value rights cpu =
+ simp (M.mod32_mod64,M.mod64_mod32,native.Nat.mod-mod,native.Bits.zero-bit_or,native.Nat.mul-one) refl
+
+pub finish_pc : (rights : Rights) (cpu : Cpu S.Registers) →
+ (finished rights cpu).registers.pc ≡ S.read_xzr cpu.registers 30
+finish_pc rights cpu = refl
+
+pub finish_memory : (rights : Rights) (cpu : Cpu S.Registers) →
+ (finished rights cpu).bytes ≡ cpu.bytes
+finish_memory rights cpu = refl
+
+-- Exact layout: 8 setup words, CBZ, five body words, MOV/RET.
+-- A zero count jumps directly from the CBZ at +32 to the exit at +56.
+pub select_exit_pc : (pc : ℕ) → pc + 4 + 4 + 4 + 4 + 4 + 4 + 4 + 4 + 24 ≡ pc + 56
+select_exit_pc pc = omega
+pub select_loop_pc : (pc : ℕ) → pc + 4 + 4 + 4 + 4 + 4 + 4 + 4 + 4 + 4 ≡ pc + 36
+select_loop_pc pc = omega
+
+pub prepare_pc : (rights : Rights) (cpu : Cpu S.Registers) →
+ (prepared rights cpu).registers.pc ≡
+ cond (eqb (M.read cpu.registers 3) 0) ((cpu.registers.pc + 56) % 2 ^ 64)
+  ((cpu.registers.pc + 36) % 2 ^ 64)
+prepare_pc rights cpu =
+ subst (λ output. (elim output as (λ _. Cpu S.Registers) [ | some c ↦ c | none ↦ cpu ]).registers.pc ≡
+  cond (eqb (M.read cpu.registers 3) 0) ((cpu.registers.pc + 56) % 2 ^ 64)
+    ((cpu.registers.pc + 36) % 2 ^ 64))
+  (sym (exact_prepare rights cpu))
+  (simp (M.mod32_mod64,M.mod64_mod32,native.Nat.mod-mod,
+    native.Bits.zero-bit_or,native.Nat.mul-one,native.Nat.mod-add-mod,select_exit_pc,select_loop_pc) refl)

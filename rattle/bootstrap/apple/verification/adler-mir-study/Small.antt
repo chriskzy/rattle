@@ -1,0 +1,322 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use RattleApple.Arm64 as A64
+use AdlerResidencyStudy as M
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, ◌<◌, ◌≤◌, bit_or
+from native.Bool use eqb
+from native.List use length, drop
+from RattleLanguage.Options use bind, traverse
+from RattleReference.Prelude.Lists use count_from
+from std.Bool use false, true, cond, Bool
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use some, none, Option
+from std.Path use refl, ap, sym, subst, ◌∙◌, ◌≡◌
+
+-- Uses only instructions admitted by the existing Apple object verifier.
+-- Count is W9, all written registers <16 (the verifier's conservative ABI).
+abbrev pub text : List ℕ
+text =
+ A64.word_bytes 0x2a0003eb ++ A64.word_bytes 0x2a0103ea
+ ++ A64.word_bytes 0x2a0203e8 ++ A64.word_bytes 0x2a0303e9
+ ++ A64.word_bytes 0x528cc1ac ++ A64.word_bytes 0x72a0032c
+ ++ A64.word_bytes 0x529e6bed ++ A64.word_bytes 0x72a78dcd
+ ++ A64.word_bytes 0x6b1f013f ++ A64.word_bytes 0x540000c0
+ ++ A64.word_bytes 0x1b0c356b ++ A64.word_bytes 0x0b4b614a
+ ++ A64.word_bytes 0x0b080148 ++ A64.word_bytes 0x51000529
+ ++ A64.word_bytes 0x17fffffa
+ ++ A64.word_bytes 0x2a0803e0 ++ A64.ret
+
+abbrev mv : ℕ → ℕ → A64.Instruction
+mv d s = A64.write false d λ x. bit_or (x 31) (x s)
+abbrev arg0 : A64.Instruction
+arg0 = mv 11 0
+abbrev arg1 : A64.Instruction
+arg1 = mv 10 1
+abbrev arg2 : A64.Instruction
+arg2 = mv 8 2
+abbrev arg3 : A64.Instruction
+arg3 = mv 9 3
+abbrev mul_lo : A64.Instruction
+mul_lo = A64.write false 12 λ _. 0x660d
+abbrev mul_hi : A64.Instruction
+mul_hi = A64.write false 12 λ x. x 12 / 2 ^ 32 * 2 ^ 32 + 0x19 * 65536 + x 12 % 65536
+abbrev inc_lo : A64.Instruction
+inc_lo = A64.write false 13 λ _. 0xf35f
+abbrev inc_hi : A64.Instruction
+inc_hi = A64.write false 13 λ x. x 13 / 2 ^ 32 * 2 ^ 32 + 0x3c6e * 65536 + x 13 % 65536
+
+abbrev prep1 : A64.State → A64.State
+prep1 s = A64.execute s arg0
+abbrev prep2 : A64.State → A64.State
+prep2 s = A64.execute (prep1 s) arg1
+abbrev prep3 : A64.State → A64.State
+prep3 s = A64.execute (prep2 s) arg2
+abbrev prep4 : A64.State → A64.State
+prep4 s = A64.execute (prep3 s) arg3
+abbrev prep5 : A64.State → A64.State
+prep5 s = A64.execute (prep4 s) mul_lo
+abbrev prep6 : A64.State → A64.State
+prep6 s = A64.execute (prep5 s) mul_hi
+abbrev prep7 : A64.State → A64.State
+prep7 s = A64.execute (prep6 s) inc_lo
+abbrev pub prepared : A64.State → A64.State
+prepared s = A64.execute (prep7 s) inc_hi
+
+abbrev header : A64.State → A64.State
+header s = A64.branched false s 9 31 5 0
+abbrev madd_i : A64.Instruction
+madd_i = A64.write false 11 λ x. x 13 + x 11 * x 12 % 2 ^ 32
+abbrev add_shift_i : A64.Instruction
+add_shift_i = A64.write false 10 λ x. x 10 + x 11 / 2 ^ 24
+abbrev add_i : A64.Instruction
+add_i = A64.write false 8 λ x. x 10 + x 8
+abbrev dec_i : A64.Instruction
+dec_i = A64.write false 9 λ x. x 9 + 2 ^ 32 - 1
+abbrev body1 : A64.State → A64.State
+body1 s = A64.execute (header s) madd_i
+abbrev body2 : A64.State → A64.State
+body2 s = A64.execute (body1 s) add_shift_i
+abbrev body3 : A64.State → A64.State
+body3 s = A64.execute (body2 s) add_i
+abbrev body4 : A64.State → A64.State
+body4 s = A64.execute (body3 s) dec_i
+abbrev pub next_header : A64.State → A64.State
+next_header s = A64.execute (body4 s) (A64.backward 6)
+
+abbrev pub scalar : A64.State → M.Scalar
+scalar s = record { state = s.x 11 % 2 ^ 32; a = s.x 10 % 2 ^ 32;
+ b = s.x 8 % 2 ^ 32; remaining = s.x 9 % 2 ^ 32 }
+
+pub prep_regs : (s : A64.State) →
+ scalar (prepared s) ≡ record { state = s.x 0 % 2 ^ 32; a = s.x 1 % 2 ^ 32;
+ b = s.x 2 % 2 ^ 32; remaining = s.x 3 % 2 ^ 32 }
+prep_regs s = simp (M.mod64_mod32,native.Bits.zero-bit_or,native.Nat.mod-mod) refl
+
+pub prep_multiplier : (s : A64.State) → (prepared s).x 12 ≡ 1664525
+prep_multiplier s = refl
+pub prep_increment : (s : A64.State) → (prepared s).x 13 ≡ 1013904223
+prep_increment s = refl
+pub prep_pc : (s : A64.State) → (prepared s).pc ≡ s.pc + 32
+prep_pc s = omega
+
+pub prep_count : (s : A64.State) → (prepared s).x 9 ≡ s.x 3 % 2 ^ 32
+prep_count s = simp (M.mod64_mod32,native.Bits.zero-bit_or,native.Nat.mod-mod) refl
+
+pub header_flags : (s : A64.State) (n : ℕ) → s.x 9 ≡ n → n < 2 ^ 32 →
+ A64.holds 0 (header s).nzcv ≡ eqb n 0
+header_flags s n index bounded =
+ let a : A64.view false (A64.regs s) 9 ≡ n =
+   simp (M.mod64_mod32,index,native.Nat.mod-eq_of_lt bounded) in
+ let b : A64.view false (A64.regs s) 31 ≡ 0 = refl in
+ rw (a,b) (A64.compared false 0 n 0 bounded omega)
+
+pub header_positive : (s : A64.State) (n : ℕ) → s.x 9 ≡ n → 0 < n → n < 2 ^ 32 →
+ (header s).pc ≡ s.pc + 8
+header_positive s n index positive bounded =
+ let no : eqb n 0 ≡ false = grind_qf only positive in
+ simp (header_flags s n index bounded,no) omega
+
+pub header_zero : (s : A64.State) → s.x 9 ≡ 0 → (header s).pc ≡ s.pc + 28
+header_zero s index = simp (header_flags s 0 index omega) omega
+
+pub next_pc : (s : A64.State) (n : ℕ) → s.x 9 ≡ n → 0 < n → n < 2 ^ 32 →
+ (next_header s).pc ≡ s.pc
+next_pc s n index positive bounded = omega only (header_positive s n index positive bounded)
+
+pub next_count : (s : A64.State) (n : ℕ) → s.x 9 ≡ n → 0 < n → n < 2 ^ 32 →
+ (next_header s).x 9 ≡ n - 1
+next_count s n index positive bounded =
+ simp (M.mod64_mod32,index,native.Nat.mod-eq_of_lt bounded,M.decrement_exact n positive bounded) refl
+
+pub next_scalar : (s : A64.State) →
+ scalar (next_header s) ≡ M.next (s.x 12 % 2 ^ 32) (s.x 13 % 2 ^ 32) (scalar s)
+next_scalar s = simp (M.mod32_mod64,M.mod64_mod32,native.Nat.mod-mod,native.Nat.add-mod-mod) refl
+
+pub next_mul : (s : A64.State) → (next_header s).x 12 ≡ s.x 12
+next_mul s = refl
+pub next_inc : (s : A64.State) → (next_header s).x 13 ≡ s.x 13
+next_inc s = refl
+
+abbrev final_move : A64.State → A64.State
+final_move s = A64.execute (header s) (mv 0 8)
+
+abbrev pub Prefix : (ℕ → Option ℕ) → ℕ → A64.State → A64.State → Type 0
+Prefix image base first last = (end : A64.State) → A64.Runs image base last end → A64.Runs image base first end
+
+mod _
+ (origin : ℕ) (image : ℕ → Option ℕ) (base : ℕ)
+ (inside : base ≤ origin) (aligned : origin % 4 ≡ 0)
+ (fits : origin + length text ≤ 2 ^ 64)
+ (read : traverse image (count_from (origin - base) (length text)) ≡ some text) where
+
+ abbrev fetched : {at a b c d : ℕ} {rest : List ℕ} {op : A64.Instruction} (s : A64.State) →
+   A64.Part text at (a ∷ b ∷ c ∷ d ∷ rest) → s.pc ≡ origin + at →
+   A64.decode_bytes [ a, b, c, d ] ≡ some op →
+   A64.instruction_at image base s ≡ some op ×
+     (traverse image (count_from (s.pc + 4 - base) (length rest)) ≡ some rest)
+ fetched s part pc dec = A64.fetch_here text origin s part pc dec image base inside aligned fits read
+
+ abbrev at_offset : (n : ℕ) → n % 4 ≡ 0 → n ≤ length text → A64.Part text n (drop n text)
+ at_offset n ok within =
+   subst (λ k. A64.Part text k (drop n text)) (native.Nat.zero-add n)
+     (A64.later (A64.at_start text) n ok within)
+
+ pub prep_prefix : (s : A64.State) → s.pc ≡ origin → Prefix image base s (prepared s)
+ prep_prefix s pc = λ last tail.
+   A64.writes s false 11 (λ x. bit_or (x 31) (x 0)) omega
+     (fetched s (at_offset 0 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep1 s) false 10 (λ x. bit_or (x 31) (x 1)) omega
+     (fetched (prep1 s) (at_offset 4 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep2 s) false 8 (λ x. bit_or (x 31) (x 2)) omega
+     (fetched (prep2 s) (at_offset 8 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep3 s) false 9 (λ x. bit_or (x 31) (x 3)) omega
+     (fetched (prep3 s) (at_offset 12 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep4 s) false 12 (λ _. 0x660d) omega
+     (fetched (prep4 s) (at_offset 16 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep5 s) false 12 (λ x. x 12 / 2 ^ 32 * 2 ^ 32 + 0x19 * 65536 + x 12 % 65536) omega
+     (fetched (prep5 s) (at_offset 20 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep6 s) false 13 (λ _. 0xf35f) omega
+     (fetched (prep6 s) (at_offset 24 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep7 s) false 13 (λ x. x 13 / 2 ^ 32 * 2 ^ 32 + 0x3c6e * 65536 + x 13 % 65536) omega
+     (fetched (prep7 s) (at_offset 28 refl omega) (omega only pc) refl).0 tail)))))))
+
+ pub header_prefix : (s : A64.State) → s.pc ≡ origin + 32 → Prefix image base s (header s)
+ header_prefix s pc =
+   let cmp = fetched s (at_offset 32 refl omega) pc refl in
+   let branch = A64.split_read image (s.pc + 4 - base) (A64.word_bytes 0x540000c0) (drop 40 text) cmp.1 in
+   let decode_branch : A64.jump (A64.word_bytes 0x540000c0) ≡ some (5,0) = refl in
+   λ last tail. A64.branches s false 9 31 5 0 cmp.0 (omega only (fits,pc))
+       (rw (branch.0,decode_branch)) tail
+
+ pub iter_prefix : (s : A64.State) (n : ℕ) → s.pc ≡ origin + 32 → s.x 9 ≡ n → 0 < n → n < 2 ^ 32 →
+   Prefix image base s (next_header s)
+ iter_prefix s n pc index positive bounded =
+   let h = header s in
+   let hp : h.pc ≡ origin + 40 = omega only (pc,header_positive s n index positive bounded) in
+   let p1 : (body1 s).pc ≡ origin + 44 = omega only hp in
+   let p2 : (body2 s).pc ≡ origin + 48 = omega only p1 in
+   let p3 : (body3 s).pc ≡ origin + 52 = omega only p2 in
+   let p4 : (body4 s).pc ≡ origin + 56 = omega only p3 in
+   λ last tail. header_prefix s pc last (
+     A64.writes h false 11 (λ x. x 13 + x 11 * x 12 % 2 ^ 32) omega
+       (fetched h (at_offset 40 refl omega) hp refl).0 (
+     A64.writes (body1 s) false 10 (λ x. x 10 + x 11 / 2 ^ 24) omega
+       (fetched (body1 s) (at_offset 44 refl omega) p1 refl).0 (
+     A64.writes (body2 s) false 8 (λ x. x 10 + x 8) omega
+       (fetched (body2 s) (at_offset 48 refl omega) p2 refl).0 (
+     A64.writes (body3 s) false 9 (λ x. x 9 + 2 ^ 32 - 1) omega
+       (fetched (body3 s) (at_offset 52 refl omega) p3 refl).0 (
+     A64.jumps_back (body4 s) 6 (omega only (inside,p4))
+       (fetched (body4 s) (at_offset 56 refl omega) p4 refl).0 tail)))))
+
+ pub exit_loop : (s : A64.State) → s.pc ≡ origin + 32 → s.x 9 ≡ 0 →
+   A64.Runs image base s (A64.execute (final_move s) A64.ret_x30)
+ exit_loop s pc index =
+    let hp : (header s).pc ≡ origin + 60 = omega only (pc,header_zero s index) in
+    let ep : (final_move s).pc ≡ origin + 64 = omega only hp in
+    header_prefix s pc _ (A64.writes (header s) false 0 (λ x. bit_or (x 31) (x 8)) omega
+      (fetched (header s) (at_offset 60 refl omega) hp refl).0
+      (A64.returns (final_move s) (fetched (final_move s) (at_offset 64 refl omega) ep refl).0))
+
+abbrev pub after_n : ℕ → A64.State → A64.State
+after_n zero s = s
+after_n (suc n) s = after_n n (next_header s)
+
+abbrev pub end_loop : ℕ → A64.State → A64.State
+end_loop n s = A64.execute (final_move (after_n n s)) A64.ret_x30
+
+pub loop_run : (origin : ℕ) (image : ℕ → Option ℕ) (base : ℕ) →
+ base ≤ origin → origin % 4 ≡ 0 → origin + length text ≤ 2 ^ 64 →
+ traverse image (count_from (origin - base) (length text)) ≡ some text →
+ (n : ℕ) (s : A64.State) → s.pc ≡ origin + 32 → s.x 9 ≡ n → n < 2 ^ 32 →
+ A64.Runs image base s (end_loop n s)
+loop_run origin image base inside aligned fits read zero s pc index bounded =
+ exit_loop origin image base inside aligned fits read s pc index
+loop_run origin image base inside aligned fits read (suc n) s pc index bounded =
+ let positive : 0 < suc n = omega in
+ let next = next_header s in
+ let index' : next.x 9 ≡ n = next_count s (suc n) index positive bounded ∙ omega in
+ let pc' : next.pc ≡ origin + 32 = next_pc s (suc n) index positive bounded ∙ pc in
+ iter_prefix origin image base inside aligned fits read s (suc n) pc index positive bounded _
+   (loop_run origin image base inside aligned fits read n next pc' index' (omega only bounded))
+
+pub after_scalar : (n : ℕ) (s : A64.State) →
+ scalar (after_n n s) ≡ M.repeat_scalar n (s.x 12 % 2 ^ 32) (s.x 13 % 2 ^ 32) (scalar s)
+after_scalar zero s = refl
+after_scalar (suc n) s =
+ after_scalar n (next_header s)
+ ∙ rw (next_mul s,next_inc s,next_scalar s) refl
+
+pub prep_kept : (s : A64.State) (i : ℕ) → 16 ≤ i → (prepared s).x i ≡ s.x i
+prep_kept s i safe = grind_qf only safe
+pub next_kept : (s : A64.State) (i : ℕ) → 16 ≤ i → (next_header s).x i ≡ s.x i
+next_kept s i safe = grind_qf only safe
+pub after_kept : (n : ℕ) (s : A64.State) (i : ℕ) → 16 ≤ i → (after_n n s).x i ≡ s.x i
+after_kept zero s i safe = refl
+after_kept (suc n) s i safe = after_kept n (next_header s) i safe ∙ next_kept s i safe
+pub after_sp : (n : ℕ) (s : A64.State) → (after_n n s).sp ≡ s.sp
+after_sp zero s = refl
+after_sp (suc n) s = after_sp n (next_header s)
+pub after_vectors : (n : ℕ) (s : A64.State) → (after_n n s).vectors ≡ s.vectors
+after_vectors zero s = refl
+after_vectors (suc n) s = after_vectors n (next_header s)
+pub after_memory : (n : ℕ) (s : A64.State) → (after_n n s).memory ≡ s.memory
+after_memory zero s = refl
+after_memory (suc n) s = after_memory n (next_header s)
+
+abbrev pub end_state : A64.State → A64.State
+end_state s = end_loop (s.x 3 % 2 ^ 32) (prepared s)
+
+pub concrete_run : (s : A64.State) (image : ℕ → Option ℕ) (base : ℕ) →
+ base ≤ s.pc → s.pc % 4 ≡ 0 → s.pc + length text ≤ 2 ^ 64 →
+ traverse image (count_from (s.pc - base) (length text)) ≡ some text →
+ A64.Runs image base s (end_state s)
+concrete_run s image base inside aligned fits read =
+ prep_prefix s.pc image base inside aligned fits read s refl _
+ (loop_run s.pc image base inside aligned fits read (s.x 3 % 2 ^ 32) (prepared s)
+   (prep_pc s) (prep_count s) omega)
+
+pub concrete_kept : (s : A64.State) (i : ℕ) → 16 ≤ i → (end_state s).x i ≡ s.x i
+concrete_kept s i safe =
+ let n = s.x 3 % 2 ^ 32 in
+ let tail = after_n n (prepared s) in
+ let moved : (A64.execute (header tail) (mv 0 8)).x i ≡ tail.x i = grind_qf only safe in
+ moved ∙ after_kept n (prepared s) i safe ∙ prep_kept s i safe
+
+pub concrete_final_shape : (s : A64.State) →
+ end_state s ≡ record s { pc = s.x 30; x = (end_state s).x; nzcv = (end_state s).nzcv }
+concrete_final_shape s =
+ let n = s.x 3 % 2 ^ 32 in
+ let tail = after_n n (prepared s) in
+ let pc : (end_state s).pc ≡ s.x 30 = concrete_kept s 30 omega in
+ rw (pc,after_sp n (prepared s),after_vectors n (prepared s),after_memory n (prepared s)) refl
+
+pub concrete_finished : (s : A64.State) → A64.Finished text s ((end_state s).x 0 % 2 ^ 64)
+concrete_finished s = record {
+ x = (end_state s).x;
+ nzcv = (end_state s).nzcv;
+ ran = λ image base inside aligned fits read.
+  subst (A64.Runs image base s) (concrete_final_shape s) (concrete_run s image base inside aligned fits read);
+ kept = concrete_kept s;
+ returned = refl;
+}
+
+pub concrete_result : (s : A64.State) →
+ (end_state s).x 0 % 2 ^ 32 ≡
+ (M.repeat_scalar (s.x 3 % 2 ^ 32) 1664525 1013904223 (record {
+ state = s.x 0 % 2 ^ 32; a = s.x 1 % 2 ^ 32; b = s.x 2 % 2 ^ 32; remaining = s.x 3 % 2 ^ 32 })).b
+concrete_result s =
+ let n = s.x 3 % 2 ^ 32 in
+ let tail = after_n n (prepared s) in
+ let ret : (end_state s).x 0 % 2 ^ 32 ≡ (scalar tail).b =
+   simp (M.mod64_mod32,native.Bits.zero-bit_or,native.Nat.mod-mod) refl in
+ let final : scalar tail ≡ M.repeat_scalar n 1664525 1013904223 (record {
+   state = s.x 0 % 2 ^ 32; a = s.x 1 % 2 ^ 32; b = s.x 2 % 2 ^ 32; remaining = n }) =
+   after_scalar n (prepared s) ∙ rw (prep_multiplier s,prep_increment s,prep_regs s) refl in
+ ret ∙ ap (λ x. x.b) final
+
+pub finished_result : (s : A64.State) →
+ (concrete_finished s).x 0 % 2 ^ 32 ≡
+ (M.repeat_scalar (s.x 3 % 2 ^ 32) 1664525 1013904223 (record {
+ state = s.x 0 % 2 ^ 32; a = s.x 1 % 2 ^ 32; b = s.x 2 % 2 ^ 32; remaining = s.x 3 % 2 ^ 32 })).b
+unfolding concrete_finished
+finished_result s = concrete_result s

@@ -290,6 +290,24 @@ SOURCE
     fi
   fi
 fi
+# Exact source-selected counted-loop study. This only runs after the
+# ordinary Apple object compiler refused and after explicit opt-in.
+# The helper re-lowers the source, requires complete typed MIR equality,
+# and proves the actual Mach-O symbol and code bytes before publishing.
+if [[ ( "$rendered" == "none" || "$rendered" == "std.Option.none" ) &&
+      "${RATTLE_COMPOSITIONAL_ADLER_STUDY:-0}" == 1 &&
+      "$prefer_latency" == true && "$mode" = exports && "$artifact" = relocatable && "$destination" = mac ]]; then
+  # build.sh emits/compares the same exact source path. Any unsupported
+  # shape or changed proof is refused and follows the unchanged fallback.
+  action=--emit
+  if "$verify"; then action=--verify; fi
+  if ANTT="$antt" python3 "$here/verification/adler-mir-study/capture.py" "$source_path" "$action" "$output_path"; then
+    echo "using opt-in compositional Adler study: exact MIR and Mach-O proof"
+    exit 0
+  fi
+  echo "compositional Adler study refused: ordinary fallback retained" >&2
+fi
+
 if [[ "$rendered" != "some ("* && "$rendered" != "std.Option.some ("* ]]; then
   if [ "$mode" = exports ]; then
     echo "unsupported export ${export_names:-unknown}, got std.Option.none" >&2
