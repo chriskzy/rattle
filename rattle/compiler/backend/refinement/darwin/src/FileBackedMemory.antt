@@ -9,8 +9,9 @@ use RattleDarwinProcess.FileBacked as F
 use RattleDarwinProcess.FileBackedProcess as P
 from RattleLanguage.Bytes use in_range, range
 from RattleLanguage.Target use apple_arm64
-from RattleLanguage.MemoryOp use MemoryOp, MemoryAnswer, expose
-from RattleDenotation.Operations use Request, RequestAnswer, plain, remap_pages
+from RattleLanguage.MemoryOp use MemoryOp, MemoryAnswer, expose, load, store, free_stack, free_thread_local, unmap_pages
+from RattleDenotation.Operations use Request, RequestAnswer, plain, remap_pages, atomic, wait, await_reply
+from RattleLanguage.Options use any
 from RattleMachine.World use World, RequestChoice, perform
 from native.List use get_elem?
 from RattleLanguage.Value use BlockId, Pointer, byte, no_provenance, uninit
@@ -167,11 +168,19 @@ has_file_provenance memory pointer = elim (block_id pointer) [
     ]
 ]
 
+abbrev pub touches_file : Memory → MemoryOp → Bool
+touches_file memory (load p _ _) = has_file_provenance memory p
+touches_file memory (store p _ _ _) = has_file_provenance memory p
+touches_file memory (free_stack p _) = has_file_provenance memory p
+touches_file memory (free_thread_local p _) = has_file_provenance memory p
+touches_file memory (unmap_pages p _) = has_file_provenance memory p
+touches_file memory (expose p) = has_file_provenance memory p
+touches_file _ _ = false
+
 abbrev pub guarded_memory :
     (o : MemoryOp) → MemoryChoice o → Memory → Result (MemoryAnswer o × Memory)
-guarded_memory (expose p) choice memory =
-    require (not (has_file_provenance memory p)) >> perform_memory apple_arm64 (expose p) choice memory
-guarded_memory o choice memory = perform_memory apple_arm64 o choice memory
+guarded_memory o choice memory =
+    require (not (touches_file memory o)) >> perform_memory apple_arm64 o choice memory
 
 pub no_file_exposure :
     (memory : Memory) (p : Pointer)
@@ -184,12 +193,20 @@ no_file_exposure memory p file = grind_qf only file
 -- even a refused remap request on this distinct owner kind.
 abbrev pub guarded_request :
     (tid : ℕ) (o : Request) → RequestChoice o → World → Result (RequestAnswer o × World)
-guarded_request tid (plain (expose p)) choice world =
-    require (not (has_file_provenance world.memory p))
-      >> perform apple_arm64 tid (plain (expose p)) choice world
+guarded_request tid (plain o) choice world =
+    require (not (touches_file world.memory o)) >> perform apple_arm64 tid (plain o) choice world
 guarded_request tid (remap_pages p size new_size) choice world =
     require (not (has_file_provenance world.memory p))
       >> perform apple_arm64 tid (remap_pages p size new_size) choice world
+guarded_request tid (atomic ordering op p size) choice world =
+    require (not (has_file_provenance world.memory p))
+      >> perform apple_arm64 tid (atomic ordering op p size) choice world
+guarded_request tid (wait p expected timeout) choice world =
+    require (not (has_file_provenance world.memory p))
+      >> perform apple_arm64 tid (wait p expected timeout) choice world
+guarded_request tid (await_reply call) choice world =
+    require (not (any (λ buffer. has_file_provenance world.memory buffer.start) call.filled))
+      >> perform apple_arm64 tid (await_reply call) choice world
 guarded_request tid o choice world = perform apple_arm64 tid o choice world
 
 pub no_file_remap :
@@ -197,3 +214,10 @@ pub no_file_remap :
     → has_file_provenance world.memory p ≡ true
     → guarded_request tid (remap_pages p size next_size) choice world ≡ undefined
 no_file_remap world tid p size next_size choice file = grind_qf only file
+
+
+pub no_generic_file_load :
+    (memory : Memory) (p : Pointer) (size align : ℕ)
+    → has_file_provenance memory p ≡ true
+    → guarded_memory (load p size align) tt memory ≡ undefined
+no_generic_file_load memory p size align file = grind_qf only file

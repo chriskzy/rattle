@@ -153,9 +153,8 @@ Darwin trace and descriptor flags, current registry generation, and exact
 page-rounded accounting. Concrete non-vacuous host fixtures map 128 logical
 bytes at an aligned nonzero file offset, charge 16 KiB, refuse a map with no
 installed allocation, retire a mapping exactly once, reject forged/stale
-descriptor generations and demonstrate active loan guards. The unmap fixture
-supplies the next host call's ready registers explicitly; it is not a
-compiled MIR execution or ordinary DarwinRun.
+descriptor generations and demonstrate active loan guards. The subsequent typed-world extension now proves a native ARM64 continuation
+to the unmap call rather than supplying its register state (see below).
 
 The cold checks admitted all 36 FileBackedProcess declarations and all 253
 Darwin process test declarations, zero rejected/holes. The native C lifecycle
@@ -189,9 +188,8 @@ descriptor/generation, overlapping allocation, writes, raw numeric address,
 release, stale owner and same-address reuse with a new source provenance.
 
 This is a boundary relation, not an implementation of a MIR opcode, ordinary
-DarwinRun or a signed Rattle executable mapping a file. In particular the
-host's ready-for-munmap fixture supplies the intervening registers; it does
-not prove their computation. The MiniRust block now has its own generation-tagged `file_pages` kind, so
+DarwinRun or a signed Rattle executable mapping a file. The MiniRust block
+now has its own generation-tagged `file_pages` kind, so
 the ordinary anonymous unmap and successful remap cannot retire it. The
 new source-world boundary additionally refuses exposure and all anonymous
 remap requests bearing this provenance, even outside the logical extent.
@@ -203,3 +201,37 @@ source/MIR effect, a simulation invariant protecting page-rounded slack and
 ordinary instructions/threads, a pinned descriptor provider, and native
 runtime lowering. The C test still provides only the separate physical host
 lifecycle evidence.
+
+### Explicit typed source-world execution and actual native continuation
+
+`FileBackedWorld.antt` adds distinct source events for a typed map/refusal,
+loan acquire, scalar byte read, return and retirement. It uses real MiniRust
+World and conflict history: allocation and retirement are writes; a byte
+read uses the ordinary source load operation and records its access. A stale,
+unborrowed, wrong-map, wrong-loan, or out-of-loan read fails; so does a second
+thread's unsynchronized read of the mapping. Generic plain/atomic/wait
+requests bearing file provenance cannot substitute for a loan read, and
+filled syscall buffers bearing that provenance are refused by the new
+typed-world guard. Ordinary legacy operations keep their previous semantics
+in worlds not containing the new file kind.
+
+The model's native byte-read constructor binds the same owned address,
+live loan/index, and scalar returned value to a real ARM64 `DarwinStep` byte
+load, decoded at the executable PC. Narrow native move/branch instructions
+preserve ownership, world history and registry. The concrete seven-step
+execution maps a 128-byte slice at an aligned nonzero file offset, acquires a
+one-byte loan over its last byte, executes `LDRB W2,[X0,#127]` with result 17,
+returns the loan, executes `MOVZ X1,#16384` and `BR X16` to the actual
+munmap trampoline, then retires the mapping. All three intervening native
+instructions project to ordinary DarwinStep; the register state is not
+manually injected. Refusal has its own concrete event and does not change
+source world memory or history.
+
+This finite extended execution does not add a general MIR opcode or integrate
+all ordinary DarwinRun instructions, descriptor operations, source lowering
+or a native Rattle loader. It deliberately cannot mint provenance from an
+arbitrary fd or pass a file pointer through an arbitrary syscall. A real
+pinned backing provider, general source/host interleaving invariant, and
+verified MIR/runtime lowering remain outstanding. The native physical host
+test is still a separate C fixture; the model's ARM64 continuation is a checked
+semantics example, not signed Rattle source execution or an mmap speedup.

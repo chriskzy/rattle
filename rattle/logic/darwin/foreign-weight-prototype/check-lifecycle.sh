@@ -123,9 +123,21 @@ if "$ANTT" check --no-cache "$mutant" > "$out/proof-mutant.log" 2>&1; then
 fi
 grep -q 'file_block_is_not_anonymous' "$out/proof-mutant.log" || { cat "$out/proof-mutant.log" >&2; exit 1; }
 echo 'Rejected proof mutation: anonymous file block kind.'
-sed 's/require (not (has_file_provenance memory p))/require true/' "$src" > "$mutant"
+sed 's/require (not (touches_file memory o))/require true/' "$src" > "$mutant"
 if "$ANTT" check --no-cache "$mutant" > "$out/proof-mutant.log" 2>&1; then
     echo 'accepted file exposure mutation' >&2; exit 1
 fi
 grep -q 'no_file_exposure' "$out/proof-mutant.log" || { cat "$out/proof-mutant.log" >&2; exit 1; }
 echo 'Rejected proof mutation: unguarded file exposure.'
+
+# The explicit source event must refuse a read outside the live loan.
+"$ANTT" check --no-cache "$root/rattle/compiler/backend/refinement/darwin/src/FileBackedWorld.antt"
+cp "$root/rattle/compiler/backend/refinement/darwin/src/FileBackedMemory.antt" "$mutant"
+world_src="$root/rattle/compiler/backend/refinement/darwin/src/FileBackedWorld.antt"
+world_mutant="$out/proof-mutant/src/FileBackedWorld.antt"
+sed 's/\&\& ltb index l.length/\&\& true/' "$world_src" > "$world_mutant"
+if "$ANTT" check --no-cache "$world_mutant" > "$out/proof-mutant.log" 2>&1; then
+    echo 'accepted out-of-loan read mutation' >&2; exit 1
+fi
+grep -q 'read_stays_inside_loan' "$out/proof-mutant.log" || { cat "$out/proof-mutant.log" >&2; exit 1; }
+echo 'Rejected proof mutation: out-of-loan read.'

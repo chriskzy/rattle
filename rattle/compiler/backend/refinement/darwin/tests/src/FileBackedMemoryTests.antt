@@ -3,9 +3,10 @@ from Prim.Native.Nat use ℕ, ◌+◌, ◌^◌, ◌%◌
 use RattleDarwinProcess.FileBacked as F
 use RattleDarwinProcess.FileBackedMemory as M
 from RattleLanguage.Value use Byte, Pointer, byte, no_provenance
-from RattleLanguage.MemoryOp use expose, find_exposed, unmap_pages
+from RattleLanguage.MemoryOp use expose, find_exposed, unmap_pages, load
 from RattleLanguage.Target use apple_arm64
-from RattleDenotation.Operations use plain, remap_pages
+from RattleDenotation.Operations use plain, remap_pages, atomic, atomic_load, wait
+from RattleLanguage.Syntax use acquire_release
 from RattleMachine.World use World, perform
 from RattleMachine.History use empty_history
 from RattleMemory.Memory use Memory, load_bytes, store_bytes, new_block, pages, perform_memory
@@ -149,3 +150,20 @@ pub ordinary_anonymous_unmap_still_works :
       ≡ done (tt, [ record (new_block pages (range base 128) (λ _. byte 0 no_provenance)) {
           live = false; holes = [ range base 128 ] } ])
 ordinary_anonymous_unmap_still_works = refl
+
+pub generic_read_requires_typed_loan :
+    M.guarded_request 0 (plain (load (M.owner_pointer owner) 1 1)) tt world ≡ undefined
+generic_read_requires_typed_loan = refl
+
+pub generic_atomic_read_cannot_bypass_loan :
+    M.guarded_request 0 (atomic acquire_release atomic_load (M.owner_pointer owner) 1) 0 world ≡ undefined
+generic_atomic_read_cannot_bypass_loan = refl
+
+pub file_bytes_are_not_futex :
+    M.guarded_request 0 (wait (M.owner_pointer owner) 17 false) 0 world ≡ undefined
+file_bytes_are_not_futex = refl
+
+pub ordinary_nonfile_read_keeps_semantics :
+    M.guarded_memory (load (M.owner_pointer owner) 1 1) tt anonymous_memory
+      ≡ perform_memory apple_arm64 (load (M.owner_pointer owner) 1 1) tt anonymous_memory
+ordinary_nonfile_read_keeps_semantics = refl
