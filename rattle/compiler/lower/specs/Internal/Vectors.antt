@@ -33,6 +33,7 @@ on_lanes_of OnLanes.Select = it.select
 on_lanes_of OnLanes.SelectBits = it.select_bits
 on_lanes_of OnLanes.ToBitmask = it.to_bitmask
 on_lanes_of OnLanes.Cast = it.cast
+on_lanes_of OnLanes.RoundCast = it.round_cast
 on_lanes_of OnLanes.MulAdd = it.each_mul_add
 on_lanes_of (OnLanes.Unary op) = it.each_unary (unary_op_of op)
 on_lanes_of (OnLanes.Binary op) = it.each_binary (binary_op_of op)

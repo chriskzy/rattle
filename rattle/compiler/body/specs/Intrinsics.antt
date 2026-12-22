@@ -6,6 +6,7 @@
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌/◌, ◌^◌
 from Rattle.base.specs.Item use input_bounds_id
 from RattleLanguage.Options use bind
+from RattleIeee.Float use binary32
 use RattleLanguage.Syntax as Mir
 from RattleLanguage.Syntax use
     AbortKind, BinaryOp, Body, Local, Operand, TermIndex, TraitId, Ty, UnaryOp, WideOp, assign,
@@ -17,7 +18,7 @@ from std.Option use Option, none, some
 
 pub data OnLanes : Type 0 where
   from_array to_array splat cast swizzle select select_bits to_bitmask each_mul_add : OnLanes
-  shuffle : OnLanes
+  shuffle round_cast : OnLanes
   each_unary : UnaryOp → OnLanes
   each_binary compare fold : BinaryOp → OnLanes
 
@@ -82,6 +83,12 @@ vector_op lane other [ a ] = elim [
   | to_array ↦ some (Mir.to_array a)
   | splat ↦ some (Mir.each_lane (Mir.operand a))
   | cast ↦ some (Mir.each_lane (Mir.truncating_cast lane other a))
+  | round_cast ↦ elim other [
+      Mir.float binary32 ↦ elim lane [
+        Mir.int Mir.i32 ↦ some (Mir.each_lane (Mir.rounding_cast Mir.strict (Mir.int Mir.i32) (Mir.float binary32) a))
+        | Mir.int Mir.u32 ↦ some (Mir.each_lane (Mir.rounding_cast Mir.strict (Mir.int Mir.u32) (Mir.float binary32) a))
+        | _ ↦ none ]
+      | _ ↦ none ]
   | each_unary op ↦ some (Mir.each_lane (Mir.unary op lane a))
   | to_bitmask ↦ some (Mir.to_bitmask a)
   | _ ↦ none

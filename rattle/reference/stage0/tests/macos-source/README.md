@@ -32,13 +32,9 @@ admitted 32 declarations and the full `Entering` proof admitted 64,
 both with zero rejections and holes. The documented two-function source
 built into an ad-hoc signed Mach-O that exited 37.
 
-For packed casts, the library currently expands float-related vector
-casts into scalar lanes. Do not point an integer-to-float conversion at
-the existing SIMD truncating-cast name: its MIR semantics cover integer
-targets. The remaining work is to connect a typed nearest-rounding
-vector source operation to SCVTF with a checked load/store sequence and
-a generated binary test with mixed signs and values beyond 2²⁴. Native
-SCVTF uses the current FPCR and can set FPSR's sticky inexact bit. The
-model supports default FPCR only; instruction selection additionally
-needs evidence that this state holds across the relevant call path.
-The hand-emitted NEON fixtures are controls, not completion of that path.
+Packed signed/unsigned integer-to-binary32 casts now have a separate
+[scope-limited source fixture](../macos-packed-source/). The actual Apple
+reference backend selects SCVTF.4S and UCVTF.4S under its proved default-FPCR
+invariant. The full standard library still uses the scalar cast path;
+the optimizing production compiler and broader SIMD shapes are not yet
+validated on macOS.
