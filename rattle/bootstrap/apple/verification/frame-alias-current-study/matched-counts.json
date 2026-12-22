@@ -1,0 +1,122 @@
+{
+  "raw": {
+    "baseline": {
+      "start": "0x1000045b0",
+      "end": "0x100004d8c",
+      "instructions": 504,
+      "memory_ops": 361,
+      "fp_subtractions": 105,
+      "sp_memory_ops": 220,
+      "artifact_sha256": "a8c002fef152c0c1801395e97b117b2fc65cf1ae841375ba0b71b767a24925b4"
+    },
+    "candidate": {
+      "start": "0x100004588",
+      "end": "0x100004c80",
+      "instructions": 447,
+      "memory_ops": 347,
+      "fp_subtractions": 62,
+      "sp_memory_ops": 263,
+      "artifact_sha256": "b40b8c49a1b7d4cec1eb84c8c2821532c8a864d4b7f1b5699fabcc1d0fcbcfa2"
+    }
+  },
+  "identity": {
+    "baseline": {
+      "start": "0x1000045b0",
+      "end": "0x100005250",
+      "instructions": 809,
+      "memory_ops": 582,
+      "fp_subtractions": 159,
+      "sp_memory_ops": 320,
+      "artifact_sha256": "8bfc8bd5945b3e4dd02914e5790ee98f917cb7da9d3d9c3d0a0fcaf915925cd9"
+    },
+    "candidate": {
+      "start": "0x100004588",
+      "end": "0x1000050e8",
+      "instructions": 729,
+      "memory_ops": 559,
+      "fp_subtractions": 102,
+      "sp_memory_ops": 377,
+      "artifact_sha256": "6d05429df4ef5f92aba66581150e154de8f38465e3eb15ad273e27f2b96b4271"
+    }
+  },
+  "cast": {
+    "baseline": {
+      "start": "0x1000045b0",
+      "end": "0x100005444",
+      "instructions": 934,
+      "memory_ops": 669,
+      "fp_subtractions": 195,
+      "sp_memory_ops": 352,
+      "artifact_sha256": "c2fd1c576da427604186fbdb02cc51004381f93ba700c572eded05a6a92f1621"
+    },
+    "candidate": {
+      "start": "0x100004588",
+      "end": "0x1000052d0",
+      "instructions": 851,
+      "memory_ops": 654,
+      "fp_subtractions": 127,
+      "sp_memory_ops": 420,
+      "artifact_sha256": "3ef692a8af5915bb56e3f4c5eed97c725404a45e7e4d6cd3b92229fe87992e49"
+    }
+  },
+  "scalar": {
+    "baseline": {
+      "start": "0x1000045b0",
+      "end": "0x100004fac",
+      "instructions": 640,
+      "memory_ops": 461,
+      "fp_subtractions": 137,
+      "sp_memory_ops": 276,
+      "artifact_sha256": "244112decb841cda5a3c6447c06220136bc7d7a67809ce2014398de88f2f3967"
+    },
+    "candidate": {
+      "start": "0x100004588",
+      "end": "0x100004e50",
+      "instructions": 563,
+      "memory_ops": 439,
+      "fp_subtractions": 82,
+      "sp_memory_ops": 331,
+      "artifact_sha256": "22978d46882568f93bf2bed726d2322eefcd05e32d9073416348b2d5c2f86b24"
+    }
+  },
+  "scalar8": {
+    "baseline": {
+      "start": "0x100005cd8",
+      "end": "0x100006d24",
+      "instructions": 1044,
+      "memory_ops": 702,
+      "fp_subtractions": 127,
+      "sp_memory_ops": 414,
+      "artifact_sha256": "f07bbeb70648aa5b82e680d3cced184ce52d0fd56f7e8abe7270305e1b38ae18"
+    },
+    "candidate": {
+      "start": "0x100005a2c",
+      "end": "0x100006894",
+      "instructions": 923,
+      "memory_ops": 665,
+      "fp_subtractions": 43,
+      "sp_memory_ops": 498,
+      "artifact_sha256": "4b01b9249efa261d66b3460ff32a72572005c077f8c2662cfd0401da80443e32"
+    }
+  },
+  "fma": {
+    "baseline": {
+      "start": "0x10000b4e4",
+      "end": "0x10000c5a8",
+      "instructions": 1074,
+      "memory_ops": 646,
+      "fp_subtractions": 0,
+      "sp_memory_ops": 396,
+      "artifact_sha256": "2f2f130fc86c34b59ca589318ac7a0c44a44dcb26677e398f95e4d0a34a13d52"
+    },
+    "candidate": {
+      "start": "0x10000a450",
+      "end": "0x10000b230",
+      "instructions": 889,
+      "memory_ops": 613,
+      "fp_subtractions": 0,
+      "sp_memory_ops": 472,
+      "artifact_sha256": "04c788b0824f4a593692f9fe223b4ab41f625005590a83d0915712c8f78f0694"
+    }
+  }
+}
