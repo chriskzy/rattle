@@ -10,3 +10,4 @@ pub mod Object1000
 pub mod ObjectAffine1000
 pub mod ObjectAffine2_1000
 pub mod ObjectAffineParam
+pub mod ProgramDefinitions

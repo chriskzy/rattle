@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: LicenseRef-MITNC-1.0
 -- Captured exact lower_exports of parent 095682632 simple63.rt.
 use RattleApple as A
+use LoopPrefixStudy.ProgramDefinitions as ProgramDefs
 from Prim.Native.Nat use ℕ, ◌+◌, ◌%◌, ◌<◌, ◌^◌, ◌*◌, suc, zero
 from RattleApple.MachO use mac
 from RattleReference.Encoding.BuiltIn use Definition
@@ -46,7 +47,7 @@ abbrev pub entry_id : ℕ
 entry_id = 51
 
 abbrev pub mir : List (List ℕ × ℕ) × List Definition
-mir = ((114 ∷ 97 ∷ 119 ∷ 95 ∷ 108 ∷ 111 ∷ 111 ∷ 112 ∷ [], entry_id) ∷ [], RattleReference.Encoding.BuiltIn.of_code entry_id simple_function ∷ RattleReference.Encoding.BuiltIn.of_type 2 record {generics = record {parameter_count = 1; terms = []}; variants = [] ∷ (RattleLanguage.Syntax.generic 0 ∷ []) ∷ []; repr = record {orders = []; discriminants = []; tag = std.Option.none; align = 1; valid = std.Option.none}; hides_niche = std.Bool.false} ∷ RattleReference.Encoding.BuiltIn.of_type 3 record {generics = record {parameter_count = 2; terms = []}; variants = (RattleLanguage.Syntax.generic 0 ∷ []) ∷ (RattleLanguage.Syntax.generic 1 ∷ []) ∷ []; repr = record {orders = []; discriminants = []; tag = std.Option.none; align = 1; valid = std.Option.none}; hides_niche = std.Bool.false} ∷ RattleReference.Encoding.BuiltIn.of_type 12 record {generics = record {parameter_count = 0; terms = []}; variants = [] ∷ []; repr = record {orders = []; discriminants = []; tag = std.Option.none; align = 1; valid = std.Option.none}; hides_niche = std.Bool.false} ∷ [])
+mir = ((114 ∷ 97 ∷ 119 ∷ 95 ∷ 108 ∷ 111 ∷ 111 ∷ 112 ∷ [], entry_id) ∷ [], RattleReference.Encoding.BuiltIn.of_code entry_id simple_function ∷ ProgramDefs.definitions)
 
 abbrev pub program : Program
 program = A.export_program mac mir

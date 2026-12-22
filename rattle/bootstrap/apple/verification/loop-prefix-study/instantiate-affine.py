@@ -27,7 +27,28 @@ def main(module, work):
         return int(found[0])
 
     try:
-        entry_id = unique(r"RattleReference\.Encoding\.BuiltIn\.of_code (\d+) record")
+        entry_id = unique(r"^mir = \(\(114 ∷ 97 ∷ 119 ∷ 95 ∷ 108 ∷ 111 ∷ 111 ∷ 112 ∷ \[\], (\d+)\) ∷ \[\], ")
+        prefix = f"RattleReference.Encoding.BuiltIn.of_code {entry_id} record "
+        if mir.count(prefix) != 1:
+            return 1
+        start = mir.index(prefix) + len(prefix)
+        if mir[start] != "{":
+            return 1
+        nesting = 0
+        for end in range(start, len(mir)):
+            if mir[end] == "{":
+                nesting += 1
+            elif mir[end] == "}":
+                nesting -= 1
+                if nesting == 0:
+                    break
+        else:
+            return 1
+        tail = mir[end+1:]
+        if not tail.startswith(" ∷ ") or not tail.endswith(")"):
+            return 1
+        tail = tail[3:-1]
+        mir = mir[start:end+1]
         def constant(local):
             return unique(
                 rf"RattleLanguage\.Syntax\.assign {local} "
@@ -52,7 +73,7 @@ def main(module, work):
     config = json.loads((study / "antt-project.json").read_text())
     config["mounts"] = {k: str((study / v).resolve()) for k, v in config["mounts"].items()}
     (dest / "antt-project.json").write_text(json.dumps(config))
-    (dest / "src/Lib.antt").write_text("pub mod Mir1000\npub mod ObjectAffineParam\n")
+    (dest / "src/Lib.antt").write_text("pub mod Mir1000\npub mod ObjectAffineParam\npub mod ProgramDefinitions\n")
 
     template = (study / "src/Mir1000.antt").read_text()
     for name, value in (("entry_id", entry_id), ("limit", limit), ("increment", increment),
@@ -64,6 +85,14 @@ def main(module, work):
     (dest / "src/ObjectAffineParam.antt").write_bytes(
         (study / "src/ObjectAffineParam.antt").read_bytes()
     )
+    # Preserve the complete lowered definition tail, rather than assuming
+    # it is empty or stable between core revisions. The entry function is
+    # replaced only by the independent recurrence template. Every proof,
+    # including lookup, context, full MIR evaluation and final artifact
+    # equality, is checked against the resulting actual full program.
+    defs = (study / "src/ProgramDefinitions.antt").read_text()
+    header = defs.split("definitions = ", 1)[0]
+    (dest / "src/ProgramDefinitions.antt").write_text(header + "definitions = " + tail + "\n")
     build_config = work / "antt-project.json"
     config = json.loads(build_config.read_text())
     config["mounts"]["LoopPrefixStudy"] = "affine-study"

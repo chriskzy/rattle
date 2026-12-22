@@ -103,3 +103,17 @@ It exercises all three positive instances, native edge and seeded
 reference checks, altered return, nondivisible counter, out-of-domain
 delta, mutated output instruction and unchanged default refusal. The
 original fixed-case benchmark remains separately reproducible.
+
+Core compatibility: the frontend may retain unrelated intrinsic helper
+definitions even when the selected function calls none of them. The
+generator now binds the actual single export ordinal, isolates only its
+balanced function record to extract candidate constants, and preserves
+the complete actual definition tail in the private certificate project.
+The entry function itself is still the independently constructed loop
+template. Whole-MIR equality, entry lookup, context, operational
+non-calling loop execution (including boot and return) and exact object
+certificate are all checked against that full actual program, so a
+different suffix can succeed only by admitting those proofs. This is
+per-instance verification, not an assumed general equivalence of unused
+definitions. The fixed historical benchmark uses its original static
+definition tail.
