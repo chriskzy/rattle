@@ -33,6 +33,12 @@ def oracle(op, width, a, b):
             if (kx=="finite" and mx==0) or (ky=="finite" and my==0): return expmask|quiet,1
             return (signbit if sx!=sy else 0)|expmask,0
         sign=sx!=sy; mag=mx*my; den=1<<(bias+fb-1)
+    elif op==3:
+        sign=sx!=sy; sw=signbit if sign else 0
+        if kx=="inf":return (expmask|quiet,1) if ky=="inf" else (sw|expmask,0)
+        if ky=="inf":return sw,0
+        if my==0:return (expmask|quiet,1) if mx==0 else (sw|expmask,2)
+        mag=mx << (bias+fb-1);den=my
     else:
         if kx=="inf" and ky=="inf":
             if sx!=sy: return expmask|quiet,1
@@ -74,7 +80,7 @@ def cases(seed=0xA612F3C8):
                one-1,one,one+1,sign|one,one-hidden,expmask-1,sign|(expmask-1),
                expmask,sign|expmask,expmask|1,sign|expmask|1,
                expmask|q,sign|expmask|q,expmask|q|31,sign|expmask|q|19]
-        for op in range(3):
+        for op in range(4):
             # Exhaustive edge cross over 23 values plus broad and correlated random.
             for a in edges:
                 for b in edges:yield width,op,a,b

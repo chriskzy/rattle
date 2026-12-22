@@ -538,9 +538,8 @@ exec_instr _ (trap _ _) _ = none
 exec_instr _ (fp_bin fmt fadd rm rn rd) cpu = exec_fp_arithmetic FP.plus fmt rm rn rd cpu
 exec_instr _ (fp_bin fmt fsub rm rn rd) cpu = exec_fp_arithmetic FP.minus fmt rm rn rd cpu
 exec_instr _ (fp_bin fmt fmul rm rn rd) cpu = exec_fp_arithmetic FP.times fmt rm rn rd cpu
+exec_instr _ (fp_bin fmt fdiv rm rn rd) cpu = exec_fp_arithmetic FP.divide fmt rm rn rd cpu
 -- Remaining legacy numerical models are not promoted by this change.
-exec_instr _ (fp_bin fmt fdiv rm rn rd) cpu =
-    some (record cpu { registers = advance (write_vec rd (Sm.fp_div fmt (cpu.registers.v rn) (cpu.registers.v rm)) cpu.registers) })
 exec_instr _ (fp_bin fmt fminnm rm rn rd) cpu =
     some (record cpu { registers = advance (write_vec rd (Sm.fp_minnm fmt (cpu.registers.v rn) (cpu.registers.v rm)) cpu.registers) })
 exec_instr _ (fp_bin fmt fmaxnm rm rn rd) cpu =

@@ -36,10 +36,10 @@ PROJECT
 
 codesign --verify "$out/scalar"
 otool -tvV "$out/scalar" > "$out/disassembly"
-for op in fadd fsub fmul; do
+for op in fadd fsub fmul fdiv; do
   for fmt in s d; do grep -Eq "$op[[:space:]]+$fmt[0-9]+,[[:space:]]*$fmt[0-9]+,[[:space:]]*$fmt[0-9]+" "$out/disassembly"; done
 done
 rc=0
 "$out/scalar" || rc=$?
 test "$rc" = 37
-echo "Signed source-generated Mach-O: strict FP add/sub/mul, both formats, sixteen exact edges and 196,608 checked inputs, exit 37."
+echo "Signed source-generated Mach-O: strict FP add/sub/mul/div, both formats, twenty-four exact edges and 262,144 checked inputs, exit 37."

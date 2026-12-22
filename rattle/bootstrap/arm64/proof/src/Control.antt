@@ -91,7 +91,7 @@ use RattleMiniArm64.Statements.SingleWiden as SW
 use RattleMiniArm64.Statements.FloatArithmetic as FA
 use RattleMiniArm64Proof.FloatArithmeticSource as Arith
 use RattleMiniArm64Proof.FloatArithmeticFrame as ArithFrame
-from RattleArm64.FpArithmetic use Op as FpOp, plus, minus, times
+from RattleArm64.FpArithmetic use Op as FpOp, plus, minus, times, divide
 from RattleIeee.Float use Format
 from RattleFunction.Proofs.Blocks use by_test
 from RattleMiniArm64.Statements.PackedCasts use PackedCastPlan, packed_code, packed_statement, recognize, recognize_sound, plan_cast, plan_cast_sound, target_type_sound
@@ -985,6 +985,7 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
     arithmetic_selected plus f a b dst candidate exits position missing accepted = rw (missing, accepted) refl
     arithmetic_selected minus f a b dst candidate exits position missing accepted = rw (missing, accepted) refl
     arithmetic_selected times f a b dst candidate exits position missing accepted = rw (missing, accepted) refl
+    arithmetic_selected divide f a b dst candidate exits position missing accepted = rw (missing, accepted) refl
 
     arithmetic_correct : (operation : FpOp) (f : Format) (a b dst : Local) (candidate : FA.FloatBinPlan)
         → simple this.prepared.context this.prepared.plan this.host.places (FA.statement operation f a b dst) ≡ none

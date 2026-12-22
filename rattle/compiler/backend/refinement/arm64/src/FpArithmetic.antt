@@ -1,8 +1,8 @@
 -- SPDX-License-Identifier: Apache-2.0
--- Default FPCR scalar add/sub/multiply, exact result and cumulative FPSR.
+-- Default FPCR scalar add/sub/multiply/divide, exact result and cumulative FPSR.
 -- ARM detects tininess before rounding and preserves NaN payloads.
 from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌^◌
-from RattleIeee.Float use Float, Format, canonical_nan, fin, inf, nan, is_nan, neg, up, down, emax
+from RattleIeee.Float use Float, Format, binary32, binary64, canonical_nan, fin, inf, nan, is_nan, neg, up, down, emax
 from RattleIeee.Round use round
 use RattleIeee.Arithmetic as IEEE
 from RattleArm64.Simd use fp_load, fp_store
@@ -14,12 +14,13 @@ from std.Option use Option, some, none
 from std.Path use refl, ◌≡◌
 
 pub data Op : Type 0 where
-  plus minus times : Op
+  plus minus times divide : Op
 
 -- A finite ratio is a magnitude in real-value units, not a rounded result.
 pub data Exact : Type 0 where
   ratio : (negative : Bool) (numerator denominator : ℕ) → Exact
   infinite : Bool → Exact
+  dividedByZero : Bool → Exact
   invalid : Exact
 
 abbrev pub exact_sum : Bool → ℕ → Bool → ℕ → ℕ → Exact
@@ -47,15 +48,28 @@ exact_mul (fin s m _) (inf t) = cond (eqb m 0) invalid (infinite (IEEE.unlike s 
 exact_mul (fin s m e) (fin t n d) =
     ratio (IEEE.unlike s t) (m * up e * (n * up d)) (down e * down d)
 
+abbrev pub exact_div : Float → Float → Exact
+exact_div (nan _ _ _) _ = invalid
+exact_div (inf _) (nan _ _ _) = invalid
+exact_div (inf _) (inf _) = invalid
+exact_div (inf s) (fin t _ _) = infinite (IEEE.unlike s t)
+exact_div (fin _ _ _) (nan _ _ _) = invalid
+exact_div (fin s _ _) (inf t) = ratio (IEEE.unlike s t) 0 1
+exact_div (fin s m e) (fin t n d) =
+    cond (eqb n 0) (cond (eqb m 0) invalid (dividedByZero (IEEE.unlike s t)))
+      (ratio (IEEE.unlike s t) (m * up e * down d) (n * up d * down e))
+
 abbrev pub exact_op : Op → Float → Float → Exact
 exact_op plus x y = exact_add x y
 exact_op minus x y = exact_add x (neg y)
 exact_op times x y = exact_mul x y
+exact_op divide x y = exact_div x y
 
 abbrev pub ieee_op : Op → Format → Float → Float → Float
 ieee_op plus = IEEE.add
 ieee_op minus = IEEE.sub
 ieee_op times = IEEE.mul
+ieee_op divide = IEEE.div
 
 -- Default FPCR disables flushing and alternate rounding. An operation on
 -- finite inputs raises overflow and inexact if rounding yields infinity.
@@ -65,6 +79,7 @@ ieee_op times = IEEE.mul
 abbrev pub result_of : Format → Exact → Float
 result_of f (ratio s a b) = round f s a b
 result_of _ (infinite s) = inf s
+result_of _ (dividedByZero s) = inf s
 result_of _ invalid = canonical_nan
 
 abbrev pub tiny_before : Format → ℕ → ℕ → Bool
@@ -89,6 +104,7 @@ round_with_status f s a b =
 abbrev pub status_of : Format → Exact → ℕ
 status_of f (ratio s a b) = (round_with_status f s a b).raised
 status_of _ (infinite _) = 0
+status_of _ (dividedByZero _) = 2
 status_of _ invalid = 1
 
 -- Model value equals the existing IEEE semantic operator by construction.
@@ -122,11 +138,26 @@ mul_matches f (fin s m e) (inf t) =
     by_test (eqb m 0) (λ zero. rw zero refl) λ nonzero. rw nonzero refl
 mul_matches f (fin s m e) (fin t n d) = refl
 
+pub div_matches : (f : Format) (x y : Float)
+    → result_of f (exact_div x y) ≡ IEEE.div f x y
+div_matches f (nan _ _ _) y = refl
+div_matches f (inf s) (nan _ _ _) = refl
+div_matches f (inf s) (inf t) = refl
+div_matches f (inf s) (fin t n d) = refl
+div_matches f (fin s m e) (nan _ _ _) = refl
+div_matches binary32 (fin s m e) (inf t) = refl
+div_matches binary64 (fin s m e) (inf t) = refl
+div_matches f (fin s m e) (fin t n d) =
+    by_test (eqb n 0)
+      (λ zero. rw zero (by_test (eqb m 0) (λ both. rw both refl) λ nonzero. rw nonzero refl))
+      λ nonzero. rw nonzero refl
+
 pub exact_matches : (op : Op) (f : Format) (x y : Float)
     → result_of f (exact_op op x y) ≡ ieee_op op f x y
 exact_matches plus f x y = add_matches f x y
 exact_matches minus f x y = add_matches f x (neg y)
 exact_matches times f x y = mul_matches f x y
+exact_matches divide f x y = div_matches f x y
 
 -- ARM default FPProcessNaNs: first signalling operand, then first quiet
 -- operand. Subtraction does not alter a selected NaN's sign or payload.

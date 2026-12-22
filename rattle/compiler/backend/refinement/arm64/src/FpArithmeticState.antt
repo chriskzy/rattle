@@ -1,8 +1,8 @@
 -- SPDX-License-Identifier: Apache-2.0
 from Prim.Native.Nat use ℕ, bit_or
 from RattleArm64.Step use Registers, exec_instr, fp_arithmetic_after
-from RattleArm64.Syntax use Instr, fp_bin, fadd, fsub, fmul
-from RattleArm64.FpArithmetic use Op, plus, minus, times, binary_result
+from RattleArm64.Syntax use Instr, fp_bin, fadd, fsub, fmul, fdiv
+from RattleArm64.FpArithmetic use Op, plus, minus, times, divide, binary_result
 from RattleFunction.Processor use Cpu, Rights
 from RattleIeee.Float use Format
 from native.Bool use eqb
@@ -14,6 +14,7 @@ abbrev pub arithmetic_i : (op : Op) → Format → (rm rn rd : ℕ) → Instr
 arithmetic_i plus f rm rn rd = fp_bin f fadd rm rn rd
 arithmetic_i minus f rm rn rd = fp_bin f fsub rm rn rd
 arithmetic_i times f rm rn rd = fp_bin f fmul rm rn rd
+arithmetic_i divide f rm rn rd = fp_bin f fdiv rm rn rd
 
 pub arithmetic_exact : (rights : Rights) (op : Op) (f : Format) (rm rn rd : ℕ) (before : Cpu Registers)
     → eqb before.registers.fpcr 0 ≡ true
@@ -21,6 +22,7 @@ pub arithmetic_exact : (rights : Rights) (op : Op) (f : Format) (rm rn rd : ℕ)
 arithmetic_exact rights plus f rm rn rd before def = rw def refl
 arithmetic_exact rights minus f rm rn rd before def = rw def refl
 arithmetic_exact rights times f rm rn rd before def = rw def refl
+arithmetic_exact rights divide f rm rn rd before def = rw def refl
 
 pub arithmetic_nondefault : (rights : Rights) (op : Op) (f : Format) (rm rn rd : ℕ) (before : Cpu Registers)
     → eqb before.registers.fpcr 0 ≡ false
@@ -28,6 +30,7 @@ pub arithmetic_nondefault : (rights : Rights) (op : Op) (f : Format) (rm rn rd :
 arithmetic_nondefault rights plus f rm rn rd before def = rw def refl
 arithmetic_nondefault rights minus f rm rn rd before def = rw def refl
 arithmetic_nondefault rights times f rm rn rd before def = rw def refl
+arithmetic_nondefault rights divide f rm rn rd before def = rw def refl
 
 pub arithmetic_keeps : (op : Op) (f : Format) (rm rn rd : ℕ) (before : Cpu Registers)
     → let after = fp_arithmetic_after op f rm rn rd before in

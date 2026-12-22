@@ -16,13 +16,13 @@ p["mounts"]={k:str((source/v).resolve()) for k,v in p["mounts"].items()}
 PROJECT
 cp "$here/emit.antt" "$out/src/Lib.antt"
 "$antt" check --no-cache -j 1 "$out/src/Lib.antt"
-for label in add_s sub_s mul_s add_d sub_d mul_d; do
+for label in add_s sub_s mul_s div_s add_d sub_d mul_d div_d; do
   "$antt" nf --no-cache "$out/src/Lib.antt" "$label" >"$out/$label.txt"
 done
 python3 - "$out" <<'WORDS'
 import pathlib,re,sys
 out=pathlib.Path(sys.argv[1]); sections=[]
-for label in "add_s sub_s mul_s add_d sub_d mul_d".split():
+for label in "add_s sub_s mul_s div_s add_d sub_d mul_d div_d".split():
     parts=[x.strip() for x in (out/f"{label}.txt").read_text().strip().split("∷")]
     assert parts[-1]=="[]" and len(parts)==3 and all(re.fullmatch(r"[0-9]+",x) and 0<int(x)<2**32 for x in parts[:-1]),parts
     sections.append(f".text\n.p2align 2\n.globl _rattle_{label}\n_rattle_{label}:\n"+"".join(f".long {x}\n" for x in parts[:-1]))
@@ -38,11 +38,11 @@ python3 - "$out" <<'MODEL'
 import pathlib,struct,sys
 out=pathlib.Path(sys.argv[1])
 cases=list(struct.iter_unpack("<QQQQQQ",(out/"cases.bin").read_bytes()))
-lines=["from RattleArm64.FpArithmetic use binary_result, plus, minus, times",
+lines=["from RattleArm64.FpArithmetic use binary_result, plus, minus, times, divide",
        "from RattleIeee.Float use binary32, binary64",
        "from std.Path use refl, ◌≡◌"]
 for i,(width,op,a,b,bits,flags) in enumerate(cases[137::271]):
-    opname=["plus","minus","times"][op]
+    opname=["plus","minus","times","divide"][op]
     lines.extend([f"pub oracle_{i} : binary_result {opname} binary{width} 0x{a:x} 0x{b:x} ≡ record {{bits = 0x{bits:x}; raised = {flags}}}",
                   f"oracle_{i} = refl"])
 (out/"src/Lib.antt").write_text("\n".join(lines)+"\n")
@@ -64,7 +64,7 @@ def read(path,prefix):
             result[current].append(' '.join(line.split()[1:]))
     return result
 a=read(d/"native.asm","_rattle_");b=read(d/"rust.asm","_rust_")
-assert len(a)==len(b)==6 and a==b,(a,b)
-print("All six checked native arithmetic leaves match optimized Rust instruction-for-instruction.")
+assert len(a)==len(b)==8 and a==b,(a,b)
+print("All eight checked native arithmetic leaves match optimized Rust instruction-for-instruction.")
 ASM
 echo "Receipts: $out"

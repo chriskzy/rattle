@@ -2,13 +2,13 @@
 -- Strict scalar add/sub/mul of two FP32 or FP64 homes.
 from Prim.Native.Nat use ℕ, ◌+◌
 from RattleArm64.Syntax use Instr, load_store_simd, unsigned_off
-from RattleArm64.FpArithmetic use Op, plus, minus, times
+from RattleArm64.FpArithmetic use Op, plus, minus, times, divide
 from RattleArm64.FpArithmeticState use arithmetic_i
 from RattleArm64.FpArithmeticMir use mir_op
 from RattleIeee.Float use Format
 from RattleLanguage.Options use bind, only_if, ◌>>=◌
 from RattleLanguage.Proofs.Options use bind_found, only_if_found
-from RattleLanguage.Syntax use Local, Statement, Ty, assign, copy, binary, strict, add, sub, mul
+from RattleLanguage.Syntax use Local, Statement, Ty, assign, copy, binary, strict, add, sub, mul, div
 from RattleMini.Frames use Plan, Home
 from RattleMiniArm64.Code use Code, emit, lea_below, ◌++◌
 from RattleMiniArm64.A64 use r_fp
@@ -69,6 +69,7 @@ abbrev pub recognize : Plan → Statement → Option FloatBinPlan
 recognize plan (assign dst (binary (add strict) (Ty.float f) (copy a) (copy b))) = plan_bin plan plus f a b dst
 recognize plan (assign dst (binary (sub strict) (Ty.float f) (copy a) (copy b))) = plan_bin plan minus f a b dst
 recognize plan (assign dst (binary (mul strict) (Ty.float f) (copy a) (copy b))) = plan_bin plan times f a b dst
+recognize plan (assign dst (binary (div strict) (Ty.float f) (copy a) (copy b))) = plan_bin plan divide f a b dst
 recognize _ _ = none
 pub recognize_sound : (plan : Plan) (stmt : Statement) (candidate : FloatBinPlan)
     → recognize plan stmt ≡ some candidate
@@ -80,6 +81,8 @@ recognize_sound plan (assign dst (binary (sub strict) (Ty.float f) (copy a) (cop
     (minus, f, a, b, dst, refl, accepted)
 recognize_sound plan (assign dst (binary (mul strict) (Ty.float f) (copy a) (copy b))) candidate accepted =
     (times, f, a, b, dst, refl, accepted)
+recognize_sound plan (assign dst (binary (div strict) (Ty.float f) (copy a) (copy b))) candidate accepted =
+    (divide, f, a, b, dst, refl, accepted)
 recognize_sound _ _ _ never = absurd (cc only never)
 
 abbrev pub load_left : Format → Instr

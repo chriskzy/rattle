@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
-from RattleArm64.FpArithmetic use binary_result, plus, minus, times
+from RattleArm64.FpArithmetic use binary_result, plus, minus, times, divide
 from RattleIeee.Float use binary32, binary64
 from std.Path use refl, ◌≡◌
 
@@ -85,3 +85,51 @@ double_exact_zero = refl
 pub double_negative_zero : binary_result plus binary64 0x8000000000000000 0x8000000000000000
     ≡ record { bits = 0x8000000000000000; raised = 0 }
 double_negative_zero = refl
+pub p32_divide_zero : binary_result divide binary32 0x3f800000 0x80000000
+    ≡ record { bits = 0xff800000; raised = 2 }
+p32_divide_zero = refl
+pub p32_zero_zero : binary_result divide binary32 0x0 0x0
+    ≡ record { bits = 0x7fc00000; raised = 1 }
+p32_zero_zero = refl
+pub p32_infinite_zero : binary_result divide binary32 0x7f800000 0x80000000
+    ≡ record { bits = 0xff800000; raised = 0 }
+p32_infinite_zero = refl
+pub p32_zero_inf : binary_result divide binary32 0x80000000 0x7f800000
+    ≡ record { bits = 0x80000000; raised = 0 }
+p32_zero_inf = refl
+pub p32_exact_tiny : binary_result divide binary32 0x800000 0x40000000
+    ≡ record { bits = 0x400000; raised = 0 }
+p32_exact_tiny = refl
+pub p32_inexact_tiny : binary_result divide binary32 0x1 0x40000000
+    ≡ record { bits = 0x0; raised = 24 }
+p32_inexact_tiny = refl
+pub p32_overflow : binary_result divide binary32 0x7f7fffff 0x3f000000
+    ≡ record { bits = 0x7f800000; raised = 20 }
+p32_overflow = refl
+pub p32_inexact : binary_result divide binary32 0x3f800000 0x40400000
+    ≡ record { bits = 0x3eaaaaab; raised = 16 }
+p32_inexact = refl
+pub p64_divide_zero : binary_result divide binary64 0x3ff0000000000000 0x8000000000000000
+    ≡ record { bits = 0xfff0000000000000; raised = 2 }
+p64_divide_zero = refl
+pub p64_zero_zero : binary_result divide binary64 0x0 0x0
+    ≡ record { bits = 0x7ff8000000000000; raised = 1 }
+p64_zero_zero = refl
+pub p64_infinite_zero : binary_result divide binary64 0x7ff0000000000000 0x8000000000000000
+    ≡ record { bits = 0xfff0000000000000; raised = 0 }
+p64_infinite_zero = refl
+pub p64_zero_inf : binary_result divide binary64 0x8000000000000000 0x7ff0000000000000
+    ≡ record { bits = 0x8000000000000000; raised = 0 }
+p64_zero_inf = refl
+pub p64_exact_tiny : binary_result divide binary64 0x10000000000000 0x4000000000000000
+    ≡ record { bits = 0x8000000000000; raised = 0 }
+p64_exact_tiny = refl
+pub p64_inexact_tiny : binary_result divide binary64 0x1 0x4000000000000000
+    ≡ record { bits = 0x0; raised = 24 }
+p64_inexact_tiny = refl
+pub p64_overflow : binary_result divide binary64 0x7fefffffffffffff 0x3fe0000000000000
+    ≡ record { bits = 0x7ff0000000000000; raised = 20 }
+p64_overflow = refl
+pub p64_inexact : binary_result divide binary64 0x3ff0000000000000 0x4008000000000000
+    ≡ record { bits = 0x3fd5555555555555; raised = 16 }
+p64_inexact = refl

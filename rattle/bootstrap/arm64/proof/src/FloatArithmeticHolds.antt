@@ -15,10 +15,10 @@ from RattleMemory.Memory use Memory
 from RattleIeee.Float use Format, binary32, binary64, is_nan, Float
 from RattleIeee.Bits use of_bits, to_bits, top
 from RattleSep.Proofs.Ieee.Bits use to_bits-lt
-from RattleSep.Proofs.Ieee.Fits use add-fits, sub-fits, mul-fits
+from RattleSep.Proofs.Ieee.Fits use add-fits, sub-fits, mul-fits, div-fits
 from RattleArm64.Words use trunc, read_le
 from RattleArm64.Simd use fp_bits
-from RattleArm64.FpArithmetic use Op, plus, minus, times, ieee_op, binary_result
+from RattleArm64.FpArithmetic use Op, plus, minus, times, divide, ieee_op, binary_result
 from RattleArm64.FpArithmeticMir use mir_op, strict_binary, mir_defined
 from RattleMiniArm64.Statements.ScalarCasts use output_bytes
 from RattleMiniArm64Proof.ScalarCastHolds use scalar_read_word, scalar_output_holds, out_modulus
@@ -39,6 +39,7 @@ pub arithmetic_bits_bound : (op : Op) (f : Format) (x y : Float)
 arithmetic_bits_bound plus f x y = to_bits-lt f _ (add-fits f x y)
 arithmetic_bits_bound minus f x y = to_bits-lt f _ (sub-fits f x y)
 arithmetic_bits_bound times f x y = to_bits-lt f _ (mul-fits f x y)
+arithmetic_bits_bound divide f x y = to_bits-lt f _ (div-fits f x y)
 
 pub arithmetic_bound : (op : Op) (f : Format) (a b out : ℕ)
     → is_nan (ieee_op op f (of_bits f a) (of_bits f b)) ≡ false

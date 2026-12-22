@@ -64,15 +64,49 @@ fn main() -> u8 {
     let e64_7b = core::packed::bits::<u64,f64>(core::hint::black_box(0x3ff0000000000000u64));
     let e64_7 = e64_7a - e64_7b;
     if core::packed::bits::<f64,u64>(e64_7) != 0x7ff0000000000000u64 { return 17; }
+    let div32_0a = core::packed::bits::<u32,f32>(core::hint::black_box(0x3f800000u32));
+    let div32_0b = core::packed::bits::<u32,f32>(core::hint::black_box(0x80000000u32));
+    let div32_0 = div32_0a / div32_0b;
+    if core::packed::bits::<f32,u32>(div32_0) != 0xff800000u32 { return 40; }
+    let div32_1a = core::packed::bits::<u32,f32>(core::hint::black_box(0x1u32));
+    let div32_1b = core::packed::bits::<u32,f32>(core::hint::black_box(0x40000000u32));
+    let div32_1 = div32_1a / div32_1b;
+    if core::packed::bits::<f32,u32>(div32_1) != 0x0u32 { return 41; }
+    let div32_2a = core::packed::bits::<u32,f32>(core::hint::black_box(0x800000u32));
+    let div32_2b = core::packed::bits::<u32,f32>(core::hint::black_box(0x40000000u32));
+    let div32_2 = div32_2a / div32_2b;
+    if core::packed::bits::<f32,u32>(div32_2) != 0x400000u32 { return 42; }
+    let div32_3a = core::packed::bits::<u32,f32>(core::hint::black_box(0x80000000u32));
+    let div32_3b = core::packed::bits::<u32,f32>(core::hint::black_box(0x3f800000u32));
+    let div32_3 = div32_3a / div32_3b;
+    if core::packed::bits::<f32,u32>(div32_3) != 0x80000000u32 { return 43; }
+    let div64_0a = core::packed::bits::<u64,f64>(core::hint::black_box(0x3ff0000000000000u64));
+    let div64_0b = core::packed::bits::<u64,f64>(core::hint::black_box(0x8000000000000000u64));
+    let div64_0 = div64_0a / div64_0b;
+    if core::packed::bits::<f64,u64>(div64_0) != 0xfff0000000000000u64 { return 44; }
+    let div64_1a = core::packed::bits::<u64,f64>(core::hint::black_box(0x1u64));
+    let div64_1b = core::packed::bits::<u64,f64>(core::hint::black_box(0x4000000000000000u64));
+    let div64_1 = div64_1a / div64_1b;
+    if core::packed::bits::<f64,u64>(div64_1) != 0x0u64 { return 45; }
+    let div64_2a = core::packed::bits::<u64,f64>(core::hint::black_box(0x10000000000000u64));
+    let div64_2b = core::packed::bits::<u64,f64>(core::hint::black_box(0x4000000000000000u64));
+    let div64_2 = div64_2a / div64_2b;
+    if core::packed::bits::<f64,u64>(div64_2) != 0x8000000000000u64 { return 46; }
+    let div64_3a = core::packed::bits::<u64,f64>(core::hint::black_box(0x8000000000000000u64));
+    let div64_3b = core::packed::bits::<u64,f64>(core::hint::black_box(0x3ff0000000000000u64));
+    let div64_3 = div64_3a / div64_3b;
+    if core::packed::bits::<f64,u64>(div64_3) != 0x8000000000000000u64 { return 47; }
     let mut state_a : u64 = 0x32715467b9ac0d31;
     let mut state_b : u64 = 0x6642ce7df1930a85;
     let mut i : u32 = 0;
     let mut acc32_0 : u32 = 0;
     let mut acc32_1 : u32 = 0;
     let mut acc32_2 : u32 = 0;
+    let mut acc32_3 : u32 = 0;
     let mut acc64_0 : u64 = 0;
     let mut acc64_1 : u64 = 0;
     let mut acc64_2 : u64 = 0;
+    let mut acc64_3 : u64 = 0;
     while i < 32768 {
         let a = core::hint::black_box(state_a);
         let b = core::hint::black_box(state_b);
@@ -89,6 +123,9 @@ fn main() -> u8 {
         let r32_2 = fx32 * fy32;
         let z32_2 = core::packed::bits::<f32,u32>(r32_2);
         acc32_2 = core::intrinsics::wrapping_add::<u32>(acc32_2, z32_2);
+        let r32_3 = fx32 / fy32;
+        let z32_3 = core::packed::bits::<f32,u32>(r32_3);
+        acc32_3 = core::intrinsics::wrapping_add::<u32>(acc32_3, z32_3);
         let x64 = a & 0xffefffffffffffff;
         let y64 = b & 0xffefffffffffffff;
         let fx64 = core::packed::bits::<u64,f64>(x64);
@@ -102,6 +139,9 @@ fn main() -> u8 {
         let r64_2 = fx64 * fy64;
         let z64_2 = core::packed::bits::<f64,u64>(r64_2);
         acc64_2 = core::intrinsics::wrapping_add::<u64>(acc64_2, z64_2);
+        let r64_3 = fx64 / fy64;
+        let z64_3 = core::packed::bits::<f64,u64>(r64_3);
+        acc64_3 = core::intrinsics::wrapping_add::<u64>(acc64_3, z64_3);
         state_a = core::intrinsics::wrapping_add::<u64>(state_a, 0x9e3779b97f4a7c15);
         state_b = core::intrinsics::wrapping_add::<u64>(state_b, 0xd1b54a32d192ed03);
         i = i + 1;
@@ -112,5 +152,7 @@ fn main() -> u8 {
     if acc64_0 != 0x1408d652c366c651u64 { return 23; }
     if acc64_1 != 0x15a48de93b76d2a5u64 { return 24; }
     if acc64_2 != 0xd548272f10bac2fu64 { return 25; }
+    if acc32_3 != 0x2035945eu32 { return 26; }
+    if acc64_3 != 0x303e58b1b672ecceu64 { return 27; }
     37
 }

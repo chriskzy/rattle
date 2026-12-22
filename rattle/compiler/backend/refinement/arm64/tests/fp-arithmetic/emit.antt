@@ -2,7 +2,7 @@
 from Prim.Native.Nat use ℕ
 from RattleArm64.Decode use encode, decode
 from RattleArm64.Syntax use Instr, branch_reg, ret
-from RattleArm64.FpArithmetic use Op, plus, minus, times
+from RattleArm64.FpArithmetic use Op, plus, minus, times, divide
 from RattleArm64.FpArithmeticState use arithmetic_i
 from RattleIeee.Float use Format, binary32, binary64
 from std.List use List, [], map, ◌∷◌
@@ -40,3 +40,11 @@ pub sub_d : List ℕ
 sub_d = map unwrap (map encode (leaf minus binary64))
 pub mul_d : List ℕ
 mul_d = map unwrap (map encode (leaf times binary64))
+pub exact_div_s : map rt (map encode (leaf divide binary32)) ≡ map some (leaf divide binary32)
+exact_div_s = refl
+pub div_s : List ℕ
+div_s = map unwrap (map encode (leaf divide binary32))
+pub exact_div_d : map rt (map encode (leaf divide binary64)) ≡ map some (leaf divide binary64)
+exact_div_d = refl
+pub div_d : List ℕ
+div_d = map unwrap (map encode (leaf divide binary64))

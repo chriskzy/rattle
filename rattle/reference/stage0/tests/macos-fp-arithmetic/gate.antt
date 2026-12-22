@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: LicenseRef-MITNC-1.0
 from Prim.Native.Nat use ℕ
-from RattleArm64.FpArithmetic use plus, minus, times
+from RattleArm64.FpArithmetic use plus, minus, times, divide
 from RattleMini.Frames use Home, Plan
 from RattleMiniArm64.Statements.FloatArithmetic use recognize, statement
 from RattleLanguage.Types use Concrete, scalar
@@ -52,5 +52,10 @@ pub int_refused : recognize (plan (home (scalar (Ty.int u32)) 64 4) b32 c32) (st
 int_refused = refl
 pub any_nan_refused : recognize (plan a32 b32 c32) (assign 2 (binary (add any_nan) (Ty.float binary32) (copy 0) (copy 1))) ≡ none
 any_nan_refused = refl
-pub div_refused : recognize (plan a32 b32 c32) (assign 2 (binary (div strict) (Ty.float binary32) (copy 0) (copy 1))) ≡ none
-div_refused = refl
+pub div_accepted : recognize (plan a32 b32 c32) (assign 2 (binary (div strict) (Ty.float binary32) (copy 0) (copy 1))) ≡ some (record {operation = divide; format = binary32; left_depth = 64; right_depth = 72; target_depth = 80})
+div_accepted = refl
+pub div_double_accepted : recognize (plan a64 b64 c64) (statement divide binary64 0 1 2)
+    ≡ some (record {operation = divide; format = binary64; left_depth = 64; right_depth = 72; target_depth = 80})
+div_double_accepted = refl
+pub div_any_nan_refused : recognize (plan a32 b32 c32) (assign 2 (binary (div any_nan) (Ty.float binary32) (copy 0) (copy 1))) ≡ none
+div_any_nan_refused = refl

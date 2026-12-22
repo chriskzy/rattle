@@ -5,7 +5,7 @@ from RattleArm64.Decode use encode, decode
 from RattleArm64.Processor use Abi, arm64
 from RattleArm64.Step use Registers, all_read, all_write, addr_of_mode, advance, write_vec, store_value, exec_instr, fp_arithmetic_after
 from RattleArm64.Syntax use Instr, unsigned_off
-from RattleArm64.FpArithmetic use Op, plus, minus, times, binary_result
+from RattleArm64.FpArithmetic use Op, plus, minus, times, divide, binary_result
 from RattleArm64.FpArithmeticState use arithmetic_exact
 from RattleArm64.Simd use fp_bits, fp_load
 from RattleIeee.Float use Format, binary32, binary64
@@ -82,9 +82,11 @@ pub rt_arithmetic : (op : Op) (f : Format) (w : ℕ) → encode (operate op f) �
 rt_arithmetic plus binary32 w enc = let same : 0x1e212800 ≡ w = some-injective _ _ enc in rw (← same) (omega only, refl)
 rt_arithmetic minus binary32 w enc = let same : 0x1e213800 ≡ w = some-injective _ _ enc in rw (← same) (omega only, refl)
 rt_arithmetic times binary32 w enc = let same : 0x1e210800 ≡ w = some-injective _ _ enc in rw (← same) (omega only, refl)
+rt_arithmetic divide binary32 w enc = let same : 0x1e211800 ≡ w = some-injective _ _ enc in rw (← same) (omega only, refl)
 rt_arithmetic plus binary64 w enc = let same : 0x1e612800 ≡ w = some-injective _ _ enc in rw (← same) (omega only, refl)
 rt_arithmetic minus binary64 w enc = let same : 0x1e613800 ≡ w = some-injective _ _ enc in rw (← same) (omega only, refl)
 rt_arithmetic times binary64 w enc = let same : 0x1e610800 ≡ w = some-injective _ _ enc in rw (← same) (omega only, refl)
+rt_arithmetic divide binary64 w enc = let same : 0x1e611800 ≡ w = some-injective _ _ enc in rw (← same) (omega only, refl)
 
 pub data_keeps : (op : Op) (f : Format) (before : Cpu Registers)
     → PackedRegistersKept before.registers (arithmetic_after_data op f before).registers
@@ -160,6 +162,10 @@ mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} wher
   op_runs times f from now default placed at_pc next =
       emit_runs (operate times f) from now (fp_arithmetic_after times f 1 0 0 now.cpu) placed (rt_arithmetic times f) (λ _ f. f)
         (arithmetic_exact (plain_rights (arm64 abi) setting now) times f 1 0 0 now.cpu default)
+        (grind_qf only (at_pc, ends_low_arm64 placed)) at_pc next
+  op_runs divide f from now default placed at_pc next =
+      emit_runs (operate divide f) from now (fp_arithmetic_after divide f 1 0 0 now.cpu) placed (rt_arithmetic divide f) (λ _ f. f)
+        (arithmetic_exact (plain_rights (arm64 abi) setting now) divide f 1 0 0 now.cpu default)
         (grind_qf only (at_pc, ends_low_arm64 placed)) at_pc next
 
   pub store_runs : (f : Format) (from : ℕ) (now : State (arm64 abi))

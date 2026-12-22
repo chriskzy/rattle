@@ -4,7 +4,7 @@ from Prim.Native.Nat use ℕ, ◌^◌, ◌<◌, ◌≤◌, ◌-◌
 from RattleArm64.Processor use Abi, arm64
 from RattleArm64.Step use all_read, all_write
 from RattleArm64.Simd use fp_bits
-from RattleArm64.FpArithmetic use Op, plus, minus, times, ieee_op
+from RattleArm64.FpArithmetic use Op, plus, minus, times, divide, ieee_op
 from RattleArm64.FpArithmeticMir use mir_op, mir_fault
 from RattleArm64.Words use read_le
 from RattleDenotation.Context use Context, concrete, has_type
@@ -72,6 +72,8 @@ mir_statement ctx types locals minus f a b dst left right out has_a has_b small 
     rw (has_a, typed_float ctx f left small, has_b, result) (simp pure-bind refl)
 mir_statement ctx types locals times f a b dst left right out has_a has_b small result =
     rw (has_a, typed_float ctx f left small, has_b, result) (simp pure-bind refl)
+mir_statement ctx types locals divide f a b dst left right out has_a has_b small result =
+    rw (has_a, typed_float ctx f left small, has_b, result) (simp pure-bind refl)
 
 pub mir_nan : (ctx : Context) (types : List Ty) (locals : Locals) (op : Op) (f : Format)
     (a b dst : Local) (left right : ℕ)
@@ -85,6 +87,8 @@ mir_nan ctx types locals minus f a b dst left right has_a has_b small nan =
     rw (has_a, typed_float ctx f left small, has_b, mir_fault minus f left right nan) (simp (pure-bind, fault-bind) refl)
 mir_nan ctx types locals times f a b dst left right has_a has_b small nan =
     rw (has_a, typed_float ctx f left small, has_b, mir_fault times f left right nan) (simp (pure-bind, fault-bind) refl)
+mir_nan ctx types locals divide f a b dst left right has_a has_b small nan =
+    rw (has_a, typed_float ctx f left small, has_b, mir_fault divide f left right nan) (simp (pure-bind, fault-bind) refl)
 
 pub missing_first : (ctx : Context) (types : List Ty) (locals : Locals) (op : Op) (f : Format)
     (a b dst : Local) → locals a ≡ none
@@ -92,6 +96,7 @@ pub missing_first : (ctx : Context) (types : List Ty) (locals : Locals) (op : Op
 missing_first ctx types locals plus f a b dst missing = rw missing (simp fault-bind refl)
 missing_first ctx types locals minus f a b dst missing = rw missing (simp fault-bind refl)
 missing_first ctx types locals times f a b dst missing = rw missing (simp fault-bind refl)
+missing_first ctx types locals divide f a b dst missing = rw missing (simp fault-bind refl)
 
 pub missing_second : (ctx : Context) (types : List Ty) (locals : Locals) (op : Op) (f : Format)
     (a b dst : Local) (left : Value)
@@ -106,6 +111,10 @@ missing_second ctx types locals minus f a b dst left has_a missing =
       (λ valid. rw (has_a, valid, missing) (simp fault-bind refl))
       λ invalid. rw (has_a, invalid) (simp fault-bind refl)
 missing_second ctx types locals times f a b dst left has_a missing =
+    by_test (has_type ctx left (Ty.float f))
+      (λ valid. rw (has_a, valid, missing) (simp fault-bind refl))
+      λ invalid. rw (has_a, invalid) (simp fault-bind refl)
+missing_second ctx types locals divide f a b dst left has_a missing =
     by_test (has_type ctx left (Ty.float f))
       (λ valid. rw (has_a, valid, missing) (simp fault-bind refl))
       λ invalid. rw (has_a, invalid) (simp fault-bind refl)
