@@ -1,0 +1,94 @@
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ℕ, ◌+◌, ◌^◌, ◌%◌
+use RattleDarwinProcess.FileBacked as F
+use RattleDarwinProcess.FileBackedMemory as M
+from RattleLanguage.Value use Byte, Pointer, byte, no_provenance
+from RattleMemory.Memory use Memory, load_bytes, store_bytes
+from RattleMemory.Result use Result, done, undefined, impossible, ◌>>=◌
+from std.Bool use true, false
+from std.List use [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+abbrev backing : F.PinnedBacking
+backing = record {
+  identity = 11; generation = 4; fd = 7; extent = 16512;
+  bytes = λ i. i % 251; byte_values = λ i _. grind_qf;
+}
+abbrev req : F.MapRequest
+req = record { identity = 11; generation = 4; fd = 7; offset = 16384; length = 128 }
+abbrev base : ℕ
+base = 2 ^ 32
+abbrev owner : M.Owner
+owner = record { generation = 1; id = 0; base = base; length = 128 }
+abbrev memory : Memory
+memory = [ M.file_block backing req base ]
+abbrev mapped : F.Ledger
+mapped = F.commit F.initial (F.map_new F.initial backing req base true)
+pub fresh_allocation_returns_real_block_pointer : M.map_owned [] backing req base 1 ≡ done (owner, memory)
+fresh_allocation_returns_real_block_pointer = refl
+
+abbrev load_byte : Memory → Pointer → Result Byte
+load_byte mem p = load_bytes mem p 1 1 >>= λ b. done (b 0)
+
+pub valid_file_read : load_byte memory (M.owner_pointer owner)
+  ≡ done (byte (16384 % 251) no_provenance)
+valid_file_read = refl
+
+abbrev with_offset : Pointer → ℕ → Pointer
+with_offset p off = record p { address = p.address + off }
+
+pub last_byte_in_range : load_byte memory (with_offset (M.owner_pointer owner) 127)
+  ≡ done (byte (16511 % 251) no_provenance)
+last_byte_in_range = refl
+
+pub page_padding_unavailable : load_bytes memory (with_offset (M.owner_pointer owner) 128) 1 1 ≡ undefined
+page_padding_unavailable = refl
+
+pub readonly_blocks_reject_stores : store_bytes memory (M.owner_pointer owner) 1 1 (λ _. byte 19 no_provenance) ≡ undefined
+readonly_blocks_reject_stores = refl
+
+pub numeric_address_not_provenance :
+  load_bytes memory (record { address = base; provenance = no_provenance }) 1 1 ≡ undefined
+numeric_address_not_provenance = refl
+
+abbrev dead_memory : Memory
+dead_memory = [ record (M.file_block backing req base) {live = false} ]
+
+pub release_retires_actual_memory : M.retire_owned memory owner mapped ≡ done dead_memory
+release_retires_actual_memory = refl
+
+pub no_access_after_release : load_bytes dead_memory (M.owner_pointer owner) 1 1 ≡ undefined
+no_access_after_release = refl
+
+pub stale_generation_cannot_release : M.retire_owned memory (record owner { generation = 2 }) mapped ≡ undefined
+stale_generation_cannot_release = refl
+
+pub repeated_release_refuses : M.retire_owned dead_memory owner mapped ≡ undefined
+repeated_release_refuses = refl
+
+abbrev new_owner : M.Owner
+new_owner = record owner { generation = 2; id = 1 }
+abbrev new_memory : Memory
+new_memory = [ record (M.file_block backing req base) {live = false}, M.file_block backing req base ]
+
+pub same_address_reuse_gets_new_provenance : M.map_owned dead_memory backing req base 2 ≡ done (new_owner, new_memory)
+same_address_reuse_gets_new_provenance = refl
+
+pub stale_pointer_stays_dead_after_remap : load_bytes new_memory (M.owner_pointer owner) 1 1 ≡ undefined
+stale_pointer_stays_dead_after_remap = refl
+
+pub current_pointer_reads_reused_address : load_byte new_memory (M.owner_pointer new_owner)
+  ≡ done (byte (16384 % 251) no_provenance)
+current_pointer_reads_reused_address = refl
+
+pub invalid_descriptor_cannot_allocate :
+    M.map_owned [] backing (record req { fd = 8 }) base 1 ≡ undefined
+invalid_descriptor_cannot_allocate = refl
+
+pub invalid_generation_cannot_allocate :
+    M.map_owned [] backing (record req { generation = 3 }) base 1 ≡ undefined
+invalid_generation_cannot_allocate = refl
+
+pub overlap_cannot_allocate :
+    M.map_owned memory backing req base 2 ≡ impossible
+overlap_cannot_allocate = refl

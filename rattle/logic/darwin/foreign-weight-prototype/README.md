@@ -172,3 +172,30 @@ backing content with read-only provenance); a matching source event for
 DarwinStep/DarwinRun trace and resource simulation; and verified compiler
 lowering/install/release of the resulting pointer. No ordinary Rattle source
 zero-copy mapping or measured end-to-end mmap speedup is yet claimed.
+
+### MiniRust owned source-memory boundary
+
+`FileBackedMemory.antt` now pairs the existing typed native host boundary with
+real MiniRust `Memory.allocate` / `deallocate` (fresh, never-reused block IDs),
+rather than casting a host address to a source pointer. The logical allocation
+contains pinned immutable scalar bytes with no provenance, is not writable,
+and excludes rounded physical map padding. The paired event holds its internal
+owner ID, threads the same backing/offset/extent/host success into the source
+allocation, preserves source memory on refusal, and retires the allocation
+only after host unmap success and no live loan. Concrete paired model events
+exercise all three outcomes with the actual modeled DarwinProcess state; the
+source-memory fixtures check first/last bytes, past-end access, malformed
+descriptor/generation, overlapping allocation, writes, raw numeric address,
+release, stale owner and same-address reuse with a new source provenance.
+
+This is a boundary relation, not an implementation of a MIR opcode, ordinary
+DarwinRun or a signed Rattle executable mapping a file. In particular the
+host's ready-for-munmap fixture supplies the intervening registers; it does
+not prove their computation. The current MiniRust block is of kind `pages`
+so the new boundary must be the only operation able to retire or expose this
+owner when wired into the machine (the old anonymous map API cannot be
+substituted for this effect). Full integration still needs a distinct
+source/MIR effect, a simulation invariant protecting page-rounded slack and
+ordinary instructions/threads, a pinned descriptor provider, and native
+runtime lowering. The C test still provides only the separate physical host
+lifecycle evidence.

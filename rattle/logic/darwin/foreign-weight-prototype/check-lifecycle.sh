@@ -98,3 +98,14 @@ fi
 grep -q 'lookup_is_current_descriptor_epoch' "$out/proof-mutant.log" ||
     { cat "$out/proof-mutant.log" >&2; exit 1; }
 echo 'Rejected proof mutation: stale descriptor epoch.'
+
+# Source memory boundary uses real allocation provenance and immutable storage.
+"$ANTT" check --no-cache "$root/rattle/compiler/backend/refinement/darwin/src/FileBackedMemory.antt"
+"$ANTT" check --no-cache "$root/rattle/compiler/backend/refinement/darwin/tests/src/FileBackedMemoryTests.antt"
+cp "$root/rattle/compiler/backend/refinement/darwin/src/FileBackedProcess.antt" "$out/proof-mutant/src/FileBackedProcess.antt"
+sed 's/writable = false/writable = true/' "$root/rattle/compiler/backend/refinement/darwin/src/FileBackedMemory.antt" > "$out/proof-mutant/src/FileBackedMemory.antt"
+if "$ANTT" check --no-cache "$out/proof-mutant/src/FileBackedMemory.antt" > "$out/proof-mutant.log" 2>&1; then
+    echo "accepted incorrect proof mutation: writable file block" >&2; exit 1
+fi
+grep -q 'file_block_is_not_writable' "$out/proof-mutant.log" || { cat "$out/proof-mutant.log" >&2; exit 1; }
+echo 'Rejected proof mutation: writable file block.'

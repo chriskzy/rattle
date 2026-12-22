@@ -1,0 +1,138 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- The source-side memory boundary for a typed immutable file-map event.
+-- Uses real MiniRust allocation IDs, access and deallocation, not a
+-- numerical address converted to a pointer. Not a new MIR opcode yet.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌
+from RattleArm64.Step use Registers
+from RattleDarwinProcess.Dyld use PageProt
+use RattleDarwinProcess.FileBacked as F
+use RattleDarwinProcess.FileBackedProcess as P
+from RattleLanguage.Bytes use in_range, range
+from RattleLanguage.Target use apple_arm64
+from RattleLanguage.Value use BlockId, Pointer, byte, no_provenance, uninit
+from RattleMemory.Memory use
+    Block, Memory, allocate, block_id, deallocate, is_pages, new_block, pages,
+    pointer_into
+from RattleMemory.Result use Result, done, require, undefined, ◌>>=◌, ◌>>◌
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, cond, false, ◌&&◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌≡◌, ◌∙◌
+
+abbrev pub file_block : F.PinnedBacking → F.MapRequest → ℕ → Block
+file_block backing req base =
+    record (new_block pages (range base req.length)
+      λ addr. cond (in_range (range base req.length) addr)
+        (byte (backing.bytes (req.offset + (addr - base))) no_provenance) uninit) {
+      writable = false
+    }
+
+pub record Owner : Type 0 where
+  pub generation : ℕ
+  pub id : BlockId
+  pub base : ℕ
+  pub length : ℕ
+
+abbrev pub owner_pointer : Owner → Pointer
+owner_pointer owner = pointer_into owner.id owner.base
+
+abbrev pub map_owned :
+    Memory → F.PinnedBacking → F.MapRequest → ℕ → ℕ → Result (Owner × Memory)
+map_owned memory backing req base generation =
+    require (F.map_shape backing req base)
+    >> (allocate apple_arm64 (file_block backing req base) 16384 memory >>= λ allocation.
+       done (record {generation = generation; id = length memory; base = base; length = req.length},
+         allocation.1))
+
+-- Exact ledger owner, not a caller's fd/address pair; no arbitrary pointer
+-- provenance is accepted. Borrow state must be restored to mapped before
+-- retiring the whole logical block.
+abbrev pub owner_matches : Owner → F.Mapping → Bool
+owner_matches o m =
+    eqb o.generation m.generation && eqb o.base m.base && eqb o.length m.logical_length
+abbrev pub retire_owned : Memory → Owner → F.Ledger → Result Memory
+retire_owned memory owner ledger = elim ledger.phase [
+  | F.mapped m ↦ require (owner_matches owner m)
+      >> deallocate memory (owner_pointer owner) owner.length is_pages
+  | _ ↦ undefined
+]
+
+pub file_block_is_not_writable :
+    (backing : F.PinnedBacking) (req : F.MapRequest) (base : ℕ)
+    → (file_block backing req base).writable ≡ false
+file_block_is_not_writable backing req base = refl
+
+pub exact_pointer_provenance : (owner : Owner) → block_id (owner_pointer owner) ≡ some owner.id
+exact_pointer_provenance owner = refl
+
+pub file_bytes_are_scalar_not_pointer_provenance :
+    (backing : F.PinnedBacking) (req : F.MapRequest) (base i : ℕ)
+    → i < req.length
+    → (file_block backing req base).contents (base + i)
+      ≡ byte (backing.bytes (req.offset + i)) no_provenance
+file_bytes_are_scalar_not_pointer_provenance backing req base i inside =
+    grind_qf only inside
+
+pub no_retire_during_live_loan :
+    (memory : Memory) (owner : Owner) (ledger : F.Ledger) (m : F.Mapping) (loan : F.Loan)
+    → retire_owned memory owner (record ledger { phase = F.lent m loan }) ≡ undefined
+no_retire_during_live_loan memory owner ledger m loan = refl
+
+-- Tie each modeled file byte to actual host RAM at the same address.
+-- This equality is about scalar data, not fabricated pointer provenance.
+pub file_byte_matches_native_ram :
+    {backing : F.PinnedBacking} {req : F.MapRequest} {base : ℕ}
+    {before after : Registers} {old new : ℕ → ℕ}
+    {old_perms new_perms : ℕ → PageProt}
+    (ok : F.FileMapSuccess backing req base before after old new old_perms new_perms)
+    (i : ℕ) → i < req.length
+    → (file_block backing req base).contents (base + i)
+      ≡ byte (new (base + i)) no_provenance
+file_byte_matches_native_ram {backing} {req} {base} ok i inside =
+    file_bytes_are_scalar_not_pointer_provenance backing req base i inside
+    ∙ ap (λ value. byte value no_provenance) (sym (ok.source_bytes i inside))
+
+-- A paired typed model state stores its owner internally. The event cannot
+-- accept an external pointer/address as substitute for the state-owned ID.
+-- These are boundary events, not ordinary MIR instructions or DarwinRun.
+pub record Paired : Type 0 where
+  pub host : P.Extended
+  pub memory : Memory
+  pub owner : Option Owner
+
+pub data PairedStep (a : Paired) : Paired → Type 0 where
+  installed :
+    (tid : ℕ) (before after : Registers) (ram : ℕ → ℕ) (perms : ℕ → PageProt)
+    (backing : F.PinnedBacking) (req : F.MapRequest) (base : ℕ) (next : F.Ledger)
+    (own : Owner) (memory : Memory)
+    → a.owner ≡ none
+    → (ok : F.FileMapSuccess backing req base before after a.host.process.mem.ram ram a.host.process.perms perms)
+    → F.install_with_proof a.host.files backing req base ok ≡ some next
+    → P.FileStep a.host (P.mapped_after a.host tid after ram perms backing req base next)
+    → map_owned a.memory backing req base next.map_generation ≡ done (own, memory)
+    → PairedStep a (record {
+        host = P.mapped_after a.host tid after ram perms backing req base next;
+        memory = memory; owner = some own
+      })
+  refused :
+    (tid : ℕ) (after : Registers) (ram : ℕ → ℕ) (perms : ℕ → PageProt)
+    (backing : F.PinnedBacking) (req : F.MapRequest) (errno : ℕ)
+    → a.owner ≡ none
+    → P.FileStep a.host (P.refused_after a.host tid after ram perms backing req errno)
+    → PairedStep a (record a {
+        host = P.refused_after a.host tid after ram perms backing req errno
+      })
+  retired :
+    (tid : ℕ) (before after : Registers) (ram : ℕ → ℕ) (perms : ℕ → PageProt)
+    (m : F.Mapping) (next : F.Ledger) (own : Owner) (memory : Memory)
+    → a.owner ≡ some own
+    → (mapped : a.host.files.phase ≡ F.mapped m)
+    → (ok : F.FileUnmapSuccess m before after a.host.process.mem.ram ram a.host.process.perms perms)
+    → F.retire_with_proof a.host.files m mapped ok ≡ some next
+    → P.FileStep a.host (P.unmapped_after a.host tid after ram perms m next)
+    → retire_owned a.memory own a.host.files ≡ done memory
+    → PairedStep a (record {
+        host = P.unmapped_after a.host tid after ram perms m next;
+        memory = memory; owner = none
+      })

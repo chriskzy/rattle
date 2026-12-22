@@ -8,6 +8,7 @@ pub mod Starting
 pub mod TimeArithmetic
 pub mod InputArithmetic
 pub mod FileBackedTests
+pub mod FileBackedMemoryTests
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from RattleArm64.Decode use decode
 from RattleArm64.Memory use Arm64Memory, empty_arm64_memory, flush_unordered, plain_store, seen_by
@@ -30,6 +31,9 @@ from RattleDarwinProcess.Claim use
     KeepsClaim, MeetsClaim, codesign_preserves_claim, executable_meets_claim
 use RattleDarwinProcess.FileBacked as FB
 use RattleDarwinProcess.FileBackedProcess as FP
+use RattleDarwinProcess.FileBackedMemory as FM
+from RattleMemory.Result use undefined
+use RattleMemory.Memory as MM
 from RattleDarwinProcess.Dyld use
     LibSysSym, PageProt, TrampolineTable, fixed_imports, imports_resolve, is_valid_libsys_sym,
     lookup_libsys_name, main_registers, prot_none, prot_ro, prot_rw, stack_addr, stack_extent,
@@ -2386,3 +2390,55 @@ pub retired_process_loan_restores_mapping_without_vm_effect :
     (file_loan_retired.files.phase ≡ FB.mapped owned_file_mapping) ×
     (file_loan_retired.process ≡ file_mapped.process)
 retired_process_loan_restores_mapping_without_vm_effect = (refl, refl)
+
+-- Non-vacuous paired native-host and actual source-memory boundary events.
+abbrev paired_initial : FM.Paired
+paired_initial = record { host = file_state; memory = []; owner = none }
+
+abbrev paired_owner : FM.Owner
+paired_owner = record { generation = 1; id = 0; base = test_page; length = 128 }
+
+abbrev paired_mapped : FM.Paired
+paired_mapped = record {
+    host = file_mapped; memory = [ FM.file_block file_backing file_request test_page ];
+    owner = some paired_owner
+}
+
+pub paired_map_has_host_and_source_allocation : FM.PairedStep paired_initial paired_mapped
+unfolding test_table
+paired_map_has_host_and_source_allocation =
+    FM.PairedStep.installed 0 file_regs file_after_regs file_next_ram file_next_perms
+      file_backing file_request test_page file_ledger paired_owner paired_mapped.memory
+      refl file_map_witness refl concrete_file_map_step refl
+
+abbrev paired_refused : FM.Paired
+paired_refused = record paired_initial { host = file_refused }
+
+pub paired_refusal_preserves_source_memory : FM.PairedStep paired_initial paired_refused
+unfolding test_table
+paired_refusal_preserves_source_memory =
+    FM.PairedStep.refused 0 file_refusal_regs file_refusal_ram file_process.perms
+      file_backing file_request 12 refl concrete_file_refusal_step
+
+-- The host ready-for-munmap fixture changes registers only. It does not
+-- stand in for a proved intervening MIR instruction sequence.
+abbrev paired_unmap : FM.Paired
+paired_unmap = record paired_mapped { host = file_unmap_state }
+
+abbrev paired_retired : FM.Paired
+paired_retired = record {
+    host = file_retired;
+    memory = [ record (FM.file_block file_backing file_request test_page) { live = false } ];
+    owner = none
+}
+
+pub paired_unmap_retires_source_allocation : FM.PairedStep paired_unmap paired_retired
+unfolding test_table
+paired_unmap_retires_source_allocation =
+    FM.PairedStep.retired 0 file_unmap_regs file_unmap_after_regs file_unmap_state.process.mem.ram
+      file_retired_perms owned_file_mapping file_retired_ledger paired_owner paired_retired.memory
+      refl refl file_unmap_witness refl concrete_file_unmap_step refl
+
+pub paired_retired_pointer_cannot_read :
+    MM.load_bytes paired_retired.memory (FM.owner_pointer paired_owner) 1 1 ≡ undefined
+paired_retired_pointer_cannot_read = refl

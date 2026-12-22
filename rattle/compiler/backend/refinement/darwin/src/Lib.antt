@@ -11,6 +11,7 @@ pub mod Behavior
 pub mod Traces
 pub mod Process
 pub mod FileBackedProcess
+pub mod FileBackedMemory
 pub mod Instructions
 pub mod Executable
 pub mod Threads
