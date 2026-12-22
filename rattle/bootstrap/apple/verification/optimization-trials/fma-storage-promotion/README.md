@@ -573,3 +573,38 @@ The all-scalar route has 22.7% fewer static nonpadding instructions and
 53.9% fewer LDRs than FP-only gate-off source, not a measured speedup.
 Configured-on all-scalar proof and timing remain pending; no default
 selection or source-wide inference follows from one successful fixture.
+
+### Configured-on all-scalar source qualification and paired timings
+
+The actual `replay_dead_enabled.sh` wrapper on exact committed base
+`23dcf0eb55834f2541bafb4a90b1a30e3618f257` generated its independent
+configured-on shadow. Cold source bridge: 3/0/0 (10,176 kernel items).
+Cold linked image: 9/0/0 (57,269), zero stubs, signed native exit 37.
+SHA256 `d370fc4ba6a51efa7dc8f724eb07e1b89786ad9e90f0ec15d89c5304386af216`.
+Nonpadding text 1093; LDR 233, STR 209, SUB 150, eight FMADD unchanged.
+Compared to the original current c99 baseline, 49.2% fewer static
+instructions, and substantially less dynamic frame traffic.
+
+Two randomized balanced 30-block rotations (all five arms exactly once
+per block; randomized order balanced across positions; five warmups
+each per rotation). Every process returned 37. Native wall includes
+launch overhead; CPU is child user+system. Source fixture uses 131,072
+loop rounds and 524,288 fused checks, including separate source alias
+controls.
+
+| actual native executable | wall ms first / second | child CPU ms first / second |
+|---|---:|---:|
+| c99 baseline |20.800 / 20.865|19.493 / 19.568|
+| automatic FP promotion + dead storage |15.924 / 15.962|14.569 / 14.586|
+| automatic all-scalar, native gate off |9.972 / 10.039|8.717 / 8.690|
+| automatic all-scalar, native gate on |8.191 / 8.180|6.848 / 6.823|
+| strongest matched Rust 1.91.1 |3.201 / 3.269|1.918 / 1.934|
+
+All-scalar gate-on reduces wall 60.6/60.8% vs baseline (2.54/2.55x),
+CPU 64.9/65.1%. Against previous FP-on candidate, wall 48.6/48.8% lower.
+Against all-scalar gate-off, wall lowers 17.9/18.5%, showing the native
+dead-binding proof adds still more value on a broader candidate.
+Still 2.56/2.50x slower than strongest matched Rust wall and 3.57/3.53x
+CPU; no Rust parity or compiler-wide default promotion claim.
+Raw timings (including randomized orders, load, hashes) in
+`fma-all-scalar-timings.json`.

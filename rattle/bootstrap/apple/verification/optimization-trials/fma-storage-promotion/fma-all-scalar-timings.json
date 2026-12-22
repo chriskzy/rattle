@@ -1,0 +1,1990 @@
+{
+  "method": "Two balanced, randomized 30-block rotations; five identical launch-inclusive fixtures, 5 warm-ups each, all exit37. CPU = child user+sys. Same original source and optimized Rust executable as prior receipt.",
+  "sha256": {
+    "baseline": "ea3c3bdcf565741ae0310d11d0a3b343a0ae26cce49fc702512ca487904d829f",
+    "fp-on": "db428b9abb2390efd2b44c467fdf7707438799c99aa174dab9e87fbb89d0a217",
+    "all-off": "ed97074f96539bb85451ba77d7021131bf58f9bd3ebf97e4909f539f4bdeb69e",
+    "all-on": "d370fc4ba6a51efa7dc8f724eb07e1b89786ad9e90f0ec15d89c5304386af216",
+    "rust": "1ffe22643e7800d1e0f1087ea9ef696fb6fa3f2e97a8b4119f8c8d6881687df7"
+  },
+  "runs": [
+    {
+      "seed": 202612221,
+      "load_before": [
+        9.2021484375,
+        28.5576171875,
+        37.4716796875
+      ],
+      "load_after": [
+        9.2021484375,
+        28.5576171875,
+        37.4716796875
+      ],
+      "rows": [
+        {
+          "order": [
+            "all-on",
+            "all-off",
+            "rust",
+            "fp-on",
+            "baseline"
+          ],
+          "results": {
+            "all-on": {
+              "wall_ms": 7.84625,
+              "cpu_ms": 6.578000000000028
+            },
+            "all-off": {
+              "wall_ms": 9.876875,
+              "cpu_ms": 8.711999999999998
+            },
+            "rust": {
+              "wall_ms": 3.209209,
+              "cpu_ms": 1.8679999999999808
+            },
+            "fp-on": {
+              "wall_ms": 15.08875,
+              "cpu_ms": 13.778999999999986
+            },
+            "baseline": {
+              "wall_ms": 21.19575,
+              "cpu_ms": 19.62999999999998
+            }
+          }
+        },
+        {
+          "order": [
+            "all-off",
+            "rust",
+            "fp-on",
+            "baseline",
+            "all-on"
+          ],
+          "results": {
+            "all-off": {
+              "wall_ms": 9.853208,
+              "cpu_ms": 8.468000000000032
+            },
+            "rust": {
+              "wall_ms": 3.132458,
+              "cpu_ms": 2.1100000000000008
+            },
+            "fp-on": {
+              "wall_ms": 15.920125,
+              "cpu_ms": 14.434999999999976
+            },
+            "baseline": {
+              "wall_ms": 21.414333,
+              "cpu_ms": 19.791000000000004
+            },
+            "all-on": {
+              "wall_ms": 8.395,
+              "cpu_ms": 6.985999999999992
+            }
+          }
+        },
+        {
+          "order": [
+            "rust",
+            "fp-on",
+            "baseline",
+            "all-on",
+            "all-off"
+          ],
+          "results": {
+            "rust": {
+              "wall_ms": 3.058792,
+              "cpu_ms": 1.825000000000021
+            },
+            "fp-on": {
+              "wall_ms": 15.977542,
+              "cpu_ms": 14.353000000000005
+            },
+            "baseline": {
+              "wall_ms": 20.96725,
+              "cpu_ms": 19.405000000000005
+            },
+            "all-on": {
+              "wall_ms": 7.875542,
+              "cpu_ms": 6.822999999999968
+            },
+            "all-off": {
+              "wall_ms": 9.795333,
+              "cpu_ms": 8.81000000000004
+            }
+          }
+        },
+        {
+          "order": [
+            "fp-on",
+            "baseline",
+            "all-on",
+            "all-off",
+            "rust"
+          ],
+          "results": {
+            "fp-on": {
+              "wall_ms": 15.891167,
+              "cpu_ms": 14.695999999999987
+            },
+            "baseline": {
+              "wall_ms": 21.010208,
+              "cpu_ms": 19.633999999999986
+            },
+            "all-on": {
+              "wall_ms": 8.489375,
+              "cpu_ms": 6.981000000000015
+            },
+            "all-off": {
+              "wall_ms": 9.916708,
+              "cpu_ms": 8.591000000000015
+            },
+            "rust": {
+              "wall_ms": 3.247375,
+              "cpu_ms": 2.3299999999999432
+            }
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "all-on",
+            "all-off",
+            "rust",
+            "fp-on"
+          ],
+          "results": {
+            "baseline": {
+              "wall_ms": 20.084833,
+              "cpu_ms": 18.771000000000036
+            },
+            "all-on": {
+              "wall_ms": 8.265625,
+              "cpu_ms": 6.908999999999999
+            },
+            "all-off": {
+              "wall_ms": 10.028417,
+              "cpu_ms": 9.03499999999996
+            },
+            "rust": {
+              "wall_ms": 3.153333,
+              "cpu_ms": 1.8950000000000355
+            },
+            "fp-on": {
+              "wall_ms": 15.450083,
+              "cpu_ms": 14.187999999999978
+            }
+          }
+        },
+        {
+          "order": [
+            "fp-on",
+            "rust",
+            "all-off",
+            "baseline",
+            "all-on"
+          ],
+          "results": {
+            "fp-on": {
+              "wall_ms": 15.92575,
+              "cpu_ms": 14.647999999999994
+            },
+            "rust": {
+              "wall_ms": 2.963792,
+              "cpu_ms": 1.8730000000000135
+            },
+            "all-off": {
+              "wall_ms": 9.7595,
+              "cpu_ms": 8.519999999999971
+            },
+            "baseline": {
+              "wall_ms": 20.668792,
+              "cpu_ms": 19.107000000000095
+            },
+            "all-on": {
+              "wall_ms": 8.274041,
+              "cpu_ms": 6.989999999999941
+            }
+          }
+        },
+        {
+          "order": [
+            "rust",
+            "all-off",
+            "baseline",
+            "all-on",
+            "fp-on"
+          ],
+          "results": {
+            "rust": {
+              "wall_ms": 3.456583,
+              "cpu_ms": 2.1060000000000523
+            },
+            "all-off": {
+              "wall_ms": 9.810542,
+              "cpu_ms": 8.360000000000035
+            },
+            "baseline": {
+              "wall_ms": 20.39825,
+              "cpu_ms": 19.299999999999983
+            },
+            "all-on": {
+              "wall_ms": 7.77125,
+              "cpu_ms": 6.606000000000001
+            },
+            "fp-on": {
+              "wall_ms": 15.464583,
+              "cpu_ms": 14.246999999999899
+            }
+          }
+        },
+        {
+          "order": [
+            "all-off",
+            "baseline",
+            "all-on",
+            "fp-on",
+            "rust"
+          ],
+          "results": {
+            "all-off": {
+              "wall_ms": 10.34925,
+              "cpu_ms": 8.917000000000064
+            },
+            "baseline": {
+              "wall_ms": 21.151292,
+              "cpu_ms": 19.675999999999917
+            },
+            "all-on": {
+              "wall_ms": 8.341167,
+              "cpu_ms": 6.9510000000000405
+            },
+            "fp-on": {
+              "wall_ms": 15.972667,
+              "cpu_ms": 14.580000000000037
+            },
+            "rust": {
+              "wall_ms": 3.377167,
+              "cpu_ms": 2.024000000000026
+            }
+          }
+        },
+        {
+          "order": [
+            "all-on",
+            "fp-on",
+            "rust",
+            "all-off",
+            "baseline"
+          ],
+          "results": {
+            "all-on": {
+              "wall_ms": 7.692625,
+              "cpu_ms": 6.599999999999939
+            },
+            "fp-on": {
+              "wall_ms": 16.038334,
+              "cpu_ms": 14.507000000000048
+            },
+            "rust": {
+              "wall_ms": 3.195375,
+              "cpu_ms": 1.902999999999988
+            },
+            "all-off": {
+              "wall_ms": 9.83375,
+              "cpu_ms": 8.57499999999989
+            },
+            "baseline": {
+              "wall_ms": 21.193417,
+              "cpu_ms": 19.689000000000068
+            }
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "all-on",
+            "fp-on",
+            "rust",
+            "all-off"
+          ],
+          "results": {
+            "baseline": {
+              "wall_ms": 21.352,
+              "cpu_ms": 19.672000000000022
+            },
+            "all-on": {
+              "wall_ms": 8.372209,
+              "cpu_ms": 6.875999999999882
+            },
+            "fp-on": {
+              "wall_ms": 15.847583,
+              "cpu_ms": 14.557000000000041
+            },
+            "rust": {
+              "wall_ms": 3.227667,
+              "cpu_ms": 1.82300000000013
+            },
+            "all-off": {
+              "wall_ms": 9.925417,
+              "cpu_ms": 8.755999999999986
+            }
+          }
+        },
+        {
+          "order": [
+            "rust",
+            "baseline",
+            "all-on",
+            "all-off",
+            "fp-on"
+          ],
+          "results": {
+            "rust": {
+              "wall_ms": 3.300375,
+              "cpu_ms": 2.014999999999989
+            },
+            "baseline": {
+              "wall_ms": 20.682875,
+              "cpu_ms": 19.550999999999984
+            },
+            "all-on": {
+              "wall_ms": 8.687333,
+              "cpu_ms": 6.84499999999999
+            },
+            "all-off": {
+              "wall_ms": 10.116542,
+              "cpu_ms": 8.73999999999997
+            },
+            "fp-on": {
+              "wall_ms": 15.810708,
+              "cpu_ms": 14.410999999999952
+            }
+          }
+        },
+        {
+          "order": [
+            "all-off",
+            "fp-on",
+            "rust",
+            "baseline",
+            "all-on"
+          ],
+          "results": {
+            "all-off": {
+              "wall_ms": 10.356917,
+              "cpu_ms": 8.89899999999999
+            },
+            "fp-on": {
+              "wall_ms": 16.202,
+              "cpu_ms": 14.59800000000011
+            },
+            "rust": {
+              "wall_ms": 3.253292,
+              "cpu_ms": 1.8580000000000263
+            },
+            "baseline": {
+              "wall_ms": 20.1535,
+              "cpu_ms": 18.96999999999993
+            },
+            "all-on": {
+              "wall_ms": 8.179292,
+              "cpu_ms": 6.856000000000084
+            }
+          }
+        },
+        {
+          "order": [
+            "fp-on",
+            "rust",
+            "baseline",
+            "all-on",
+            "all-off"
+          ],
+          "results": {
+            "fp-on": {
+              "wall_ms": 15.761375,
+              "cpu_ms": 14.422999999999963
+            },
+            "rust": {
+              "wall_ms": 3.051875,
+              "cpu_ms": 1.8019999999999703
+            },
+            "baseline": {
+              "wall_ms": 20.29625,
+              "cpu_ms": 18.979999999999997
+            },
+            "all-on": {
+              "wall_ms": 8.394,
+              "cpu_ms": 6.785000000000041
+            },
+            "all-off": {
+              "wall_ms": 10.186583,
+              "cpu_ms": 8.7529999999999
+            }
+          }
+        },
+        {
+          "order": [
+            "all-on",
+            "all-off",
+            "fp-on",
+            "rust",
+            "baseline"
+          ],
+          "results": {
+            "all-on": {
+              "wall_ms": 8.188458,
+              "cpu_ms": 6.810000000000094
+            },
+            "all-off": {
+              "wall_ms": 9.877458,
+              "cpu_ms": 8.692999999999952
+            },
+            "fp-on": {
+              "wall_ms": 15.420208,
+              "cpu_ms": 13.979999999999993
+            },
+            "rust": {
+              "wall_ms": 3.369834,
+              "cpu_ms": 1.9359999999999378
+            },
+            "baseline": {
+              "wall_ms": 20.606458,
+              "cpu_ms": 19.445000000000046
+            }
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "all-on",
+            "all-off",
+            "fp-on",
+            "rust"
+          ],
+          "results": {
+            "baseline": {
+              "wall_ms": 21.217917,
+              "cpu_ms": 19.58099999999996
+            },
+            "all-on": {
+              "wall_ms": 8.239,
+              "cpu_ms": 6.776000000000004
+            },
+            "all-off": {
+              "wall_ms": 15.627042,
+              "cpu_ms": 8.832000000000173
+            },
+            "fp-on": {
+              "wall_ms": 16.06725,
+              "cpu_ms": 14.773999999999843
+            },
+            "rust": {
+              "wall_ms": 3.2405,
+              "cpu_ms": 1.9849999999999035
+            }
+          }
+        },
+        {
+          "order": [
+            "all-off",
+            "fp-on",
+            "rust",
+            "baseline",
+            "all-on"
+          ],
+          "results": {
+            "all-off": {
+              "wall_ms": 9.93525,
+              "cpu_ms": 8.646000000000154
+            },
+            "fp-on": {
+              "wall_ms": 15.762042,
+              "cpu_ms": 14.27899999999993
+            },
+            "rust": {
+              "wall_ms": 3.391417,
+              "cpu_ms": 1.9420000000001103
+            },
+            "baseline": {
+              "wall_ms": 20.702875,
+              "cpu_ms": 19.41399999999982
+            },
+            "all-on": {
+              "wall_ms": 8.127625,
+              "cpu_ms": 6.77300000000014
+            }
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "all-on",
+            "all-off",
+            "fp-on",
+            "rust"
+          ],
+          "results": {
+            "baseline": {
+              "wall_ms": 20.6605,
+              "cpu_ms": 19.383999999999844
+            },
+            "all-on": {
+              "wall_ms": 8.194375,
+              "cpu_ms": 6.810000000000205
+            },
+            "all-off": {
+              "wall_ms": 9.821375,
+              "cpu_ms": 8.634999999999948
+            },
+            "fp-on": {
+              "wall_ms": 16.231042,
+              "cpu_ms": 14.673999999999854
+            },
+            "rust": {
+              "wall_ms": 2.974375,
+              "cpu_ms": 1.8890000000000295
+            }
+          }
+        },
+        {
+          "order": [
+            "rust",
+            "baseline",
+            "all-on",
+            "all-off",
+            "fp-on"
+          ],
+          "results": {
+            "rust": {
+              "wall_ms": 3.005583,
+              "cpu_ms": 1.7599999999999838
+            },
+            "baseline": {
+              "wall_ms": 20.7965,
+              "cpu_ms": 19.459000000000117
+            },
+            "all-on": {
+              "wall_ms": 8.391375,
+              "cpu_ms": 6.9190000000001195
+            },
+            "all-off": {
+              "wall_ms": 10.119417,
+              "cpu_ms": 8.761999999999937
+            },
+            "fp-on": {
+              "wall_ms": 15.623041,
+              "cpu_ms": 14.20700000000008
+            }
+          }
+        },
+        {
+          "order": [
+            "all-on",
+            "all-off",
+            "fp-on",
+            "rust",
+            "baseline"
+          ],
+          "results": {
+            "all-on": {
+              "wall_ms": 8.245959,
+              "cpu_ms": 7.004999999999928
+            },
+            "all-off": {
+              "wall_ms": 10.3775,
+              "cpu_ms": 8.743999999999863
+            },
+            "fp-on": {
+              "wall_ms": 16.356792,
+              "cpu_ms": 14.727000000000157
+            },
+            "rust": {
+              "wall_ms": 3.4375,
+              "cpu_ms": 2.0759999999999668
+            },
+            "baseline": {
+              "wall_ms": 19.955,
+              "cpu_ms": 18.502999999999936
+            }
+          }
+        },
+        {
+          "order": [
+            "fp-on",
+            "rust",
+            "baseline",
+            "all-on",
+            "all-off"
+          ],
+          "results": {
+            "fp-on": {
+              "wall_ms": 15.950708,
+              "cpu_ms": 14.580000000000037
+            },
+            "rust": {
+              "wall_ms": 3.385125,
+              "cpu_ms": 2.2370000000000445
+            },
+            "baseline": {
+              "wall_ms": 20.90825,
+              "cpu_ms": 19.325999999999954
+            },
+            "all-on": {
+              "wall_ms": 8.273292,
+              "cpu_ms": 6.869999999999932
+            },
+            "all-off": {
+              "wall_ms": 9.857625,
+              "cpu_ms": 8.657000000000137
+            }
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "fp-on",
+            "rust",
+            "all-off",
+            "all-on"
+          ],
+          "results": {
+            "baseline": {
+              "wall_ms": 21.219458,
+              "cpu_ms": 19.698999999999913
+            },
+            "fp-on": {
+              "wall_ms": 15.978417,
+              "cpu_ms": 14.660000000000117
+            },
+            "rust": {
+              "wall_ms": 3.04475,
+              "cpu_ms": 1.9219999999999793
+            },
+            "all-off": {
+              "wall_ms": 9.81375,
+              "cpu_ms": 8.56100000000004
+            },
+            "all-on": {
+              "wall_ms": 8.512584,
+              "cpu_ms": 6.971999999999978
+            }
+          }
+        },
+        {
+          "order": [
+            "fp-on",
+            "rust",
+            "all-off",
+            "all-on",
+            "baseline"
+          ],
+          "results": {
+            "fp-on": {
+              "wall_ms": 16.070708,
+              "cpu_ms": 14.677999999999969
+            },
+            "rust": {
+              "wall_ms": 3.205709,
+              "cpu_ms": 1.950999999999814
+            },
+            "all-off": {
+              "wall_ms": 9.754416,
+              "cpu_ms": 8.511000000000157
+            },
+            "all-on": {
+              "wall_ms": 8.076541,
+              "cpu_ms": 6.933000000000078
+            },
+            "baseline": {
+              "wall_ms": 21.045125,
+              "cpu_ms": 19.73799999999981
+            }
+          }
+        },
+        {
+          "order": [
+            "all-on",
+            "baseline",
+            "fp-on",
+            "rust",
+            "all-off"
+          ],
+          "results": {
+            "all-on": {
+              "wall_ms": 8.163458,
+              "cpu_ms": 6.850000000000023
+            },
+            "baseline": {
+              "wall_ms": 20.683792,
+              "cpu_ms": 19.540000000000113
+            },
+            "fp-on": {
+              "wall_ms": 16.03525,
+              "cpu_ms": 14.519999999999866
+            },
+            "rust": {
+              "wall_ms": 3.403958,
+              "cpu_ms": 2.0940000000000403
+            },
+            "all-off": {
+              "wall_ms": 10.315375,
+              "cpu_ms": 8.882999999999974
+            }
+          }
+        },
+        {
+          "order": [
+            "all-off",
+            "all-on",
+            "baseline",
+            "fp-on",
+            "rust"
+          ],
+          "results": {
+            "all-off": {
+              "wall_ms": 10.14225,
+              "cpu_ms": 8.7210000000002
+            },
+            "all-on": {
+              "wall_ms": 8.376291,
+              "cpu_ms": 6.954999999999822
+            },
+            "baseline": {
+              "wall_ms": 20.803333,
+              "cpu_ms": 19.239000000000004
+            },
+            "fp-on": {
+              "wall_ms": 16.239792,
+              "cpu_ms": 14.814000000000105
+            },
+            "rust": {
+              "wall_ms": 3.307792,
+              "cpu_ms": 1.9659999999999123
+            }
+          }
+        },
+        {
+          "order": [
+            "rust",
+            "all-off",
+            "all-on",
+            "baseline",
+            "fp-on"
+          ],
+          "results": {
+            "rust": {
+              "wall_ms": 2.955625,
+              "cpu_ms": 1.8890000000000295
+            },
+            "all-off": {
+              "wall_ms": 9.9715,
+              "cpu_ms": 8.58099999999995
+            },
+            "all-on": {
+              "wall_ms": 8.129792,
+              "cpu_ms": 6.920999999999955
+            },
+            "baseline": {
+              "wall_ms": 21.03925,
+              "cpu_ms": 19.630999999999954
+            },
+            "fp-on": {
+              "wall_ms": 16.233625,
+              "cpu_ms": 14.670000000000183
+            }
+          }
+        },
+        {
+          "order": [
+            "all-on",
+            "baseline",
+            "fp-on",
+            "all-off",
+            "rust"
+          ],
+          "results": {
+            "all-on": {
+              "wall_ms": 8.163834,
+              "cpu_ms": 6.8389999999998174
+            },
+            "baseline": {
+              "wall_ms": 20.903166,
+              "cpu_ms": 19.66000000000023
+            },
+            "fp-on": {
+              "wall_ms": 15.863042,
+              "cpu_ms": 14.55099999999998
+            },
+            "all-off": {
+              "wall_ms": 9.9725,
+              "cpu_ms": 8.346999999999882
+            },
+            "rust": {
+              "wall_ms": 3.119541,
+              "cpu_ms": 2.035000000000009
+            }
+          }
+        },
+        {
+          "order": [
+            "all-off",
+            "rust",
+            "all-on",
+            "baseline",
+            "fp-on"
+          ],
+          "results": {
+            "all-off": {
+              "wall_ms": 10.051208,
+              "cpu_ms": 8.670000000000178
+            },
+            "rust": {
+              "wall_ms": 3.135708,
+              "cpu_ms": 1.8179999999998753
+            },
+            "all-on": {
+              "wall_ms": 7.859833,
+              "cpu_ms": 6.637999999999922
+            },
+            "baseline": {
+              "wall_ms": 20.744708,
+              "cpu_ms": 19.527000000000072
+            },
+            "fp-on": {
+              "wall_ms": 16.071125,
+              "cpu_ms": 14.620999999999995
+            }
+          }
+        },
+        {
+          "order": [
+            "fp-on",
+            "all-off",
+            "rust",
+            "all-on",
+            "baseline"
+          ],
+          "results": {
+            "fp-on": {
+              "wall_ms": 15.8585,
+              "cpu_ms": 14.620999999999995
+            },
+            "all-off": {
+              "wall_ms": 10.346417,
+              "cpu_ms": 8.908999999999834
+            },
+            "rust": {
+              "wall_ms": 3.1505,
+              "cpu_ms": 1.847000000000154
+            },
+            "all-on": {
+              "wall_ms": 7.922667,
+              "cpu_ms": 6.610000000000005
+            },
+            "baseline": {
+              "wall_ms": 20.651,
+              "cpu_ms": 19.27600000000007
+            }
+          }
+        },
+        {
+          "order": [
+            "rust",
+            "all-on",
+            "baseline",
+            "fp-on",
+            "all-off"
+          ],
+          "results": {
+            "rust": {
+              "wall_ms": 2.906375,
+              "cpu_ms": 1.838999999999924
+            },
+            "all-on": {
+              "wall_ms": 7.860667,
+              "cpu_ms": 6.607999999999947
+            },
+            "baseline": {
+              "wall_ms": 20.104042,
+              "cpu_ms": 18.691000000000013
+            },
+            "fp-on": {
+              "wall_ms": 15.326208,
+              "cpu_ms": 13.906999999999892
+            },
+            "all-off": {
+              "wall_ms": 10.415375,
+              "cpu_ms": 8.941000000000088
+            }
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "fp-on",
+            "all-off",
+            "rust",
+            "all-on"
+          ],
+          "results": {
+            "baseline": {
+              "wall_ms": 21.229917,
+              "cpu_ms": 19.68100000000006
+            },
+            "fp-on": {
+              "wall_ms": 15.9225,
+              "cpu_ms": 14.58999999999988
+            },
+            "all-off": {
+              "wall_ms": 10.187542,
+              "cpu_ms": 8.95899999999994
+            },
+            "rust": {
+              "wall_ms": 3.0955,
+              "cpu_ms": 1.9130000000002756
+            },
+            "all-on": {
+              "wall_ms": 7.861125,
+              "cpu_ms": 6.591999999999931
+            }
+          }
+        }
+      ],
+      "medians": {
+        "baseline": {
+          "wall_ms": 20.799916500000002,
+          "cpu_ms": 19.493000000000094
+        },
+        "fp-on": {
+          "wall_ms": 15.924125,
+          "cpu_ms": 14.56850000000004
+        },
+        "all-off": {
+          "wall_ms": 9.972000000000001,
+          "cpu_ms": 8.7165000000001
+        },
+        "all-on": {
+          "wall_ms": 8.1914165,
+          "cpu_ms": 6.847500000000006
+        },
+        "rust": {
+          "wall_ms": 3.200542,
+          "cpu_ms": 1.9175000000001274
+        }
+      },
+      "median_paired_relative_to_baseline": {
+        "baseline": {
+          "wall_ms": 0.0,
+          "cpu_ms": 0.0
+        },
+        "fp-on": {
+          "wall_ms": -0.23781583270046763,
+          "cpu_ms": -0.25615517806837096
+        },
+        "all-off": {
+          "wall_ms": -0.5201178145050405,
+          "cpu_ms": -0.552954122177103
+        },
+        "all-on": {
+          "wall_ms": -0.6065291542845179,
+          "cpu_ms": -0.6485344567324398
+        },
+        "rust": {
+          "wall_ms": -0.8481331864385409,
+          "cpu_ms": -0.901382766479939
+        }
+      }
+    },
+    {
+      "seed": 202612222,
+      "load_before": [
+        9.2021484375,
+        28.5576171875,
+        37.4716796875
+      ],
+      "load_after": [
+        9.10546875,
+        28.21630859375,
+        37.298828125
+      ],
+      "rows": [
+        {
+          "order": [
+            "fp-on",
+            "baseline",
+            "all-on",
+            "rust",
+            "all-off"
+          ],
+          "results": {
+            "fp-on": {
+              "wall_ms": 16.301167,
+              "cpu_ms": 14.758999999999745
+            },
+            "baseline": {
+              "wall_ms": 21.203666,
+              "cpu_ms": 19.67400000000019
+            },
+            "all-on": {
+              "wall_ms": 8.338917,
+              "cpu_ms": 6.895999999999791
+            },
+            "rust": {
+              "wall_ms": 3.380333,
+              "cpu_ms": 1.9240000000002588
+            },
+            "all-off": {
+              "wall_ms": 9.661292,
+              "cpu_ms": 8.472999999999953
+            }
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "all-on",
+            "rust",
+            "all-off",
+            "fp-on"
+          ],
+          "results": {
+            "baseline": {
+              "wall_ms": 20.725083,
+              "cpu_ms": 19.508999999999777
+            },
+            "all-on": {
+              "wall_ms": 8.336334,
+              "cpu_ms": 6.90000000000035
+            },
+            "rust": {
+              "wall_ms": 3.328375,
+              "cpu_ms": 2.0009999999999195
+            },
+            "all-off": {
+              "wall_ms": 9.308167,
+              "cpu_ms": 8.166000000000118
+            },
+            "fp-on": {
+              "wall_ms": 15.792959,
+              "cpu_ms": 14.454999999999885
+            }
+          }
+        },
+        {
+          "order": [
+            "all-off",
+            "fp-on",
+            "baseline",
+            "all-on",
+            "rust"
+          ],
+          "results": {
+            "all-off": {
+              "wall_ms": 10.211583,
+              "cpu_ms": 8.868000000000098
+            },
+            "fp-on": {
+              "wall_ms": 16.011875,
+              "cpu_ms": 14.605999999999675
+            },
+            "baseline": {
+              "wall_ms": 20.556584,
+              "cpu_ms": 19.179999999999975
+            },
+            "all-on": {
+              "wall_ms": 8.308916,
+              "cpu_ms": 7.080000000000197
+            },
+            "rust": {
+              "wall_ms": 3.395792,
+              "cpu_ms": 1.9200000000001438
+            }
+          }
+        },
+        {
+          "order": [
+            "rust",
+            "all-off",
+            "fp-on",
+            "baseline",
+            "all-on"
+          ],
+          "results": {
+            "rust": {
+              "wall_ms": 3.01825,
+              "cpu_ms": 1.7839999999997858
+            },
+            "all-off": {
+              "wall_ms": 9.654375,
+              "cpu_ms": 8.472999999999953
+            },
+            "fp-on": {
+              "wall_ms": 15.907625,
+              "cpu_ms": 14.46600000000009
+            },
+            "baseline": {
+              "wall_ms": 21.028334,
+              "cpu_ms": 19.575999999999816
+            },
+            "all-on": {
+              "wall_ms": 8.110834,
+              "cpu_ms": 7.016000000000133
+            }
+          }
+        },
+        {
+          "order": [
+            "all-on",
+            "rust",
+            "all-off",
+            "fp-on",
+            "baseline"
+          ],
+          "results": {
+            "all-on": {
+              "wall_ms": 8.293583,
+              "cpu_ms": 6.9710000000000605
+            },
+            "rust": {
+              "wall_ms": 3.325667,
+              "cpu_ms": 1.831000000000138
+            },
+            "all-off": {
+              "wall_ms": 9.575875,
+              "cpu_ms": 8.33999999999957
+            },
+            "fp-on": {
+              "wall_ms": 15.7725,
+              "cpu_ms": 14.475000000000016
+            },
+            "baseline": {
+              "wall_ms": 20.8715,
+              "cpu_ms": 19.250000000000433
+            }
+          }
+        },
+        {
+          "order": [
+            "rust",
+            "all-on",
+            "baseline",
+            "fp-on",
+            "all-off"
+          ],
+          "results": {
+            "rust": {
+              "wall_ms": 3.169167,
+              "cpu_ms": 1.9479999999996167
+            },
+            "all-on": {
+              "wall_ms": 7.93025,
+              "cpu_ms": 6.785999999999959
+            },
+            "baseline": {
+              "wall_ms": 21.478542,
+              "cpu_ms": 19.98000000000033
+            },
+            "fp-on": {
+              "wall_ms": 16.156041,
+              "cpu_ms": 14.62299999999983
+            },
+            "all-off": {
+              "wall_ms": 10.266291,
+              "cpu_ms": 8.738000000000135
+            }
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "fp-on",
+            "all-off",
+            "rust",
+            "all-on"
+          ],
+          "results": {
+            "baseline": {
+              "wall_ms": 20.967417,
+              "cpu_ms": 19.596999999999642
+            },
+            "fp-on": {
+              "wall_ms": 16.103625,
+              "cpu_ms": 14.847000000000055
+            },
+            "all-off": {
+              "wall_ms": 10.214,
+              "cpu_ms": 8.76200000000038
+            },
+            "rust": {
+              "wall_ms": 3.136125,
+              "cpu_ms": 1.8400000000000638
+            },
+            "all-on": {
+              "wall_ms": 7.648416,
+              "cpu_ms": 6.423999999999541
+            }
+          }
+        },
+        {
+          "order": [
+            "fp-on",
+            "all-off",
+            "rust",
+            "all-on",
+            "baseline"
+          ],
+          "results": {
+            "fp-on": {
+              "wall_ms": 16.023875,
+              "cpu_ms": 14.7150000000007
+            },
+            "all-off": {
+              "wall_ms": 10.06425,
+              "cpu_ms": 8.737999999999246
+            },
+            "rust": {
+              "wall_ms": 3.252292,
+              "cpu_ms": 1.94300000000025
+            },
+            "all-on": {
+              "wall_ms": 7.827916,
+              "cpu_ms": 6.607999999999947
+            },
+            "baseline": {
+              "wall_ms": 21.080459,
+              "cpu_ms": 19.79299999999995
+            }
+          }
+        },
+        {
+          "order": [
+            "all-off",
+            "rust",
+            "all-on",
+            "baseline",
+            "fp-on"
+          ],
+          "results": {
+            "all-off": {
+              "wall_ms": 10.259625,
+              "cpu_ms": 8.90499999999994
+            },
+            "rust": {
+              "wall_ms": 3.379125,
+              "cpu_ms": 1.9280000000003739
+            },
+            "all-on": {
+              "wall_ms": 7.768542,
+              "cpu_ms": 6.57500000000022
+            },
+            "baseline": {
+              "wall_ms": 21.158125,
+              "cpu_ms": 19.8889999999996
+            },
+            "fp-on": {
+              "wall_ms": 15.914292,
+              "cpu_ms": 14.476000000000155
+            }
+          }
+        },
+        {
+          "order": [
+            "all-on",
+            "baseline",
+            "fp-on",
+            "all-off",
+            "rust"
+          ],
+          "results": {
+            "all-on": {
+              "wall_ms": 8.548542,
+              "cpu_ms": 7.0230000000002235
+            },
+            "baseline": {
+              "wall_ms": 20.708375,
+              "cpu_ms": 19.33099999999932
+            },
+            "fp-on": {
+              "wall_ms": 15.887,
+              "cpu_ms": 14.674000000000298
+            },
+            "all-off": {
+              "wall_ms": 10.0975,
+              "cpu_ms": 8.688999999999947
+            },
+            "rust": {
+              "wall_ms": 2.992417,
+              "cpu_ms": 1.77499999999986
+            }
+          }
+        },
+        {
+          "order": [
+            "all-on",
+            "fp-on",
+            "baseline",
+            "all-off",
+            "rust"
+          ],
+          "results": {
+            "all-on": {
+              "wall_ms": 7.562166,
+              "cpu_ms": 6.321999999999939
+            },
+            "fp-on": {
+              "wall_ms": 15.870792,
+              "cpu_ms": 14.501000000000097
+            },
+            "baseline": {
+              "wall_ms": 21.095917,
+              "cpu_ms": 19.696000000000158
+            },
+            "all-off": {
+              "wall_ms": 10.123875,
+              "cpu_ms": 8.43600000000011
+            },
+            "rust": {
+              "wall_ms": 3.181334,
+              "cpu_ms": 1.938999999999691
+            }
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "all-off",
+            "rust",
+            "all-on",
+            "fp-on"
+          ],
+          "results": {
+            "baseline": {
+              "wall_ms": 20.223166,
+              "cpu_ms": 19.010000000000637
+            },
+            "all-off": {
+              "wall_ms": 10.384042,
+              "cpu_ms": 8.791999999999689
+            },
+            "rust": {
+              "wall_ms": 3.242625,
+              "cpu_ms": 1.9000000000000128
+            },
+            "all-on": {
+              "wall_ms": 7.777875,
+              "cpu_ms": 6.600999999999857
+            },
+            "fp-on": {
+              "wall_ms": 15.718541,
+              "cpu_ms": 14.352000000000142
+            }
+          }
+        },
+        {
+          "order": [
+            "all-off",
+            "rust",
+            "all-on",
+            "fp-on",
+            "baseline"
+          ],
+          "results": {
+            "all-off": {
+              "wall_ms": 9.785083,
+              "cpu_ms": 8.558000000000288
+            },
+            "rust": {
+              "wall_ms": 2.734042,
+              "cpu_ms": 1.6839999999995747
+            },
+            "all-on": {
+              "wall_ms": 7.955958,
+              "cpu_ms": 6.784000000000123
+            },
+            "fp-on": {
+              "wall_ms": 15.982958,
+              "cpu_ms": 14.502999999999933
+            },
+            "baseline": {
+              "wall_ms": 21.47975,
+              "cpu_ms": 19.703000000000248
+            }
+          }
+        },
+        {
+          "order": [
+            "fp-on",
+            "baseline",
+            "all-off",
+            "rust",
+            "all-on"
+          ],
+          "results": {
+            "fp-on": {
+              "wall_ms": 16.830417,
+              "cpu_ms": 14.954999999999607
+            },
+            "baseline": {
+              "wall_ms": 21.070792,
+              "cpu_ms": 19.572000000000145
+            },
+            "all-off": {
+              "wall_ms": 10.293542,
+              "cpu_ms": 8.777999999999953
+            },
+            "rust": {
+              "wall_ms": 3.256917,
+              "cpu_ms": 1.8899999999999473
+            },
+            "all-on": {
+              "wall_ms": 7.917,
+              "cpu_ms": 6.641000000000119
+            }
+          }
+        },
+        {
+          "order": [
+            "rust",
+            "all-on",
+            "fp-on",
+            "baseline",
+            "all-off"
+          ],
+          "results": {
+            "rust": {
+              "wall_ms": 2.935375,
+              "cpu_ms": 1.7220000000000013
+            },
+            "all-on": {
+              "wall_ms": 7.998791,
+              "cpu_ms": 6.993999999999723
+            },
+            "fp-on": {
+              "wall_ms": 15.289625,
+              "cpu_ms": 13.702000000000325
+            },
+            "baseline": {
+              "wall_ms": 21.076958,
+              "cpu_ms": 19.626000000000143
+            },
+            "all-off": {
+              "wall_ms": 10.381541,
+              "cpu_ms": 8.79899999999978
+            }
+          }
+        },
+        {
+          "order": [
+            "fp-on",
+            "rust",
+            "baseline",
+            "all-on",
+            "all-off"
+          ],
+          "results": {
+            "fp-on": {
+              "wall_ms": 16.206167,
+              "cpu_ms": 14.614000000000349
+            },
+            "rust": {
+              "wall_ms": 3.695125,
+              "cpu_ms": 2.0319999999993676
+            },
+            "baseline": {
+              "wall_ms": 20.677375,
+              "cpu_ms": 19.320000000000448
+            },
+            "all-on": {
+              "wall_ms": 8.43075,
+              "cpu_ms": 6.817999999999991
+            },
+            "all-off": {
+              "wall_ms": 9.990291,
+              "cpu_ms": 8.693000000000062
+            }
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "all-on",
+            "all-off",
+            "fp-on",
+            "rust"
+          ],
+          "results": {
+            "baseline": {
+              "wall_ms": 20.709792,
+              "cpu_ms": 19.2549999999998
+            },
+            "all-on": {
+              "wall_ms": 8.189625,
+              "cpu_ms": 7.0380000000001
+            },
+            "all-off": {
+              "wall_ms": 10.036292,
+              "cpu_ms": 8.832999999999647
+            },
+            "fp-on": {
+              "wall_ms": 15.799292,
+              "cpu_ms": 14.360000000000372
+            },
+            "rust": {
+              "wall_ms": 3.297958,
+              "cpu_ms": 2.072000000000074
+            }
+          }
+        },
+        {
+          "order": [
+            "all-off",
+            "fp-on",
+            "rust",
+            "baseline",
+            "all-on"
+          ],
+          "results": {
+            "all-off": {
+              "wall_ms": 9.984084,
+              "cpu_ms": 8.567999999999909
+            },
+            "fp-on": {
+              "wall_ms": 15.9695,
+              "cpu_ms": 14.809999999999768
+            },
+            "rust": {
+              "wall_ms": 3.629375,
+              "cpu_ms": 1.990999999999854
+            },
+            "baseline": {
+              "wall_ms": 20.685708,
+              "cpu_ms": 19.48900000000009
+            },
+            "all-on": {
+              "wall_ms": 8.350916,
+              "cpu_ms": 6.873999999999825
+            }
+          }
+        },
+        {
+          "order": [
+            "all-on",
+            "all-off",
+            "fp-on",
+            "rust",
+            "baseline"
+          ],
+          "results": {
+            "all-on": {
+              "wall_ms": 8.270208,
+              "cpu_ms": 6.750000000000256
+            },
+            "all-off": {
+              "wall_ms": 10.021,
+              "cpu_ms": 8.712999999999749
+            },
+            "fp-on": {
+              "wall_ms": 15.983041,
+              "cpu_ms": 14.565000000000605
+            },
+            "rust": {
+              "wall_ms": 3.295625,
+              "cpu_ms": 1.91899999999956
+            },
+            "baseline": {
+              "wall_ms": 20.751,
+              "cpu_ms": 19.45100000000055
+            }
+          }
+        },
+        {
+          "order": [
+            "rust",
+            "baseline",
+            "all-on",
+            "all-off",
+            "fp-on"
+          ],
+          "results": {
+            "rust": {
+              "wall_ms": 3.208167,
+              "cpu_ms": 2.0129999999998205
+            },
+            "baseline": {
+              "wall_ms": 20.763333,
+              "cpu_ms": 19.444999999999713
+            },
+            "all-on": {
+              "wall_ms": 8.513833,
+              "cpu_ms": 6.931999999999938
+            },
+            "all-off": {
+              "wall_ms": 10.323667,
+              "cpu_ms": 8.692000000000366
+            },
+            "fp-on": {
+              "wall_ms": 15.954375,
+              "cpu_ms": 14.441999999999844
+            }
+          }
+        },
+        {
+          "order": [
+            "all-on",
+            "baseline",
+            "rust",
+            "all-off",
+            "fp-on"
+          ],
+          "results": {
+            "all-on": {
+              "wall_ms": 8.102875,
+              "cpu_ms": 6.591000000000236
+            },
+            "baseline": {
+              "wall_ms": 20.594791,
+              "cpu_ms": 19.451999999999803
+            },
+            "rust": {
+              "wall_ms": 2.957041,
+              "cpu_ms": 1.9640000000000768
+            },
+            "all-off": {
+              "wall_ms": 9.389417,
+              "cpu_ms": 8.083999999999758
+            },
+            "fp-on": {
+              "wall_ms": 15.761084,
+              "cpu_ms": 14.614000000000349
+            }
+          }
+        },
+        {
+          "order": [
+            "rust",
+            "all-off",
+            "fp-on",
+            "all-on",
+            "baseline"
+          ],
+          "results": {
+            "rust": {
+              "wall_ms": 3.2595,
+              "cpu_ms": 2.022999999999442
+            },
+            "all-off": {
+              "wall_ms": 9.705542,
+              "cpu_ms": 8.51500000000005
+            },
+            "fp-on": {
+              "wall_ms": 15.585875,
+              "cpu_ms": 14.111000000000207
+            },
+            "all-on": {
+              "wall_ms": 8.189583,
+              "cpu_ms": 6.828000000000056
+            },
+            "baseline": {
+              "wall_ms": 20.822,
+              "cpu_ms": 19.359999999999822
+            }
+          }
+        },
+        {
+          "order": [
+            "fp-on",
+            "all-on",
+            "baseline",
+            "rust",
+            "all-off"
+          ],
+          "results": {
+            "fp-on": {
+              "wall_ms": 15.886833,
+              "cpu_ms": 14.616000000000184
+            },
+            "all-on": {
+              "wall_ms": 8.110875,
+              "cpu_ms": 6.759999999999877
+            },
+            "baseline": {
+              "wall_ms": 20.858917,
+              "cpu_ms": 19.58200000000021
+            },
+            "rust": {
+              "wall_ms": 3.417917,
+              "cpu_ms": 2.054999999999474
+            },
+            "all-off": {
+              "wall_ms": 9.903458,
+              "cpu_ms": 8.58900000000018
+            }
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "rust",
+            "all-off",
+            "fp-on",
+            "all-on"
+          ],
+          "results": {
+            "baseline": {
+              "wall_ms": 21.463083,
+              "cpu_ms": 19.850000000000367
+            },
+            "rust": {
+              "wall_ms": 3.3385,
+              "cpu_ms": 1.8809999999995775
+            },
+            "all-off": {
+              "wall_ms": 9.861041,
+              "cpu_ms": 8.621999999999908
+            },
+            "fp-on": {
+              "wall_ms": 16.069375,
+              "cpu_ms": 14.675000000000438
+            },
+            "all-on": {
+              "wall_ms": 8.324917,
+              "cpu_ms": 6.946000000000119
+            }
+          }
+        },
+        {
+          "order": [
+            "all-off",
+            "fp-on",
+            "all-on",
+            "baseline",
+            "rust"
+          ],
+          "results": {
+            "all-off": {
+              "wall_ms": 10.042417,
+              "cpu_ms": 8.687999999999807
+            },
+            "fp-on": {
+              "wall_ms": 16.036,
+              "cpu_ms": 14.53300000000013
+            },
+            "all-on": {
+              "wall_ms": 8.170542,
+              "cpu_ms": 6.771999999999778
+            },
+            "baseline": {
+              "wall_ms": 20.641125,
+              "cpu_ms": 19.280000000000186
+            },
+            "rust": {
+              "wall_ms": 3.372083,
+              "cpu_ms": 1.9919999999995497
+            }
+          }
+        },
+        {
+          "order": [
+            "rust",
+            "all-off",
+            "fp-on",
+            "all-on",
+            "baseline"
+          ],
+          "results": {
+            "rust": {
+              "wall_ms": 3.042833,
+              "cpu_ms": 1.8520000000004089
+            },
+            "all-off": {
+              "wall_ms": 10.139792,
+              "cpu_ms": 8.65899999999975
+            },
+            "fp-on": {
+              "wall_ms": 15.9005,
+              "cpu_ms": 14.549000000000145
+            },
+            "all-on": {
+              "wall_ms": 7.882833,
+              "cpu_ms": 6.635999999999864
+            },
+            "baseline": {
+              "wall_ms": 20.823333,
+              "cpu_ms": 19.563999999999915
+            }
+          }
+        },
+        {
+          "order": [
+            "fp-on",
+            "all-on",
+            "baseline",
+            "rust",
+            "all-off"
+          ],
+          "results": {
+            "fp-on": {
+              "wall_ms": 16.151542,
+              "cpu_ms": 14.663000000000537
+            },
+            "all-on": {
+              "wall_ms": 8.478292,
+              "cpu_ms": 6.849999999999579
+            },
+            "baseline": {
+              "wall_ms": 21.120917,
+              "cpu_ms": 19.608000000000292
+            },
+            "rust": {
+              "wall_ms": 3.259417,
+              "cpu_ms": 1.9960000000001088
+            },
+            "all-off": {
+              "wall_ms": 10.360917,
+              "cpu_ms": 8.690000000000087
+            }
+          }
+        },
+        {
+          "order": [
+            "all-off",
+            "fp-on",
+            "all-on",
+            "baseline",
+            "rust"
+          ],
+          "results": {
+            "all-off": {
+              "wall_ms": 10.066709,
+              "cpu_ms": 8.830000000000116
+            },
+            "fp-on": {
+              "wall_ms": 15.874458,
+              "cpu_ms": 14.459999999999695
+            },
+            "all-on": {
+              "wall_ms": 8.287916,
+              "cpu_ms": 7.023999999999919
+            },
+            "baseline": {
+              "wall_ms": 20.702625,
+              "cpu_ms": 19.64599999999983
+            },
+            "rust": {
+              "wall_ms": 3.486917,
+              "cpu_ms": 1.9860000000004874
+            }
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "rust",
+            "all-off",
+            "fp-on",
+            "all-on"
+          ],
+          "results": {
+            "baseline": {
+              "wall_ms": 20.903542,
+              "cpu_ms": 19.470999999999794
+            },
+            "rust": {
+              "wall_ms": 3.478625,
+              "cpu_ms": 1.9919999999999938
+            },
+            "all-off": {
+              "wall_ms": 9.984208,
+              "cpu_ms": 8.87799999999972
+            },
+            "fp-on": {
+              "wall_ms": 16.063917,
+              "cpu_ms": 14.609000000000538
+            },
+            "all-on": {
+              "wall_ms": 8.7275,
+              "cpu_ms": 7.151999999999603
+            }
+          }
+        },
+        {
+          "order": [
+            "all-on",
+            "baseline",
+            "rust",
+            "all-off",
+            "fp-on"
+          ],
+          "results": {
+            "all-on": {
+              "wall_ms": 7.963625,
+              "cpu_ms": 6.765000000000132
+            },
+            "baseline": {
+              "wall_ms": 21.050625,
+              "cpu_ms": 19.66499999999982
+            },
+            "rust": {
+              "wall_ms": 3.278167,
+              "cpu_ms": 1.8720000000000958
+            },
+            "all-off": {
+              "wall_ms": 10.009334,
+              "cpu_ms": 8.607999999999727
+            },
+            "fp-on": {
+              "wall_ms": 16.294,
+              "cpu_ms": 14.715000000000256
+            }
+          }
+        }
+      ],
+      "medians": {
+        "baseline": {
+          "wall_ms": 20.8652085,
+          "cpu_ms": 19.56800000000003
+        },
+        "fp-on": {
+          "wall_ms": 15.961937500000001,
+          "cpu_ms": 14.58550000000014
+        },
+        "all-off": {
+          "wall_ms": 10.0393545,
+          "cpu_ms": 8.689500000000017
+        },
+        "all-on": {
+          "wall_ms": 8.1800625,
+          "cpu_ms": 6.8230000000000235
+        },
+        "rust": {
+          "wall_ms": 3.2688335,
+          "cpu_ms": 1.9335000000000324
+        }
+      },
+      "median_paired_relative_to_baseline": {
+        "baseline": {
+          "wall_ms": 0.0,
+          "cpu_ms": 0.0
+        },
+        "fp-on": {
+          "wall_ms": -0.23499374034953277,
+          "cpu_ms": -0.2528966137895975
+        },
+        "all-off": {
+          "wall_ms": -0.5172136864544548,
+          "cpu_ms": -0.557107447454473
+        },
+        "all-on": {
+          "wall_ms": -0.6067044594832226,
+          "cpu_ms": -0.6497810994269638
+        },
+        "rust": {
+          "wall_ms": -0.8438655331531261,
+          "cpu_ms": -0.901447724136002
+        }
+      }
+    }
+  ]
+}
