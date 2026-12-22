@@ -1,0 +1,22 @@
+#![targets("aarch64-macos", "aarch64-ios")]
+fn main() -> u8 {
+    let a = core::hint::black_box::<u32>(1250);
+    let b = core::hint::black_box::<u32>(6);
+    let u = core::hint::black_box::<usize>(0x100000000);
+    let n = core::hint::black_box::<i32>(-42);
+    let amount = core::hint::black_box::<u32>(3);
+    if unsafe { u32::unchecked_add(a,b) } != 1256 { return 1; }
+    if unsafe { u32::unchecked_sub(a,b) } != 1244 { return 2; }
+    if unsafe { u32::unchecked_mul(a,b) } != 7500 { return 3; }
+    if unsafe { u32::unchecked_shl(a,amount) } != 10000 { return 4; }
+    if unsafe { u32::unchecked_shr(a,amount) } != 156 { return 5; }
+    if unsafe { usize::unchecked_add(u,7) } != 4294967303 { return 6; }
+    if unsafe { usize::unchecked_shr(u,32) } != 1 { return 7; }
+    if unsafe { i32::unchecked_add(n,2) } != -40 { return 8; }
+    if unsafe { i32::unchecked_sub(n,2) } != -44 { return 9; }
+    if unsafe { i32::unchecked_mul(n,2) } != -84 { return 10; }
+    if unsafe { i32::unchecked_neg(n) } != 42 { return 11; }
+    if unsafe { i32::unchecked_shl(n,2) } != -168 { return 12; }
+    if unsafe { i32::unchecked_shr(n,amount) } != -6 { return 13; }
+    37
+}

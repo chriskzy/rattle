@@ -1,0 +1,8 @@
+syntax: 2 batches
+names: core
+names: app
+MIR: 10 batches
+skipped 323 app::main: `drop` is named
+skipped 101 core::signed_helper_smoke: an unknown derive
+survey: 1 items
+error: the program needs, and has no MIR or layout for, function_item (callee 57896044618658097711785492504343953926634992332820282019728792003956564819968 C.no_args)
