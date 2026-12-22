@@ -6,8 +6,9 @@
 from Prim.Native.Nat use bit_and, bit_or, bit_xor, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
 from RattleArm64.Decode use decode
 from RattleIeee.Mixed16 use widen_half
-from RattleIeee.Float use binary32, binary64
+from RattleIeee.Float use Format, binary32, binary64
 use RattleArm64.Simd as Sm
+use RattleArm64.FpArithmetic as FP
 from RattleArm64.Syntax use
     AddrMode, AtomicRmwOp, Instr, LogicalOp, PairMode, add_sub_carry, add_sub_ext, add_sub_imm,
     add_sub_shift, adr, atomic_cas, atomic_rmw, atomic_size_bits, atomic_size_bytes, bfm, bit_op1,
@@ -196,6 +197,17 @@ logical_result bits op_ands a b =
 
 -- Execute one decoded instruction on a single CPU (non-exclusive-fail outcome).
 -- Returns `none` if the instruction traps or violates `rights` or SP alignment.
+-- Default FPCR only: round-to-nearest ties-even, no flush, masked exceptions.
+abbrev pub fp_arithmetic_after : FP.Op → Format → (rm rn rd : ℕ) → Cpu Registers → Cpu Registers
+fp_arithmetic_after op fmt rm rn rd cpu =
+    let r = cpu.registers in
+    let result = FP.binary_result op fmt (r.v rn) (r.v rm) in
+    record cpu { registers = advance (write_vec rd result.bits (record r { fpsr = bit_or r.fpsr result.raised })) }
+
+abbrev pub exec_fp_arithmetic : FP.Op → Format → (rm rn rd : ℕ) → Cpu Registers → Option (Cpu Registers)
+exec_fp_arithmetic op fmt rm rn rd cpu =
+    cond (eqb cpu.registers.fpcr 0) (some (fp_arithmetic_after op fmt rm rn rd cpu)) none
+
 abbrev pub exec_instr : Rights → Instr → Cpu Registers → Option (Cpu Registers)
 exec_instr _ (mov_wide sf movn hw imm16 rd) cpu =
     let bits = bits_of sf in
@@ -523,18 +535,16 @@ exec_instr _ (mrs_tpidrro rt) cpu = some (record cpu {
 })
 exec_instr _ (trap _ _) _ = none
 -- Scalar FP
-exec_instr _ (fp_bin fmt op rm rn rd) cpu =
-    let a = cpu.registers.v rn in
-    let b = cpu.registers.v rm in
-    let res : ℕ = elim op [
-      | fadd ↦ Sm.fp_add fmt a b
-      | fsub ↦ Sm.fp_sub fmt a b
-      | fmul ↦ Sm.fp_mul fmt a b
-      | fdiv ↦ Sm.fp_div fmt a b
-      | fminnm ↦ Sm.fp_minnm fmt a b
-      | fmaxnm ↦ Sm.fp_maxnm fmt a b
-    ] in
-    some (record cpu { registers = advance (write_vec rd res cpu.registers) })
+exec_instr _ (fp_bin fmt fadd rm rn rd) cpu = exec_fp_arithmetic FP.plus fmt rm rn rd cpu
+exec_instr _ (fp_bin fmt fsub rm rn rd) cpu = exec_fp_arithmetic FP.minus fmt rm rn rd cpu
+exec_instr _ (fp_bin fmt fmul rm rn rd) cpu = exec_fp_arithmetic FP.times fmt rm rn rd cpu
+-- Remaining legacy numerical models are not promoted by this change.
+exec_instr _ (fp_bin fmt fdiv rm rn rd) cpu =
+    some (record cpu { registers = advance (write_vec rd (Sm.fp_div fmt (cpu.registers.v rn) (cpu.registers.v rm)) cpu.registers) })
+exec_instr _ (fp_bin fmt fminnm rm rn rd) cpu =
+    some (record cpu { registers = advance (write_vec rd (Sm.fp_minnm fmt (cpu.registers.v rn) (cpu.registers.v rm)) cpu.registers) })
+exec_instr _ (fp_bin fmt fmaxnm rm rn rd) cpu =
+    some (record cpu { registers = advance (write_vec rd (Sm.fp_maxnm fmt (cpu.registers.v rn) (cpu.registers.v rm)) cpu.registers) })
 exec_instr _ (fp_mul_add fmt op rm ra rn rd) cpu =
     let a = cpu.registers.v rn in
     let b = cpu.registers.v rm in

@@ -1234,3 +1234,28 @@ single_widen_subnormal_exact = refl
 pub single_widen_quiet_nan :
     Sm.widen_single 0xffc00001 ≡ 0xfff8000020000000
 single_widen_quiet_nan = refl
+
+-- The machine transition itself consumes FPCR, sets sticky FPSR, and
+-- preserves unrelated vector lanes (including in-place destination).
+pub scalar_arithmetic_nondefault :
+    exec_instr all_rw (fp_bin binary32 fmul 1 0 0)
+      (test_cpu (record base_regs {fpcr = 0x1000000}) λ _. 0) ≡ none
+scalar_arithmetic_nondefault = refl
+
+pub scalar_arithmetic_sticky_tiny :
+    elim (exec_instr all_rw (fp_bin binary32 fmul 1 0 0)
+      (test_cpu (record base_regs {v = λ i. cond (eqb i 0) 0x00800000 0x3f7fffff; fpsr = 1}) λ _. 0))
+      as (λ _. ℕ × ℕ) [
+      | some after ↦ (after.registers.v 0, after.registers.fpsr)
+      | none ↦ (0, 0)
+    ] ≡ (0x00800000, 25)
+scalar_arithmetic_sticky_tiny = refl
+
+pub scalar_arithmetic_sticky_nan :
+    elim (exec_instr all_rw (fp_bin binary64 fadd 1 0 0)
+      (test_cpu (record base_regs {v = λ i. cond (eqb i 0) 0x7ff8000000000123 0xfff0000000000321; fpsr = 16}) λ _. 0))
+      as (λ _. ℕ × ℕ) [
+      | some after ↦ (after.registers.v 0, after.registers.fpsr)
+      | none ↦ (0, 0)
+    ] ≡ (0xfff8000000000321, 17)
+scalar_arithmetic_sticky_nan = refl

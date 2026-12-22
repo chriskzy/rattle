@@ -16,3 +16,4 @@ pub mod ScalarCast
 pub mod HalfWiden
 pub mod SingleWiden
 pub mod FpArithmetic
+pub mod FpArithmeticState
