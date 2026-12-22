@@ -1,5 +1,5 @@
 # Exact Gray-code inverse and shifted EOR (opt-in)
- 
+
 A serial 32-bit Gray decoding scan XORs up to 32 shifted inputs. Its inverse is a product of five GF(2) transformations, each doubling the covered prefix: XOR with logical right shifts 1, 2, 4, 8 and 16. This is a useful bounded whole-workload specialization for digital encoders and Gray-index conversion, not an artificial single arithmetic instruction. The Lean 4.24.0 proofs show the formula equals the full scan and is both the left and right inverse of encoding for **every u32**. Shift-XOR distribution and associative/commutative normalization prove the first equality; naive SAT timed out, but the exact algebraic proof is immediate. No input-domain restriction or unchecked assumptions.
 
 The Apple backend now recognizes exact EOR shifted register operands in the existing opt-in straight-leaf peephole, with the real ARM bitwise machine decoder. It additionally retargets an exact terminal shifted OR/EOR followed by a same-width ABI-result move, while rejecting SP, noncaller-saved registers, invalid shift counts, mixed-width return moves and live intermediate outputs. Every emitted image still requires exact source/MIR/machine verification. No default optimizer policy, proof budget or trust change.
