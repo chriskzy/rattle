@@ -59,23 +59,47 @@ The 0.5% Rust difference is noise-level and the machine code is identical.
 No general speed claim follows from this recurrence.
 
 The mutation check rejects replaying the first iteration instead of the
-current state. More general loops, variable bounds, memory/FFI effects and
-automatic certificate synthesis are future work. Fixed-count proofs here
-are specialized to 63 and 1000, not an arbitrary-count compiler theorem.
+current state. More general loops, variable bounds and memory/FFI effects remain future
+work. The machine prefix studies remain specialized to 63 and 1000, while
+the affine replacement proof can now be instantiated as described below.
 
 ## Opt-in compiler integration
 
-The Apple build script has a fail-closed experimental fallback for this
-one exact lowered MIR, activated with RATTLE_COMPOSITIONAL_AFFINE_STUDY=1.
-Only after the normal relocatable macOS export path refuses, the fallback
-asks AnTT to admit whole-MIR equality against the certified loop. It
-assembles the 2-instruction affine candidate, then the existing final
-artifact-check invocation must admit exact MIR and object equality to the
-certificate before it moves output into place. Unsupported MIR does not
-get a new proof or a new trust assumption. It is neither a generic pattern
-recognizer nor a production automatic loop optimizer. Layout changes in
-future assembler versions fail the exact object comparison.
+The Apple build script has a fail-closed experimental fallback for an
+affine recurrence shape, activated with RATTLE_COMPOSITIONAL_AFFINE_STUDY=1.
+The ordinary relocatable macOS export path is tried first. The fallback
+extracts a candidate function ID, loop limit, accumulator increment and
+counter stride from the normalized MIR. It instantiates the closed proof
+parameters in a private temporary AnTT project. A candidate is never
+accepted until AnTT proves whole-MIR equality against the instantiated
+proof template. The final artifact-check invocation must admit exact MIR
+and Mach-O equality to the generated certificate before moving output
+into place. No new trust assumption or proof cap is introduced.
 
-Run bash verify-cli.sh with ANTT set. It exercises compilation and
-verification, altered source count, altered increment, mutated machine
-instruction and the unchanged default refusal.
+The supported shape is an exported u32 function with one input, an
+initialized accumulator holding that input, a counter initially zero,
+a strict upper-bound test, a wrapping-add accumulator update by a
+nonnegative literal and a positive literal counter increment. The counter
+must land exactly on the limit with no overflow; there may be at most
+65,535 iterations in this study and the resulting delta must fit one
+unsigned ADD-immediate (0..4095). The exact template fixes all other
+semantics including the return, purity, variable types, and symbol name.
+A match with different semantics is rejected by the proof, even if the
+numeric extraction succeeds. These are closed, independently checked
+instances of a recurrence proof, not a universally quantified optimizer
+over arbitrary MIR. Layout changes in future assembler versions fail
+the exact object comparison.
+
+Examples accepted by the generated certificate:
+
+| Limit | Counter stride | Increment | Iterations | ADD immediate |
+| ---: | ---: | ---: | ---: | ---: |
+| 1000 | 1 | 3 | 1000 | 3000 |
+| 210 | 3 | 5 | 70 | 350 |
+| 1200 | 2 | 4 | 600 | 2400 |
+
+Run bash verify-cli.sh with ANTT set (Python 3, Clang, arm64 macOS).
+It exercises all three positive instances, native edge and seeded
+reference checks, altered return, nondivisible counter, out-of-domain
+delta, mutated output instruction and unchanged default refusal. The
+original fixed-case benchmark remains separately reproducible.

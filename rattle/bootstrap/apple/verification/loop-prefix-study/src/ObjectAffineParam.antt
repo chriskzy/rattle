@@ -1,0 +1,41 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use RattleApple as A
+use LoopPrefixStudy.Mir1000 as Mir
+use RattleApple.Arm64 as A64
+use native.Bits
+use native.Nat
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌^◌, ◌*◌
+from std.Path use ◌≡◌, ◌∙◌, sym, ap
+use RattleApple.Word as Wd
+from RattleApple.MachO use mac, relocatable, File
+from RattleLanguage.Syntax use u32
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Bool use false
+from std.Option use some
+from std.Path use refl
+
+abbrev file : File
+file = [
+  [ 4277009103, 16777228, 0, 1, 4, 280, 0, 0, 25, 152, 0, 0, 0, 0, 0, 0, 8, 0, 312, 0, 8, 0, 7, 7, 1, 0, 1702125407, 29816, 0, 0, 1163157343, 21592, 0, 0, 0, 0, 8, 0, 312, 2, 0, 0, 2147483648, 0, 0, 0, 50, 24, 1, 720896, 0, 0, 2, 24, 320, 2, 352, 24, 11, 80, 0, 1, 1, 1, ],
+  [ 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (0x11000000 + Mir.delta * 1024), 3596551104, 11, 270, 0, 0, 1, 271, 0, 0, 1634885376, 1869373303, 1811968111, 812674420, 0, 0, ],
+]
+abbrev code : List ℕ
+code = A64.add_sub_immediate false false 0 0 Mir.delta ++ A64.word_bytes 0xd65f03c0
+
+pub direct : A.DirectExportCheck mac Mir.mir Mir.entry_id [ Wd.k_int u32 ] (some (Wd.k_int u32)) code
+direct initial _ =
+    let x = initial.x 0 % 2 ^ 32 in
+    let n = (x + Mir.delta) % 2 ^ 32 in
+    let evaluated : A64.evaluate code (A64.regs initial) ≡ some n = simp (Wd.mod64_mod32) refl in
+    let fin = A64.sound code initial n evaluated in
+    let same : fin.x 0 % 2 ^ 32 ≡ n =
+      sym (Wd.mod64_mod32 (fin.x 0)) ∙ ap (λ t. t % 2 ^ 32) fin.returned ∙ omega in
+    (n, omega, n, fin, same, Mir.mir_compositional_end x omega _ refl)
+
+pub compiled : A.ImplementsExports mac Mir.mir relocatable file
+compiled = A.verified_exports mac Mir.mir relocatable file omega
+  (A.cons_export
+    (A.verified_export_direct mac Mir.mir relocatable Mir.entry_id [ 114, 97, 119, 95, 108, 111, 111, 112 ]
+      file [ Wd.k_int u32 ] (some (Wd.k_int u32)) code
+      refl refl refl refl _ refl refl direct)
+    A.no_exports) refl

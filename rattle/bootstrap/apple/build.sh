@@ -262,14 +262,15 @@ SOURCE
 
 rendered=$("${evaluate[@]}")
 proof_import=""
-# Opt-in experiment: the only alternative is an already-proved, exact
-# lowered MIR. Check the whole definition list, not source text or a
-# function name. The final artifact checker below still verifies both
+# Opt-in experiment: instantiate a candidate certificate from numeric constants.
+# Check the whole lowered definition list, not source text or a function
+# name. The final artifact checker below still verifies both
 # the lowered MIR and the exact Mach-O bytes against its certificate.
 if [[ "$rendered" == "none" || "$rendered" == "std.Option.none" ]] &&
    [[ "${RATTLE_COMPOSITIONAL_AFFINE_STUDY:-0}" == 1 &&
       "$mode" == exports && "$artifact" == relocatable && "$destination" == mac ]]; then
-  cat > "$module" <<SOURCE
+  if candidate=$(python3 "$here/verification/loop-prefix-study/instantiate-affine.py" "$module" "$work"); then
+    cat > "$module" <<SOURCE
 from Prim.Native.Nat use ℕ
 from RattleReference.Encoding.BuiltIn use Definition
 from std.List use List, [], ◌∷◌
@@ -280,10 +281,13 @@ mir = ${lowered#accepted }
 pub exact_match : mir ≡ Study.mir
 exact_match = refl
 SOURCE
-  if "$antt" check --no-cache "$module" > "$work/study-match.log" 2>&1; then
-    rendered='some (".text\n.p2align 2\n.globl _raw_loop\n_raw_loop:\n.byte 0,224,46,17,192,3,95,214\n", "LoopPrefixStudy.ObjectAffine2_1000.compiled")'
-    proof_import="use LoopPrefixStudy.ObjectAffine2_1000"
-    echo "using opt-in compositional affine study: exact MIR match"
+    if "$antt" check --no-cache "$module" > "$work/study-match.log" 2>&1; then
+      rendered='some (".text\n.p2align 2\n.globl _raw_loop\n_raw_loop:\n.byte '"$candidate"'\n", "LoopPrefixStudy.ObjectAffineParam.compiled")'
+      proof_import="use LoopPrefixStudy.ObjectAffineParam"
+      echo "using opt-in compositional affine study: exact MIR match"
+    else
+      echo "compositional affine study: generated certificate did not match MIR" >&2
+    fi
   fi
 fi
 if [[ "$rendered" != "some ("* && "$rendered" != "std.Option.some ("* ]]; then
