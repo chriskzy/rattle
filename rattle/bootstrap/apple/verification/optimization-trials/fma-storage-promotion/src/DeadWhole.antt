@@ -1,0 +1,82 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ
+from RattleDenotation.Context use Context
+from RattleDenotation.Expressions use Locals
+from RattleDenotation.Denotation use Flow, normally, exiting, returning, run_statement, run_body, and_then
+from RattleDenotation.Tables use late_method
+from RattleLanguage.Syntax use Body, Statement, Local, Operand, Rvalue, Ty, AbortKind, skip, ◌⨾◌, assign, store, deref, with_storage, block, loop, exit, return, label, abort, unreachable
+from RattleMirOptimizer.Propagate use operand_ignores
+from RattleTrees.Tree use pure
+from RattleTrees.Proofs.Tree use bind_assoc, pure-bind
+from FmaStoragePromotion.DeadProjection use forget, forget_twice, project_flow, project_tree, NoDeadRead, no_late, read_same, continue_projected, assign_project, store_project
+from FmaStoragePromotion.DeadControl use BodyProjection, branch_projects, block_projects, loop_projects, storage_projects
+from std.List use List
+from std.Bool use true
+from std.Option use none
+from std.Path use refl, ◌≡◌
+
+mutual
+  pub data NoDeadBody (dead : Local) : Body → Type 0 where
+    finish : NoDeadBody dead skip
+    next : (first : Statement) (rest : Body) → NoDeadStatement dead first → NoDeadBody dead rest → NoDeadBody dead (first ⨾ rest)
+
+  pub data NoDeadStatement (dead : Local) : Statement → Type 0 where
+    writing : (dst : Local) (e : Rvalue) → NoDeadRead dead e → NoDeadStatement dead (assign dst e)
+    storing : (a v : Operand) (ty : Ty) → operand_ignores dead a ≡ true → operand_ignores dead v ≡ true → NoDeadStatement dead (store (deref a ty) v)
+    allocating : (dst : Local) (ty : Ty) (body : Body) → NoDeadBody dead body → NoDeadStatement dead (with_storage dst ty body)
+    branching : (test : Operand) (a b : Body) → operand_ignores dead test ≡ true → NoDeadBody dead a → NoDeadBody dead b → NoDeadStatement dead (Statement.cond test a b)
+    blocking : (body : Body) → NoDeadBody dead body → NoDeadStatement dead (block body)
+    looping : (body : Body) → NoDeadBody dead body → NoDeadStatement dead (loop body)
+    exiting_safe : (depth : ℕ) → NoDeadStatement dead (exit depth)
+    returning_safe : (v : Operand) → operand_ignores dead v ≡ true → NoDeadStatement dead (return v)
+    marking : (n : ℕ) → NoDeadStatement dead (label n)
+    aborting_safe : (kind : AbortKind) → NoDeadStatement dead (abort kind)
+    unreachable_safe : NoDeadStatement dead unreachable
+
+no_late_statement : (dead : Local) (s : Statement) → NoDeadStatement dead s → late_method s ≡ none
+no_late_statement dead _ (writing dst e p) = no_late dead dst e p
+no_late_statement _ _ (storing _ _ _ _ _) = refl
+no_late_statement _ _ (allocating _ _ _ _) = refl
+no_late_statement _ _ (branching _ _ _ _ _ _) = refl
+no_late_statement _ _ (blocking _ _) = refl
+no_late_statement _ _ (looping _ _) = refl
+no_late_statement _ _ (exiting_safe _) = refl
+no_late_statement _ _ (returning_safe _ _) = refl
+no_late_statement _ _ (marking _) = refl
+no_late_statement _ _ (aborting_safe _) = refl
+no_late_statement _ _ unreachable_safe = refl
+
+mutual
+  pub project_body : (ctx : Context) (types : List Ty) (dead : Local) (body : Body)
+      → NoDeadBody dead body → BodyProjection ctx types dead body
+  project_body ctx types dead skip finish locals = rw (pure-bind _ _, pure-bind _ _, forget_twice dead locals) refl
+  project_body ctx types dead _ (next first rest safe later) locals =
+      let k = λ (flow : Flow). project_tree dead (and_then (run_body ctx types rest) flow) in
+      let respect : (flow : Flow) → k flow ≡ k (project_flow dead flow) =
+        elim [
+          | normally xs ↦ project_body ctx types dead rest later xs
+          | exiting d xs ↦ rw (pure-bind _ _, pure-bind _ _, forget_twice dead xs) refl
+          | returning v ↦ refl
+        ] in
+      rw (no_late_statement dead first safe,
+          bind_assoc (run_statement ctx types first locals) (and_then (run_body ctx types rest)) (λ flow. pure (project_flow dead flow)),
+          bind_assoc (run_statement ctx types first (forget dead locals)) (and_then (run_body ctx types rest)) (λ flow. pure (project_flow dead flow)))
+        (continue_projected dead (run_statement ctx types first locals)
+          (run_statement ctx types first (forget dead locals)) k respect
+          (project_statement ctx types dead first safe locals))
+
+  pub project_statement : (ctx : Context) (types : List Ty) (dead : Local) (s : Statement)
+      → NoDeadStatement dead s → (locals : Locals)
+      → project_tree dead (run_statement ctx types s locals)
+        ≡ project_tree dead (run_statement ctx types s (forget dead locals))
+  project_statement ctx types dead _ (writing dst e safe) locals = assign_project ctx types dead dst locals e safe
+  project_statement ctx types dead _ (storing a v ty ha hv) locals = store_project ctx types dead locals a v ty ha hv
+  project_statement ctx types dead _ (allocating dst ty body p) locals = storage_projects ctx types dead dst ty body (project_body ctx types dead body p) locals
+  project_statement ctx types dead _ (branching test a b safe pa pb) locals = branch_projects ctx types dead test a b safe (project_body ctx types dead a pa) (project_body ctx types dead b pb) locals
+  project_statement ctx types dead _ (blocking body p) locals = block_projects ctx types dead body (project_body ctx types dead body p) locals
+  project_statement ctx types dead _ (looping body p) locals = loop_projects ctx types dead body (project_body ctx types dead body p) locals
+  project_statement ctx types dead _ (exiting_safe _) locals = rw (pure-bind _ _, pure-bind _ _, forget_twice dead locals) refl
+  project_statement ctx types dead _ (returning_safe v p) locals = rw (read_same ctx dead locals v p) refl
+  project_statement ctx types dead _ (marking _) locals = rw (pure-bind _ _, pure-bind _ _, forget_twice dead locals) refl
+  project_statement ctx types dead _ (aborting_safe _) locals = refl
+  project_statement ctx types dead _ unreachable_safe locals = refl

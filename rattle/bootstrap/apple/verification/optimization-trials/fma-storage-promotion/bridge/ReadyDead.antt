@@ -12,6 +12,8 @@ from RattleLanguage.Syntax use Local, local_types
 from RattleLanguage.Value use Value
 from FmaStoragePromotion.DeadProjection use forget, write_dead_keeps
 from std.Option use some
+from native.Bool use eqb
+from std.Bool use true, false
 from std.Path use refl, subst, sym, ◌≡◌
 
 abbrev pub ReadyDead : {base : ℕ} → (this : Activation base) (scope : Scope this)
@@ -31,3 +33,17 @@ pub binding_preserves_ready : {base : ℕ} → (this : Activation base) (scope :
 binding_preserves_ready this scope dead old changed v memory cpu accepted ready =
     subst (λ xs. Ready this scope xs memory cpu)
       (sym (write_dead_keeps this.prepared.context (local_types this.prepared.f) dead old changed v accepted)) ready
+
+
+pub forget_ready : {base : ℕ} → (this : Activation base) (scope : Scope this)
+    (dead : Local) (locals : Locals) (memory : Memory) (cpu : Cpu Registers)
+    → Ready this scope locals memory cpu
+    → ReadyDead this scope dead locals memory cpu
+forget_ready this scope dead locals memory cpu ready = record {
+  registers = ready.registers;
+  frame = record {
+    is_laid_out = ready.frame.is_laid_out;
+    has_values = λ local value found. ready.frame.has_values local value
+      (grind_qf only found)
+  }
+}

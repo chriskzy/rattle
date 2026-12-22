@@ -8,6 +8,10 @@ pub mod SweptWhole
 pub mod CompactLayout
 pub mod CompactWhole
 pub mod DeadProjection
+pub mod IterationProjection
+pub mod DeadControl
+pub mod DeadWhole
+pub mod DeadContinuation
 pub mod DeadCandidates
 pub mod HotLayout
 pub mod HotWhole

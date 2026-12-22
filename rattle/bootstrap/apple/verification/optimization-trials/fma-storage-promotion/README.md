@@ -336,3 +336,44 @@ appending only the new theorem to the exact existing Storage proof
 (pinned backend source SHA), then checks projected storage and Ready
 cold and an expected-negative read control. It does not compile an
 experimental native executable or change any production compiler code.
+
+### Full structured dead-home projection and actual Control seam
+
+The separate checked liveness proof now covers all actual supported
+structured statements and arbitrary guarded loop unfoldings. The
+original typed allocation, binding check, pointer ownership, free and
+fault actions remain exact; only native pointer-home bytes may be
+omitted when the original value is never read. forget_ready projects
+the real Ready record without weakening any live-value, register, frame
+or memory invariant.
+
+The exact compact typed MIR scan identifies 68 globally unread storage
+bindings. generate_dead_whole.py generates whole-body structural
+certificates; all 68 have passed cold (68/0/0). A negative proof for
+actually read local 388 is rejected by not (eqb 388 388) versus true.
+This is a proof about the exact source continuation, including its
+loops and branches, rather than an observation of the hot FMA pair.
+
+begin_dead_whole reuses actual machine allocation and storage proof
+at the same PC, taking a full body projection rather than only a
+straight body. Cold4/0/0 (12,332 kernel items). The actual compiler
+storage_runs_dead_explicit proves that the retained compiled nested
+body can begin directly at that PC, using exact existing Continues,
+Matches, leaving_storage and code positions. Cold77/0/0 for the copied
+Control module (14,521 kernel items). The actual TailIndependent
+predicate covers more-body, branch jump, block, guarded loop re-entry,
+storage-free and final continuation; tail_respects and
+storage_runs_dead_from_tail discharge the explicit semantic premise
+from a certified actual continuation instead of assuming it.
+
+check_dead_whole.py rebuilds a separate proof project from the pinned
+Storage and Control source and the new proof tails. It does not modify
+the original compiler. It checks cold all actual 68, Storage, Ready and
+Control, and refuses the actual live-read negative mutation. The
+production compiler is unchanged: global selection and altered code
+position metadata still need end-to-end proof, native source replay and
+benchmark qualification. These theorem receipts make no speed claim.
+
+The final copied Control proof, including the real Tail adapter, passed
+cold82/0/0 (14,531 kernel items). The complete 68-source candidate cold
+gate admitted 68/0/0 (1,537 kernel items). No proof limits were changed.

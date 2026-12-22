@@ -1,0 +1,185 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ, zero, suc
+from RattleDenotation.Context use Context, as_bool
+from RattleDenotation.Expressions use Locals, read, begin_storage, end_storage
+from RattleDenotation.Denotation use Flow, normally, exiting, returning, run_statement, run_body, write, run_action, or_fault, after_block, after_iteration
+from RattleDenotation.Operations use Op, Call
+from RattleLanguage.Syntax use Body, Statement, Local, Operand, Ty, with_storage, block, loop
+from RattleLanguage.Value use Value
+from RattleLanguage.Options use bind
+from RattleMirOptimizer.BlockIds use map_some
+from RattleMirOptimizer.Propagate use operand_ignores
+from RattleTrees.Tree use Tree, pure, iterate, ◌>>=◌
+from RattleTrees.Node use ◌⊕◌
+from RattleTrees.Proofs.Tree use bind_assoc, pure-bind, fault-bind
+from FmaStoragePromotion.DeadProjection use forget, forget_twice, project_flow, project_tree, read_same, write_project, continue_projected, frees_then_project, free_respects_project, write_dead_keeps
+from FmaStoragePromotion.IterationProjection use project_sum, iterate_projection
+from std.Bool use true, false
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, some, none, some-injective
+from std.Path use ap, fun_ext, refl, sym, ◌∙◌, ◌≡◌
+
+abbrev pub BodyProjection : Context → List Ty → Local → Body → Type 0
+BodyProjection ctx types dead body = (locals : Locals)
+    → project_tree dead (run_body ctx types body locals)
+        ≡ project_tree dead (run_body ctx types body (forget dead locals))
+
+pub body_same_projection : (ctx : Context) (types : List Ty) (dead : Local) (body : Body)
+    → BodyProjection ctx types dead body → (a b : Locals)
+    → forget dead a ≡ forget dead b
+    → project_tree dead (run_body ctx types body a) ≡ project_tree dead (run_body ctx types body b)
+body_same_projection ctx types dead body proof a b same =
+    proof a ∙ ap (λ xs. project_tree dead (run_body ctx types body xs)) same ∙ sym (proof b)
+
+pub storage_projects : (ctx : Context) (types : List Ty) (dead dst : Local) (ty : Ty) (body : Body)
+    → BodyProjection ctx types dead body → (locals : Locals)
+    → project_tree dead (run_statement ctx types (with_storage dst ty body) locals)
+        ≡ project_tree dead (run_statement ctx types (with_storage dst ty body) (forget dead locals))
+storage_projects ctx types dead dst ty body proof locals =
+    rw (bind_assoc (run_action (begin_storage ctx ty)) _ _,
+        bind_assoc (run_action (begin_storage ctx ty)) _ _)
+      (ap (λ k. run_action (begin_storage ctx ty) >>= k)
+        (fun_ext after_pointer))
+  where
+    after_pointer : (pointer : Value)
+      → project_tree dead (or_fault (write ctx types locals dst pointer) >>= λ inner.
+          run_body ctx types body inner >>= λ flow. run_action (end_storage ctx ty pointer) >>= λ _. pure flow)
+        ≡ project_tree dead (or_fault (write ctx types (forget dead locals) dst pointer) >>= λ inner.
+          run_body ctx types body inner >>= λ flow. run_action (end_storage ctx ty pointer) >>= λ _. pure flow)
+    after_pointer pointer = check (write ctx types locals dst pointer)
+        (write ctx types (forget dead locals) dst pointer) refl refl
+        (write_project ctx types dead dst locals pointer)
+      where
+        check : (a b : Option Locals)
+          → write ctx types locals dst pointer ≡ a
+          → write ctx types (forget dead locals) dst pointer ≡ b
+          → map_some (forget dead) a ≡ map_some (forget dead) b
+          → project_tree dead (or_fault (write ctx types locals dst pointer) >>= λ inner.
+              run_body ctx types body inner >>= λ flow. run_action (end_storage ctx ty pointer) >>= λ _. pure flow)
+            ≡ project_tree dead (or_fault (write ctx types (forget dead locals) dst pointer) >>= λ inner.
+              run_body ctx types body inner >>= λ flow. run_action (end_storage ctx ty pointer) >>= λ _. pure flow)
+        check none none a b _ = rw (a,b,fault-bind _,fault-bind _) refl
+        check none (some _) _ _ never = absurd (grind_qf only never)
+        check (some _) none _ _ never = absurd (grind_qf only never)
+        check (some a) (some b) ha hb same =
+          let live : forget dead a ≡ forget dead b = some-injective _ _ same in
+          let k = frees_then_project ctx ty dead pointer in
+          let freed = run_action (end_storage ctx ty pointer) in
+          let rearrange : (flow : Flow) → ((freed >>= λ _. pure flow) >>= λ f. pure (project_flow dead f)) ≡ k flow =
+            λ flow. bind_assoc freed _ _ ∙ ap (λ f. freed >>= f) (fun_ext λ _. pure-bind _ _) in
+          rw (ha,hb,pure-bind a _,pure-bind b _,
+              bind_assoc (run_body ctx types body a) _ _,
+              bind_assoc (run_body ctx types body b) _ _)
+            (ap (λ f. run_body ctx types body a >>= f) (fun_ext rearrange)
+              ∙ continue_projected dead (run_body ctx types body a) (run_body ctx types body b) k
+                  (free_respects_project ctx ty dead pointer)
+                  (body_same_projection ctx types dead body proof a b live)
+              ∙ ap (λ f. run_body ctx types body b >>= f) (fun_ext λ flow. sym (rearrange flow)))
+
+pub branch_projects : (ctx : Context) (types : List Ty) (dead : Local) (test : Operand) (a b : Body)
+    → operand_ignores dead test ≡ true → BodyProjection ctx types dead a → BodyProjection ctx types dead b
+    → (locals : Locals)
+    → project_tree dead (run_statement ctx types (Statement.cond test a b) locals)
+        ≡ project_tree dead (run_statement ctx types (Statement.cond test a b) (forget dead locals))
+branch_projects ctx types dead test a b safe pa pb locals =
+    let test_tree = or_fault (bind (read ctx locals test) as_bool) in
+    rw (read_same ctx dead locals test safe,
+      bind_assoc test_tree _ _, bind_assoc test_tree _ _)
+      (ap (λ k. test_tree >>= k) (fun_ext (elim [ true ↦ pa locals | false ↦ pb locals ])))
+
+pub block_respects : (dead : Local) (flow : Flow)
+    → project_flow dead (after_block flow) ≡ project_flow dead (after_block (project_flow dead flow))
+block_respects dead (normally xs) = rw (forget_twice dead xs) refl
+block_respects dead (exiting zero xs) = rw (forget_twice dead xs) refl
+block_respects dead (exiting (suc d) xs) = rw (forget_twice dead xs) refl
+block_respects _ (returning _) = refl
+
+pub block_projects : (ctx : Context) (types : List Ty) (dead : Local) (body : Body)
+    → BodyProjection ctx types dead body → (locals : Locals)
+    → project_tree dead (run_statement ctx types (block body) locals)
+      ≡ project_tree dead (run_statement ctx types (block body) (forget dead locals))
+block_projects ctx types dead body proof locals =
+    let a = run_body ctx types body locals in let b = run_body ctx types body (forget dead locals) in
+    let k = λ (flow : Flow). pure (project_flow dead (after_block flow)) in
+    let rearrange = λ (flow : Flow). pure-bind (after_block flow) (λ it. pure (project_flow dead it)) in
+    rw (bind_assoc a _ _,bind_assoc b _ _)
+      (ap (λ k. a >>= k) (fun_ext rearrange)
+        ∙ continue_projected dead a b k (λ flow. ap pure (block_respects dead flow)) (proof locals)
+        ∙ ap (λ k. b >>= k) (fun_ext λ flow. sym (rearrange flow)))
+
+pub iteration_respects : (dead : Local) (flow : Flow)
+    → project_sum (forget dead) (project_flow dead) (after_iteration flow)
+      ≡ project_sum (forget dead) (project_flow dead) (after_iteration (project_flow dead flow))
+iteration_respects dead (normally xs) = rw (forget_twice dead xs) refl
+iteration_respects dead (exiting zero xs) = rw (forget_twice dead xs) refl
+iteration_respects dead (exiting (suc d) xs) = rw (forget_twice dead xs) refl
+iteration_respects _ (returning _) = refl
+
+pub loop_projects : (ctx : Context) (types : List Ty) (dead : Local) (body : Body)
+    → BodyProjection ctx types dead body → (locals : Locals)
+    → project_tree dead (run_statement ctx types (loop body) locals)
+      ≡ project_tree dead (run_statement ctx types (loop body) (forget dead locals))
+loop_projects ctx types dead body proof locals =
+    let step = λ (xs : Locals). run_body ctx types body xs >>= λ flow. pure (after_iteration flow) in
+    iterate_projection (forget dead) (project_flow dead) step preserves locals
+  where
+    preserves : (xs : Locals)
+      → ((run_body ctx types body xs >>= λ flow. pure (after_iteration flow)) >>= λ result. pure (project_sum (forget dead) (project_flow dead) result))
+        ≡ ((run_body ctx types body (forget dead xs) >>= λ flow. pure (after_iteration flow)) >>= λ result. pure (project_sum (forget dead) (project_flow dead) result))
+    preserves xs =
+      let a = run_body ctx types body xs in let b = run_body ctx types body (forget dead xs) in
+      let finish = λ (result : Locals ⊎ Flow). pure (project_sum (forget dead) (project_flow dead) result) in
+      let k = λ (flow : Flow). finish (after_iteration flow) in
+      let rearrange = λ (flow : Flow). pure-bind (after_iteration flow) finish in
+      rw (bind_assoc a _ finish,bind_assoc b _ finish)
+        (ap (λ f. a >>= f) (fun_ext rearrange)
+          ∙ continue_projected dead a b k (λ flow. ap pure (iteration_respects dead flow)) (proof xs)
+          ∙ ap (λ f. b >>= f) (fun_ext λ flow. sym (rearrange flow)))
+
+-- The semantic binding write is still type-checked. It is only forgotten
+-- after success, and the exact allocated pointer is used for the original
+-- free action on every exit. Thus this is not an allocation-elimination rule.
+pub dead_storage_after_pointer_whole : (ctx : Context) (types : List Ty) (dead : Local) (ty : Ty)
+    (locals : Locals) (body : Body) (pointer : Value) → BodyProjection ctx types dead body
+    → project_tree dead (
+      or_fault (write ctx types locals dead pointer) >>= λ inner.
+      run_body ctx types body inner >>= λ flow.
+      run_action (end_storage ctx ty pointer) >>= λ _. pure flow)
+      ≡ (or_fault (write ctx types locals dead pointer) >>= λ _.
+          run_body ctx types body (forget dead locals) >>= frees_then_project ctx ty dead pointer)
+dead_storage_after_pointer_whole ctx types dead ty locals body pointer safe =
+    check (write ctx types locals dead pointer) refl
+  where
+    check : (found : Option Locals) → write ctx types locals dead pointer ≡ found
+      → project_tree dead (
+        or_fault (write ctx types locals dead pointer) >>= λ inner.
+        run_body ctx types body inner >>= λ flow.
+        run_action (end_storage ctx ty pointer) >>= λ _. pure flow)
+        ≡ (or_fault (write ctx types locals dead pointer) >>= λ _.
+            run_body ctx types body (forget dead locals) >>= frees_then_project ctx ty dead pointer)
+    check none found = rw (found, fault-bind _, fault-bind _, fault-bind _) refl
+    check (some inner) found =
+      let projected = write_dead_keeps ctx types dead locals inner pointer found in
+      let same : project_tree dead (run_body ctx types body inner)
+          ≡ project_tree dead (run_body ctx types body (forget dead locals)) =
+        safe inner
+          ∙ ap (λ xs. project_tree dead (run_body ctx types body xs)) projected in
+      rw (found, pure-bind _ _, pure-bind _ _,
+          bind_assoc (run_body ctx types body inner) (λ flow. run_action (end_storage ctx ty pointer) >>= λ _. pure flow) (λ flow. pure (project_flow dead flow)))
+        (ap (λ k. run_body ctx types body inner >>= k)
+            (fun_ext λ flow. rw (bind_assoc _ _ _, pure-bind _ _) refl)
+          ∙ continue_projected dead (run_body ctx types body inner)
+              (run_body ctx types body (forget dead locals)) (frees_then_project ctx ty dead pointer)
+              (free_respects_project ctx ty dead pointer) same)
+
+pub dead_storage_project_whole : (ctx : Context) (types : List Ty) (dead : Local) (ty : Ty)
+    (locals : Locals) (body : Body) → BodyProjection ctx types dead body
+    → project_tree dead (run_statement ctx types (with_storage dead ty body) locals)
+      ≡ (run_action (begin_storage ctx ty) >>= λ pointer.
+          or_fault (write ctx types locals dead pointer) >>= λ _.
+          run_body ctx types body (forget dead locals) >>= frees_then_project ctx ty dead pointer)
+dead_storage_project_whole ctx types dead ty locals body safe =
+    rw (bind_assoc (run_action (begin_storage ctx ty)) _ _)
+      (ap (λ k. run_action (begin_storage ctx ty) >>= k)
+        (fun_ext λ pointer. dead_storage_after_pointer_whole ctx types dead ty locals body pointer safe))

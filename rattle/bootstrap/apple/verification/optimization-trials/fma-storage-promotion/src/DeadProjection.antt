@@ -7,7 +7,7 @@ from RattleDenotation.Expressions use Locals, update, read, evaluate, store_acti
 from RattleDenotation.Denotation use write, Flow, normally, exiting, returning, run_statement, finish_with, or_fault, run_body, and_then, run_action
 from RattleDenotation.Operations use Op, Call
 from RattleDenotation.Tables use late_method
-from RattleLanguage.Syntax use Local, Operand, Rvalue, Ty, Mode, BinaryOp, Body, copy, constant, operand, binary, mul_add, load, deref, assign, skip, store, with_storage, ◌⨾◌
+from RattleLanguage.Syntax use Local, Operand, Rvalue, Ty, Mode, BinaryOp, UnaryOp, Intrinsic, Body, copy, constant, operand, binary, unary, mul_add, bit_cast, truncating_cast, rounding_cast, intrinsic, black_box, load, deref, assign, skip, store, with_storage, ◌⨾◌
 from RattleLanguage.Value use Value
 from RattleLanguage.Options use bind, only_if
 from RattleMirOptimizer.Propagate use operand_ignores
@@ -18,7 +18,7 @@ from RattleTrees.Proofs.Tree use bind_assoc, pure-bind, fault-bind
 from native.Bool use eqb
 from native.List use get_elem?
 from std.Bool use Bool, cond, false, true
-from std.List use List
+from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some, some-injective
 from std.Path use refl, fun_ext, ap, sym, ◌∙◌, ◌≡◌
 
@@ -50,6 +50,16 @@ pub data NoDeadRead (dead : Local) : Rvalue → Type 0 where
   fused_safe : (mode : Mode) (ty : Ty) (a b c : Operand)
       → operand_ignores dead a ≡ true → operand_ignores dead b ≡ true → operand_ignores dead c ≡ true
       → NoDeadRead dead (mul_add mode ty a b c)
+  unary_safe : (op : UnaryOp) (ty : Ty) (a : Operand)
+      → operand_ignores dead a ≡ true → NoDeadRead dead (unary op ty a)
+  bits_safe : (from to : Ty) (a : Operand)
+      → operand_ignores dead a ≡ true → NoDeadRead dead (bit_cast from to a)
+  truncate_safe : (from to : Ty) (a : Operand)
+      → operand_ignores dead a ≡ true → NoDeadRead dead (truncating_cast from to a)
+  round_safe : (mode : Mode) (from to : Ty) (a : Operand)
+      → operand_ignores dead a ≡ true → NoDeadRead dead (rounding_cast mode from to a)
+  box_safe : (ty : Ty) (a : Operand)
+      → operand_ignores dead a ≡ true → NoDeadRead dead (intrinsic (black_box ty) [ a ])
   load_safe : (a : Operand) (ty : Ty)
       → operand_ignores dead a ≡ true → NoDeadRead dead (load (deref a ty))
 
@@ -60,6 +70,11 @@ eval_same ctx dead locals _ (binary_safe op ty a b ha hb) =
     rw (read_same ctx dead locals a ha, read_same ctx dead locals b hb) refl
 eval_same ctx dead locals _ (fused_safe mode ty a b c ha hb hc) =
     rw (read_same ctx dead locals a ha, read_same ctx dead locals b hb, read_same ctx dead locals c hc) refl
+eval_same ctx dead locals _ (unary_safe op ty a ok) = rw (read_same ctx dead locals a ok) refl
+eval_same ctx dead locals _ (bits_safe from to a ok) = rw (read_same ctx dead locals a ok) refl
+eval_same ctx dead locals _ (truncate_safe from to a ok) = rw (read_same ctx dead locals a ok) refl
+eval_same ctx dead locals _ (round_safe mode from to a ok) = rw (read_same ctx dead locals a ok) refl
+eval_same ctx dead locals _ (box_safe ty a ok) = rw (read_same ctx dead locals a ok) refl
 eval_same ctx dead locals _ (load_safe a ty ok) = rw (read_same ctx dead locals a ok) refl
 
 pub write_project : (ctx : Context) (types : List Ty) (dead dst : Local) (locals : Locals) (v : Value)
@@ -179,6 +194,11 @@ pub no_late : (dead dst : Local) (e : Rvalue) → NoDeadRead dead e → late_met
 no_late _ _ _ (copy_safe _ _) = refl
 no_late _ _ _ (binary_safe _ _ _ _ _ _) = refl
 no_late _ _ _ (fused_safe _ _ _ _ _ _ _ _) = refl
+no_late _ _ _ (unary_safe _ _ _ _) = refl
+no_late _ _ _ (bits_safe _ _ _ _) = refl
+no_late _ _ _ (truncate_safe _ _ _ _) = refl
+no_late _ _ _ (round_safe _ _ _ _ _) = refl
+no_late _ _ _ (box_safe _ _ _) = refl
 no_late _ _ _ (load_safe _ _ _) = refl
 
 pub data NoDeadStraight (dead : Local) : Body → Type 0 where
