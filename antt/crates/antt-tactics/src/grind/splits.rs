@@ -103,6 +103,24 @@ impl Search<'_, '_, '_> {
         };
         let (premise, awaited) = (self.a_premise_asks(), self.awaited());
         let [asked, premise] = [asked, premise].map(|it| self.unless_made(it, goal));
+        // In a facts-only goal, split a unique binary input that a match
+        // directly awaits before trying to invert derived comparisons.
+        // Neither constructor adds fields, and no extra budget is allocated.
+        if self.ground && self.way.path.is_empty() && !self.witnesses.by_name.0 {
+            let mut early = None;
+            for n in awaited.iter().copied() {
+                if matches!(self.head(n), Head::Var(..)) && self.has_two_constants(n) {
+                    if early.is_some_and(|other| !self.same(n, other)) {
+                        early = None;
+                        break;
+                    }
+                    early = Some(n);
+                }
+            }
+            if let Some(n) = early {
+                return Ok(Next::Split(Split::Term(n), true));
+            }
+        }
         if self.bound_all_cases(goal, &sums, &awaited)? {
             return Ok(Next::More);
         } else if !self.witnesses.by_name.0
