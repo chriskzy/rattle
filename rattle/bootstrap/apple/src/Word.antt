@@ -3111,6 +3111,9 @@ pub record Hints : Type 0 where
   next : ℕ
   names : ℕ → String
   known : ℕ → Option ℕ
+  -- Reordering a terminal sum for exact MADD must not rewrite other local
+  -- expressions: their range/MIR facts refer to the original operand order.
+  terminal_comm : ℕ → String
   pub depth : ℕ
   pub lets : String
   pub close_lets : String
@@ -3213,6 +3216,7 @@ empty_hints = record {
   next = 0;
   names = number;
   known = λ _. none;
+  terminal_comm = λ _. "";
   depth = 0;
   lets = "";
   close_lets = "";
@@ -3292,6 +3296,7 @@ rebind hints dest kind value = record hints {
   next = suc hints.next;
   names = λ reg. cond (eqb reg dest) (number hints.next) (hints.names reg);
   known = λ reg. cond (eqb reg dest) value (hints.known reg);
+  terminal_comm = λ reg. cond (eqb reg dest) "" (hints.terminal_comm reg);
 }
 
 -- Restore one register's interpretation after a use with a different width.
@@ -3300,6 +3305,7 @@ restore_reg hints original reg = record hints {
   kinds = λ r. cond (eqb r reg) (original.kinds r) (hints.kinds r);
   names = λ r. cond (eqb r reg) (original.names r) (hints.names r);
   known = λ r. cond (eqb r reg) (original.known r) (hints.known r);
+  terminal_comm = λ r. cond (eqb r reg) (original.terminal_comm r) (hints.terminal_comm r);
 }
 
 abbrev pub copy : Hints → (dest src : ℕ) → Hints
@@ -3307,6 +3313,7 @@ copy hints dest src = record hints {
   kinds = λ reg. cond (eqb reg dest) (hints.kinds src) (hints.kinds reg);
   names = λ reg. cond (eqb reg dest) (hints.names src) (hints.names reg);
   known = λ reg. cond (eqb reg dest) (hints.known src) (hints.known reg);
+  terminal_comm = λ reg. cond (eqb reg dest) (hints.terminal_comm src) (hints.terminal_comm reg);
 }
 
 abbrev pub parallel : Hints → List (ℕ × ℕ) → Hints
@@ -3318,6 +3325,7 @@ parallel hints copies = go copies hints
       kinds = λ reg. cond (eqb reg dest) (hints.kinds src) (current.kinds reg);
       names = λ reg. cond (eqb reg dest) (hints.names src) (current.names reg);
       known = λ reg. cond (eqb reg dest) (hints.known src) (current.known reg);
+      terminal_comm = λ reg. cond (eqb reg dest) (hints.terminal_comm src) (current.terminal_comm reg);
     })
 
 abbrev pub literal : Hints → (dest : ℕ) → ScalarKind → ℕ → Hints
@@ -3499,6 +3507,12 @@ binary hints (k_int ty) op dest left right =
       lets = hints.lets ++ extra ++ binding (k_int ty) i expr bound;
       machine = hints.machine ++ m_laws ++ machine_facts (k_int ty) i;
       mir = hints.mir ++ r_laws ++ mir_facts (k_int ty) i;
+      terminal_comm = λ reg. cond (eqb reg dest)
+        (cond is_narrow "" (elim op [
+          | add strict ↦ ", native.Nat.add_comm " ++ pair
+          | add wrapping ↦ ", native.Nat.add_comm " ++ pair
+          | _ ↦ ""
+        ])) (hints.terminal_comm reg);
     })
 
     symbolic_unsigned : Option Hints
@@ -3547,10 +3561,8 @@ binary hints (k_int ty) op dest left right =
                 ("let mask" ++ i ++ " = native.Bits.bit_and-le_right " ++ pair ++ " in let left"
                   ++ i ++ " = native.Bits.bit_and-le_left " ++ pair ++ " in ")
                 "" ""
-          | add strict ↦ step ("N.◌+◌ " ++ pair) "omega" ""
-              (cond is_narrow "" (", native.Nat.add_comm " ++ pair)) ""
-          | add wrapping ↦ step ("N.◌%◌ (N.◌+◌ " ++ pair ++ ") " ++ size) "omega" ""
-              (umr ++ cond is_narrow "" (", native.Nat.add_comm " ++ pair)) ""
+          | add strict ↦ step ("N.◌+◌ " ++ pair) "omega" "" "" ""
+          | add wrapping ↦ step ("N.◌%◌ (N.◌+◌ " ++ pair ++ ") " ++ size) "omega" "" umr ""
           | mul strict ↦ step ("N.◌*◌ " ++ pair) "grind" "" "" ""
           | mul wrapping ↦ step ("N.◌%◌ (N.◌*◌ " ++ pair ++ ") " ++ size) "omega" "" umr ""
           | sub strict ↦
@@ -4788,7 +4800,7 @@ proof hints (some (_, reg)) =
     let i = hints.names reg in
     let machine =
       ", simp (native.Bits.zero-bit_or, RattleApple.Word.mod64_mod32, native.Nat.mod-mod"
-      ++ hints.machine ++ ") steps 50000000" in
+      ++ hints.machine ++ hints.terminal_comm reg ++ ") steps 50000000" in
     hints.lets ++ "(x" ++ i ++ ", b" ++ i ++ machine ++ ", simp (" ++ tree_laws ++ hints.mir
     ++ ") steps 50000000)" ++ hints.close_lets
 
