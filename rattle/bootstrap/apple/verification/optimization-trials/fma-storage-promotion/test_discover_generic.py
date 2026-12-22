@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: LicenseRef-MITNC-1.0
 import unittest
+import discover_generic as dg
 from discover_generic import discover
 
 TYPES=["M.non_null","M.float binary32","M.float binary32","M.int M.u8"]
@@ -34,4 +35,25 @@ class Discovery(unittest.TestCase):
         self.assertEqual(discover(seq("(M.assign 3 (M.operand (M.constant (M.int M.u8) 37)))"),TYPES)[0],[])
     def test_unsupported_control(self):
         with self.assertRaises(ValueError):discover(seq("(M.switch M.skip M.skip)"),TYPES)
+
+class IntegerDiscovery(unittest.TestCase):
+    def setUp(self):
+        self.inttypes=[t.replace("M.float binary32","M.int M.u32") for t in TYPES]
+        self.iload=LOAD.replace("M.float binary32","M.int M.u32")
+        self.istore=STORE.replace("M.float binary32","M.int M.u32")
+        dg.ALL_SCALARS=True
+    def tearDown(self):dg.ALL_SCALARS=False
+    def scoped(self,*stmts):return f"(M.with_storage 0 (M.int M.u32) {seq(*stmts)})"
+    def test_exact_integer_nonescaping(self):
+        selected,_,_,reads,writes=discover(seq(self.scoped(self.istore,self.iload)),self.inttypes)
+        self.assertEqual(selected,[0]);self.assertEqual(reads[0],1);self.assertEqual(writes[0],1)
+    def test_integer_default_unchanged(self):
+        dg.ALL_SCALARS=False
+        self.assertEqual(discover(seq(self.scoped(self.istore,self.iload)),self.inttypes)[0],[])
+    def test_integer_escape(self):
+        self.assertEqual(discover(seq(self.scoped(self.istore,self.iload,ESCAPE)),self.inttypes)[0],[])
+    def test_integer_wrong_type(self):
+        self.assertEqual(discover(seq(self.scoped(self.istore,self.iload,LOAD)),self.inttypes)[0],[])
+    def test_integer_out_of_scope(self):
+        self.assertEqual(discover(seq(self.scoped(self.istore,self.iload),self.iload),self.inttypes)[0],[])
 if __name__=="__main__":unittest.main()

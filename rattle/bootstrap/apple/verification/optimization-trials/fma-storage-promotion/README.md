@@ -529,3 +529,23 @@ The exact guarded wrapper changed only its private checkout's gate; the
 tracked gate remains disabled. Earlier paired 5–6% additional CPU/wall
 improvement is therefore evidence for these exact bytes. No generic full
 O3, source contract, mmap, or Rust parity claim.
+### Additional typed scalar-home candidate (unqualified generator)
+
+The new explicit auto-all-storage / auto-all-scalars replay options
+extend the finite promoted-storage type choices to fixed U32/U64 in
+addition to F32/F64, and optionally extend stable operand substitutions
+to ordinary integer arithmetic and typed bit/truncating casts. Neither
+operation changes the order of evaluation or invents arithmetic
+identities. Default existing FP replay choices are unchanged. Unsupported
+types, escaped or overwritten pointers, and mismatched dereferences
+remain conservative refusals. Integer detector tests and old controls
+pass12/12.
+
+On the preserved actual FMA source, the generator identifies 150 private
+candidate storage bindings (82 more integer homes than the existing
+68 floating homes), 131 adjacent assignment joins, 50 stable operand
+groups, 116 dead-copy eliminations and compacts 640→378 homes. The
+generated source candidate has 150 unread storage targets (92 in its
+hot loop). These are generator receipts ONLY; the actual typed Layout,
+Promotion, whole-program source transfer, signed native image and
+runtime regressions must be checked before any semantic or speed claim.

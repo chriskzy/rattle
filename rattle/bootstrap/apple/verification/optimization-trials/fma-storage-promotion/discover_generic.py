@@ -13,6 +13,13 @@ from collections import Counter
 import argparse, hashlib, json, re, sys
 
 HERE = Path(__file__).resolve().parent
+ALL_SCALARS=False
+FP_TYPES={"(M.float binary32)":"binary32","(M.float binary64)":"binary64"}
+SCALAR_TYPES={"(M.float binary32)":"f32_kind","(M.float binary64)":"f64_kind",
+              "(M.int M.u32)":"u32_kind","(M.int M.u64)":"u64_kind"}
+def accepted_types():return SCALAR_TYPES if ALL_SCALARS else FP_TYPES
+def type_of_format(fmt):return next(ty for ty,f in accepted_types().items() if f==fmt)
+
 def balanced(s, start, opening="(", closing=")"):
     level = 0
     for j in range(start, len(s)):
@@ -86,14 +93,17 @@ def inspect(body,active=()):
         body=rest
 
 def place_pointer(place):
-    m=re.fullmatch(r"\(M\.deref \(M\.copy (\d+)\) \(M\.float (binary32|binary64)\)\)",place)
-    return (int(m[1]),m[2]) if m else None
+    if not place.startswith("(M.deref "):return None
+    st=parts(place)
+    if len(st)!=3 or not st[1].startswith("(M.copy "):return None
+    if st[2] not in accepted_types():return None
+    return int(parts(st[1])[1]),accepted_types()[st[2]]
 
 def discover(body,types):
     events=list(inspect(body))
     binds=Counter(i for tag,i,_,_ in events if tag=="storage")
-    formats={i:ty.split()[1][:-1] for tag,i,ty,_ in events
-             if tag=="storage" and ty in ("(M.float binary32)","(M.float binary64)")}
+    formats={i:accepted_types()[ty] for tag,i,ty,_ in events
+             if tag=="storage" and ty in accepted_types()}
     reasons={i:[] for i in formats}
     reads=Counter();writes=Counter()
     for i in formats:
@@ -140,7 +150,7 @@ def transform(body, depth=0, active=()):
     if tag=="M.with_storage":
         ptr,ty,inner=st[1:];p=int(ptr)
         if p in selected:
-            if p in seen or ty!=f"(M.float {formats[p]})":raise ValueError("inconsistent promotion scope")
+            if p in seen or ty!=type_of_format(formats[p]):raise ValueError("inconsistent promotion scope")
             seen.add(p)
             ni,pi=transform(inner,depth,(p,)+active)
             slot=f"(slot {formats[p]} {indices[p]})"
@@ -161,17 +171,17 @@ def transform(body, depth=0, active=()):
         if not place.startswith("(M.deref "):return None
         _,op,ty=parts(place)
         if not op.startswith("(M.copy "):return None
-        p=int(parts(op)[1]);return p if p in selected and ty==f"(M.float {formats[p]})" else None
+        p=int(parts(op)[1]);return p if p in selected and ty==type_of_format(formats[p]) else None
     if tag=="M.store":
         p=ptr_of(st[1])
         if p is not None:
-            slot=f"(slot {formats[p]} {indices[p]})";ty=f"(M.float {formats[p]})";pos=active.index(p)
+            slot=f"(slot {formats[p]} {indices[p]})";ty=type_of_format(formats[p]);pos=active.index(p)
             a=f"(M.assign {indices[p]} (M.operand {st[2]}))"
             return seq(a,nr),f"(storing {st[2]} (M.seq {a} M.skip) refl (the_storage {ty} {slot} {pos} refl refl refl) tt refl {pr} refl)"
     if tag=="M.assign" and st[2].startswith("(M.load "):
         p=ptr_of(parts(st[2])[1])
         if p is not None:
-            slot=f"(slot {formats[p]} {indices[p]})";ty=f"(M.float {formats[p]})";pos=active.index(p)
+            slot=f"(slot {formats[p]} {indices[p]})";ty=type_of_format(formats[p]);pos=active.index(p)
             a=f"(M.assign {st[1]} (M.operand (M.copy {indices[p]})))"
             return seq(a,nr),f"(loading {st[1]} (M.seq {a} M.skip) refl (the_storage {ty} {slot} {pos} refl refl refl) tt refl {pr} refl)"
     if tag not in ("M.assign","M.store","M.vector","M.bulk","M.call","M.read_constant","M.label"):raise ValueError("unsupported statement "+tag)
@@ -203,6 +213,16 @@ types = local_types old
     # Reuse generic list-layout proof, instantiating only the discovered
     # finite table. It proves each local type, fresh range and injectivity.
     layout=(HERE/"src/AllLayout.antt").read_text()
+    if ALL_SCALARS:
+        layout=layout.replace("from RattleLanguage.Syntax use Ty, Local","from RattleLanguage.Syntax use Ty, Local, u32, u64")
+        layout=layout.replace("pub record Entry : Type 0 where",'pub data ScalarKind : Type 0 where\n  f32_kind f64_kind u32_kind u64_kind : ScalarKind\n\nabbrev pub kind_type : ScalarKind → Ty\nkind_type f32_kind = Ty.float binary32\nkind_type f64_kind = Ty.float binary64\nkind_type u32_kind = Ty.int u32\nkind_type u64_kind = Ty.int u64\n\npub record Entry : Type 0 where')
+        layout=layout.replace("pub format : Format","pub format : ScalarKind").replace("Ty.float e.format","kind_type e.format")
+        layout=layout.replace("pub slot : Format","pub slot : ScalarKind").replace("scalar (Ty.float format)","scalar (kind_type format)")
+        begin=layout.index("  pub blank_none :");end=layout.index("\n  abbrev Good",begin)
+        blank="  pub blank_none : (kind : ScalarKind) → blank_value ctx.declarations (scalar (kind_type kind)) ≡ none\n"
+        for kind in SCALAR_TYPES.values():
+            blank+=f"  blank_none {kind} = check ctx.declarations.target.endianness refl\n    where\n      check : (e : Endianness) → ctx.declarations.target.endianness ≡ e → blank_value ctx.declarations (scalar (kind_type {kind})) ≡ none\n      check little_endian eq = rw eq refl\n      check big_endian eq = rw eq refl\n"
+        layout=layout[:begin]+blank+layout[end:]
     layout=layout.replace("FmaStoragePromotion.ActualMir","FmaGenericPromotion.Source")
     a=layout.index("entries = [");b=layout.index("\n\nabbrev pub more",a)
     # Strip the fixture's table before replacing numeric bounds.
@@ -233,6 +253,7 @@ abbrev nothing : Known
 nothing _ _ _ = false
 
 """
+    if ALL_SCALARS:header=header.replace("slot, blank_none, more","slot, blank_none, more, f32_kind, f64_kind, u32_kind, u64_kind")
     output=header+f"""abbrev pub new_body : Context → M.Body
 new_body ctx = {newbody}
 pub actual_whole_promotes : (ctx : Context) → Promotes (plan ctx) (record {{pointers = []; exits = []}}) nothing old.body (new_body ctx) nothing
@@ -249,10 +270,11 @@ actual_pass ctx = by_promoting more (new_body ctx) (actual_promotion ctx)
     (out/"antt-project.json").write_text(json.dumps(project,indent=2)+"\n")
 
 def main():
-    global selected,formats
+    global selected,formats,ALL_SCALARS
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("mir",type=Path);p.add_argument("function_id",type=int);p.add_argument("output",type=Path)
-    args=p.parse_args();out=args.output
+    p.add_argument("--all-scalars",action="store_true")
+    args=p.parse_args();ALL_SCALARS=args.all_scalars;out=args.output
     if out.exists():raise SystemExit("output must be a fresh directory")
     out.mkdir(parents=True)
     raw=args.mir.read_text()

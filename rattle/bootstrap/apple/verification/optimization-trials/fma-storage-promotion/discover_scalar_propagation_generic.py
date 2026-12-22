@@ -2,6 +2,7 @@
 from pathlib import Path
 import re,sys,json
 ROOT=Path(sys.argv[1]).resolve()
+ALL_SCALAR_OPS="--all-scalar-ops" in sys.argv[2:]
 body=(ROOT/"src/Joined.antt").read_text().split("joined ctx = record (promoted ctx) {body = ",1)[1].split("\nabbrev pub dead",1)[0].strip()[:-1]
 def balanced(s, start, opening="(", closing=")"):
     level = 0
@@ -65,6 +66,14 @@ def val_proof(value):
 group_count=0;copy_rewrites=0;fma_rewrites=0;operation_counts={}
 def scalar_terminal(value):
     f=parts(value);tag=f[0]
+    if ALL_SCALAR_OPS:
+        scalar=lambda t:t.startswith(("(M.float ","(M.int "))
+        if tag in ("M.binary","M.unary") and scalar(f[2]):
+            return f,3
+        if tag=="M.rounding_cast" and scalar(f[2]) and scalar(f[3]):
+            return f,4
+        if tag in ("M.bit_cast","M.truncating_cast","M.cast","M.saturating_cast") and scalar(f[1]) and scalar(f[2]):
+            return f,3
     if tag in ("M.mul_add","M.binary","M.unary") and f[2].startswith("(M.float "):
         return f,3
     if tag=="M.rounding_cast" and f[2].startswith("(M.float ") and f[3].startswith("(M.float "):

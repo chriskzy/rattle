@@ -6,7 +6,10 @@ ROOT = Path(sys.argv[1]).resolve()
 body = (ROOT/'src/Swept.antt').read_text().split('swept ctx = record (propagated ctx) {body = ',1)[1].split('\nabbrev pub dead',1)[0].strip()[:-1]
 types = (ROOT/'src/Source.antt').read_text().split('variables = ',1)[1].split('; body = ',1)[0].strip().split(' ∷ ')
 assert types.pop()=='[]'
-types += ['M.float '+f for f in re.findall(r'format = (binary32|binary64)',(ROOT/'src/Layout.antt').read_text().split('abbrev pub more',1)[0])]
+storage_types={'binary32':'M.float binary32','binary64':'M.float binary64',
+               'f32_kind':'M.float binary32','f64_kind':'M.float binary64',
+               'u32_kind':'M.int M.u32','u64_kind':'M.int M.u64'}
+types += [storage_types[f] for f in re.findall(r'format = ([a-z0-9_]+)',(ROOT/'src/Layout.antt').read_text().split('abbrev pub more',1)[0])]
 
 used=sorted(set(map(int,re.findall(r'\bM\.(?:assign|copy|with_storage) (\d+)\b',body))))
 assert max(used)<len(types)

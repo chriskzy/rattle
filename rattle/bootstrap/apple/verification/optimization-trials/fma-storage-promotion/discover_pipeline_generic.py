@@ -17,6 +17,7 @@ def main():
     ap.add_argument("candidate",type=Path)
     ap.add_argument("output",type=Path)
     ap.add_argument("--scalar",action="store_true",help="also propagate guarded strict scalar floating operations")
+    ap.add_argument("--all-scalar-ops",action="store_true",help="extend proved propagation to integer arithmetic and typed casts")
     args=ap.parse_args()
     primary=args.candidate.resolve();out=args.output.resolve()
     if out.exists():raise SystemExit("output must be fresh")
@@ -27,20 +28,21 @@ def main():
     helpers=HERE/"src/PropagationHelpers.antt"
     shutil.copyfile(helpers,src/"PropagationHelpers.antt")
     modules={"discover_join_generic.py":"Joined",
-        ("discover_scalar_propagation_generic.py" if args.scalar else "discover_propagation_generic.py"):"Propagated",
+        ("discover_scalar_propagation_generic.py" if args.all_scalar_ops or args.scalar else "discover_propagation_generic.py"):"Propagated",
         "discover_sweep_generic.py":"Swept",
         "discover_compact_layout_generic.py":"CompactLayout",
         "discover_compact_generic.py":"Compact"}
     try:
         with (src/"Lib.antt").open("a") as f:f.write("pub mod PropagationHelpers\n")
         for script,module in modules.items():
-            run=subprocess.run([sys.executable,str(HERE/script),str(out)],capture_output=True,text=True)
+            extra=["--all-scalar-ops"] if args.all_scalar_ops and script=="discover_scalar_propagation_generic.py" else []
+            run=subprocess.run([sys.executable,str(HERE/script),str(out),*extra],capture_output=True,text=True)
             (out/(script+".log")).write_text(run.stdout+run.stderr)
             if run.returncode:raise ValueError(f"{script} failed; see stage log")
             with (src/"Lib.antt").open("a") as f:f.write(f"pub mod {module}\n")
         stages={name:json.loads((out/(name+"-receipt.json")).read_text())
                 for name in ("join","propagation","sweep","compact")}
-        report={"status":"candidate","scalar":args.scalar,"stages":stages}
+        report={"status":"candidate","scalar":args.scalar or args.all_scalar_ops,"all_scalar_ops":args.all_scalar_ops,"stages":stages}
     except (ValueError, OSError, KeyError) as error:
         report={"status":"refused","reason":str(error)}
         # Prevent accidental use of an incomplete pipeline.

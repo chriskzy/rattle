@@ -5,7 +5,7 @@
 # are changed. Build only into a fresh isolated output directory.
 set -euo pipefail
 if [[ $# != 5 ]]; then
-  echo 'usage: replay_generic.sh <generated WORK/macos> <fresh output> <closed function id|main> <baseline|auto|auto-full|auto-scalar> <antt checker>' >&2
+  echo 'usage: replay_generic.sh <generated WORK/macos> <fresh output> <closed function id|main> <baseline|auto|auto-full|auto-scalar|auto-all-storage|auto-all-scalars> <antt checker>' >&2
   exit 2
 fi
 here=$(cd "$(dirname "$0")" && pwd -P)
@@ -26,7 +26,7 @@ PYMAIN
 )
 fi
 [[ "$id" =~ ^[0-9]+$ ]]
-case "$variant" in baseline|auto|auto-full|auto-scalar) ;; *) exit 2 ;; esac
+case "$variant" in baseline|auto|auto-full|auto-scalar|auto-all-storage|auto-all-scalars) ;; *) exit 2 ;; esac
 test ! -e "$out"
 mkdir -p "$out/src"
 out=$(cd "$out" && pwd -P)
@@ -72,7 +72,9 @@ found=[p for p in src.glob("Mir*.antt") if marker.search(p.read_text())]
 assert len(found)==1, "missing/ambiguous generated function"
 Path(sys.argv[3]).write_text(str(found[0]))
 PYGEN
-  python3 "$here/discover_generic.py" "$(cat "$out/mir-path")" "$id" "$out/discovery"
+  storage_args=()
+  if [[ "$variant" == auto-all-storage || "$variant" == auto-all-scalars ]]; then storage_args+=(--all-scalars); fi
+  python3 "$here/discover_generic.py" "$(cat "$out/mir-path")" "$id" "$out/discovery" "${storage_args[@]}"
   state=$(python3 - "$out/discovery/receipt.json" <<'PYGEN'
 import json,sys
 print(json.load(open(sys.argv[1]))["status"])
@@ -82,9 +84,10 @@ PYGEN
     project="$out/discovery"
     template="$here/bridge/AllBridge.antt"
     stage=promotion
-    if [[ "$variant" == auto-full || "$variant" == auto-scalar ]]; then
+    if [[ "$variant" == auto-full || "$variant" == auto-scalar || "$variant" == auto-all-scalars ]]; then
       args=()
       if [[ "$variant" == auto-scalar ]]; then args+=(--scalar); fi
+      if [[ "$variant" == auto-all-scalars ]]; then args+=(--all-scalar-ops); fi
       python3 "$here/discover_pipeline_generic.py" "$project" "$out/pipeline" "${args[@]}"
       pipe_state=$(python3 - "$out/pipeline/pipeline-receipt.json" <<'PYGEN'
 import json,sys
@@ -96,6 +99,7 @@ PYGEN
         template="$here/bridge/CompactBridge.antt"
         stage=full
         if [[ "$variant" == auto-scalar ]]; then stage=scalar; fi
+        if [[ "$variant" == auto-all-scalars ]]; then stage=all-scalar; fi
       else
         stage=promotion-fallback
       fi
