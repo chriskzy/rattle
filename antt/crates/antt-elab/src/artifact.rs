@@ -427,7 +427,7 @@ const SOURCE_STAMP_CRATES: &str = env!("ANTT_SOURCE_STAMP_CRATES");
 const SOURCE_STAMP_CRATES: &str = antt_source_stamp::SOURCE_STAMP_CRATES;
 
 /// Which build this process is, for the cache, and why it could not be told if it could not: a
-/// hash of the sources this crate was compiled from (`build.rs`) joined with the LINKER'S BUILD ID
+/// hash of the sources this crate was compiled from (`build.rs`) joined with the executable build identity
 /// of the running executable ([`linker_build_id`]), so that no program linked
 /// from other code shares it, and every copy of one executable does. When there is no build id
 /// to read, a stamp of this one process. Computed once per process.
@@ -448,10 +448,18 @@ fn build_stamp() -> &'static (String, Option<String>) {
     })
 }
 
-/// The running executable's build id, in hex: the linker's own hash of the file it wrote, kept in
+/// The running executable's build id, in hex (macOS instead uses the kernel's CDHash): the linker's own hash of the file it wrote, kept in
 /// a note inside the file ([`build_id_of`]). Read from the file the process was started from:
 /// `/proc/self/exe` opens that file even after a rebuild has put another at its path. `Err`: why
 /// there is none to read, and what to do about it.
+#[cfg(target_os = "macos")]
+fn linker_build_id() -> Result<String, String> {
+    antt_process_sys::executable_cdhash()
+        .map(|hash| hash.iter().map(|byte| format!("{byte:02x}")).collect())
+        .ok_or_else(|| "its running Mach-O executable has no valid code-directory hash (sign the binary and try again)".into())
+}
+
+#[cfg(not(target_os = "macos"))]
 fn linker_build_id() -> Result<String, String> {
     let mut exe = std::fs::File::open("/proc/self/exe").map_err(|e| {
         format!("it cannot open its own executable to read the build id (/proc/self/exe: {e}). antt finds its executable through /proc, as on Linux: on a system without it there is no cache")
@@ -465,6 +473,7 @@ fn linker_build_id() -> Result<String, String> {
 /// linked without a build id, and for one whose headers do not hold together. It is the note
 /// named `GNU` of type 3 in a `PT_NOTE` segment. Three reads where the first such segment holds it:
 /// the file header, the table of program headers, the segment.
+#[cfg(any(not(target_os = "macos"), test))]
 fn build_id_of(file: &mut (impl std::io::Read + std::io::Seek)) -> Option<String> {
     use std::io::SeekFrom;
     let u16_at =
@@ -519,6 +528,7 @@ fn build_id_of(file: &mut (impl std::io::Read + std::io::Seek)) -> Option<String
 
 /// The build id among `notes`. Each note has the lengths of its name and its contents and its type, four bytes each,
 /// then the name and the contents, each followed by padding up to an offset that is a multiple of `to`.
+#[cfg(any(not(target_os = "macos"), test))]
 fn build_id_among(notes: &[u8], to: usize) -> Option<String> {
     const NT_GNU_BUILD_ID: usize = 3;
     let u32_at =
@@ -6491,7 +6501,7 @@ mod header_tests {
     /// The build's stamp joins a hash of the sources with the executable's build id, and
     /// the hash covers this crate and the workspace crates it depends on, as `build.rs` reads
     /// them off the manifests: a new one changes this list, to be renewed knowingly.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", all(target_os = "macos", target_arch = "aarch64")))]
     #[test]
     fn the_build_stamp_names_sources_and_executable() {
         let (stamp, unidentified) = build_stamp();
@@ -6509,7 +6519,7 @@ mod header_tests {
         assert!(kernel_id().ends_with(stamp.as_str()));
         assert_eq!(
             SOURCE_STAMP_CRATES,
-            "antt-appendvec,antt-bytes,antt-elab,antt-formats,antt-ide,antt-judge,antt-matches,antt-refiner,antt-tactics,antt-terms,antt-text,antt-tree,antt-values",
+            "antt-appendvec,antt-bytes,antt-elab,antt-formats,antt-ide,antt-judge,antt-matches,antt-process-sys,antt-refiner,antt-tactics,antt-terms,antt-text,antt-tree,antt-values",
             "the crates build.rs hashed: this crate and its workspace dependencies, transitively, by the manifests"
         );
     }

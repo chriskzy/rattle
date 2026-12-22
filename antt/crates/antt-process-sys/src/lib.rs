@@ -102,3 +102,42 @@ pub fn pid_alive(pid: u32) -> bool {
     let r = unsafe { libc::kill(pid, 0) };
     r == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
 }
+
+/// Identify the executable actually loaded for this process, not whatever now occupies
+/// its pathname. Darwin's csops retrieves the code directory hash of the process's text
+/// vnode and architecture offset (XNU bsd/kern/kern_proc.c, CS_OPS_CDHASH).
+/// An unsigned or invalid executable is deliberately not identified.
+#[cfg(target_os = "macos")]
+pub fn executable_cdhash() -> Option<[u8; 20]> {
+    unsafe extern "C" {
+        fn csops(
+            pid: libc::pid_t,
+            ops: libc::c_uint,
+            data: *mut libc::c_void,
+            size: libc::size_t,
+        ) -> libc::c_int;
+    }
+    const CS_OPS_STATUS: libc::c_uint = 0;
+    const CS_OPS_CDHASH: libc::c_uint = 5;
+    const CS_VALID: u32 = 1;
+    let valid = || {
+        let mut flags = 0u32;
+        // SAFETY: self (pid 0), read-only status, a writable 4-byte result buffer.
+        let rc = unsafe { csops(0, CS_OPS_STATUS, (&mut flags as *mut u32).cast(), 4) };
+        rc == 0 && flags & CS_VALID != 0
+    };
+    if !valid() {
+        return None;
+    }
+    let mut hash = [0u8; 20];
+    // SAFETY: self, read-only CDHash operation, writable 20-byte buffer as required
+    // by XNU. The kernel copies to the buffer only if its exact size matches.
+    let rc = unsafe { csops(0, CS_OPS_CDHASH, hash.as_mut_ptr().cast(), hash.len()) };
+    (rc == 0 && hash.iter().any(|&byte| byte != 0) && valid()).then_some(hash)
+}
+
+#[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]
+#[test]
+fn signed_native_executable_has_a_code_directory_hash() {
+    assert!(executable_cdhash().is_some());
+}
