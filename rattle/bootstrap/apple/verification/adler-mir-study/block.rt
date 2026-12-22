@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+#[unsafe(no_mangle)]
+pub extern "C" fn adler_block(mut state:u32, mut a:u32, mut b:u32, mut remaining:u32) -> u32 {
+ while remaining > 0 {
+   state=core::intrinsics::wrapping_add::<u32>(core::intrinsics::wrapping_mul::<u32>(state,1664525),1013904223);
+   a=core::intrinsics::wrapping_add::<u32>(a,state>>24i32);
+   b=core::intrinsics::wrapping_add::<u32>(b,a);
+   remaining=remaining-1;
+ }
+ b
+}
