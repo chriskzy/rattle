@@ -96,6 +96,15 @@ add_op wide dest left right = word_bytes (sf wide + 0x0b000000 + right * 65536 +
 abbrev pub sub_op : Bool → (dest left right : ℕ) → List ℕ
 sub_op wide dest left right = word_bytes (sf wide + 0x4b000000 + right * 65536 + left * 32 + dest)
 
+-- ADD with logical-right-shifted operand; SUB with logical-left-shifted operand.
+abbrev pub add_lsr_op : Bool → (dest left right shift : ℕ) → List ℕ
+add_lsr_op wide dest left right shift =
+    word_bytes (sf wide + 0x0b400000 + right * 65536 + shift * 1024 + left * 32 + dest)
+
+abbrev pub sub_lsl_op : Bool → (dest left right shift : ℕ) → List ℕ
+sub_lsl_op wide dest left right shift =
+    word_bytes (sf wide + 0x4b000000 + right * 65536 + shift * 1024 + left * 32 + dest)
+
 abbrev pub mul_op : Bool → (dest left right : ℕ) → List ℕ
 mul_op wide dest left right = word_bytes (sf wide + 0x1b007c00 + right * 65536 + left * 32 + dest)
 
@@ -117,6 +126,12 @@ lsl_immediate wide dest src shift =
 abbrev pub lsr_immediate : Bool → (dest src shift : ℕ) → List ℕ
 lsr_immediate wide dest src shift =
     word_bytes (cond wide 0xd3400000 0x53000000
+      + shift * 65536 + (bits_of wide - 1) * 1024 + src * 32 + dest)
+
+-- SBFM alias ASR #shift, strictly 0 < shift < register width.
+abbrev pub asr_immediate : Bool → (dest src shift : ℕ) → List ℕ
+asr_immediate wide dest src shift =
+    word_bytes (cond wide 0x93400000 0x13000000
       + shift * 65536 + (bits_of wide - 1) * 1024 + src * 32 + dest)
 
 abbrev pub low_bits : Bool → (dest src shift : ℕ) → List ℕ
@@ -400,9 +415,12 @@ decode_immediate word =
             cond (ltb 0 immr && ltb immr bits &&
               eqb word (bitfield + immr * 65536 + (bits - 1) * 1024 + src * 32 + dest))
               (some (write wide dest λ x. x src / 2 ^ immr))
-              (only_if (ltb (imms + 1) bits &&
-                eqb word (bitfield + imms * 1024 + src * 32 + dest))
-                (write wide dest λ x. x src % 2 ^ (imms + 1))))))
+              (cond (ltb 0 immr && ltb immr bits &&
+                eqb word (cond wide 0x93400000 0x13000000 + immr * 65536 + (bits - 1) * 1024 + src * 32 + dest))
+                (some (write wide dest λ x. asrv_val wide (x src) immr))
+                (only_if (ltb (imms + 1) bits &&
+                  eqb word (bitfield + imms * 1024 + src * 32 + dest))
+                  (write wide dest λ x. x src % 2 ^ (imms + 1)))))))
 
 -- Arithmetic decoder correctness for all admissible register indices and
 -- immediates, not only the selected test instructions.
@@ -435,6 +453,14 @@ pub decode_lsr_immediate_sound : (wide : Bool) (dest src shift : ℕ)
         ≡ some (write wide dest λ x. x src / 2 ^ shift)
 decode_lsr_immediate_sound false dest src shift d s lo hi = grind_qf only (d,s,lo,hi)
 decode_lsr_immediate_sound true dest src shift d s lo hi = grind_qf only (d,s,lo,hi)
+
+pub decode_asr_immediate_sound : (wide : Bool) (dest src shift : ℕ)
+    → dest < 31 → src < 31 → 0 < shift → shift < bits_of wide
+    → decode_immediate (cond wide 0x93400000 0x13000000 + shift * 65536
+        + (bits_of wide - 1) * 1024 + src * 32 + dest)
+        ≡ some (write wide dest λ x. asrv_val wide (x src) shift)
+decode_asr_immediate_sound false dest src shift d s lo hi = grind_qf only (d,s,lo,hi)
+decode_asr_immediate_sound true dest src shift d s lo hi = grind_qf only (d,s,lo,hi)
 
 pub decode_low_bits_sound : (wide : Bool) (dest src shift : ℕ)
     → dest < 31 → src < 31 → 0 < shift → shift < bits_of wide
@@ -471,6 +497,33 @@ pub decode_umull_sound : (dest left right : ℕ)
         ≡ some (write true dest λ x. (x left % 2 ^ 32) * (x right % 2 ^ 32))
 decode_umull_sound dest left right d l r = grind_qf only (d,l,r)
 
+abbrev pub decode_shifted_arith : Bool → ℕ → Option Instruction
+decode_shifted_arith wide body =
+    let dest = body % 32 in
+    let left = body / 32 % 32 in
+    let right = body / 65536 % 32 in
+    let shift = body / 1024 % 64 in
+    let size = 2 ^ bits_of wide in
+    bind (only_if (ltb dest 31 && ltb left 31 && ltb right 31 && ltb 0 shift && ltb shift (bits_of wide)) tt) λ _.
+      cond (eqb body (0x0b400000 + right * 65536 + shift * 1024 + left * 32 + dest))
+        (some (write wide dest λ x. x left + x right / 2 ^ shift))
+        (only_if (eqb body (0x4b000000 + right * 65536 + shift * 1024 + left * 32 + dest))
+          (write wide dest λ x. x left + size - (x right * 2 ^ shift % size)))
+
+pub decode_add_lsr_sound : (wide : Bool) (dest left right shift : ℕ)
+    → dest < 31 → left < 31 → right < 31 → 0 < shift → shift < bits_of wide
+    → decode_shifted_arith wide (0x0b400000 + right * 65536 + shift * 1024 + left * 32 + dest)
+      ≡ some (write wide dest λ x. x left + x right / 2 ^ shift)
+decode_add_lsr_sound false dest left right shift d l r lo hi = grind_qf only (d,l,r,lo,hi)
+decode_add_lsr_sound true dest left right shift d l r lo hi = grind_qf only (d,l,r,lo,hi)
+
+pub decode_sub_lsl_sound : (wide : Bool) (dest left right shift : ℕ)
+    → dest < 31 → left < 31 → right < 31 → 0 < shift → shift < bits_of wide
+    → decode_shifted_arith wide (0x4b000000 + right * 65536 + shift * 1024 + left * 32 + dest)
+      ≡ some (write wide dest λ x. x left + 2 ^ bits_of wide - (x right * 2 ^ shift % 2 ^ bits_of wide))
+decode_sub_lsl_sound false dest left right shift d l r lo hi = grind_qf only (d,l,r,lo,hi)
+decode_sub_lsl_sound true dest left right shift d l r lo hi = grind_qf only (d,l,r,lo,hi)
+
 abbrev pub decode_data : Bool → ℕ → Option Instruction
 decode_data wide body =
     let dest = body % 32 in
@@ -496,7 +549,10 @@ decode_data wide body =
                     | some inst ↦ some inst
                     | none ↦ elim (decode_madd wide body) [
                         | some fused ↦ some fused
-                        | none ↦ decode_immediate (sf wide + body)
+                        | none ↦ elim (decode_shifted_arith wide body) [
+                            | some shifted ↦ some shifted
+                            | none ↦ decode_immediate (sf wide + body)
+                          ]
                       ]
                   ]
               ])))))
@@ -1226,3 +1282,87 @@ pub sound : (text : List ℕ) (initial : State) (result : ℕ)
 sound text initial =
     sound_run text initial.pc fuel_limit 0 text (at_start text) initial
       (sym (native.Nat.add-zero initial.pc))
+
+-- Bias negative dividends by divisor-1, then arithmetic shift. Fixed
+-- exponents keep the arithmetic solver in decidable linear arithmetic.
+-- Proof generation selects only the explicitly proved common powers.
+abbrev signed_bias_word : Bool → (x shift : ℕ) → ℕ
+signed_bias_word wide x shift =
+    let size = 2 ^ bits_of wide in
+    asrv_val wide ((x + (asrv_val wide x (bits_of wide - 1) % size) / 2 ^ (bits_of wide - shift)) % size) shift % size
+
+pub signed_div2_bias : (wide : Bool) (x : ℕ) → x < 2 ^ bits_of wide
+    → signed_bias_word wide x 1 ≡ sdiv_val wide x 2
+unfolding sdiv_val
+signed_div2_bias false x hx = grind_qf only hx
+signed_div2_bias true x hx = grind_qf only hx
+
+pub signed_div4_bias : (wide : Bool) (x : ℕ) → x < 2 ^ bits_of wide
+    → signed_bias_word wide x 2 ≡ sdiv_val wide x 4
+unfolding sdiv_val
+signed_div4_bias false x hx = grind_qf only hx
+signed_div4_bias true x hx = grind_qf only hx
+
+pub signed_div8_bias : (wide : Bool) (x : ℕ) → x < 2 ^ bits_of wide
+    → signed_bias_word wide x 3 ≡ sdiv_val wide x 8
+unfolding sdiv_val
+signed_div8_bias false x hx = grind_qf only hx
+signed_div8_bias true x hx = grind_qf only hx
+
+pub signed_div16_bias : (wide : Bool) (x : ℕ) → x < 2 ^ bits_of wide
+    → signed_bias_word wide x 4 ≡ sdiv_val wide x 16
+unfolding sdiv_val
+signed_div16_bias false x hx = grind_qf only hx
+signed_div16_bias true x hx = grind_qf only hx
+
+pub signed_div32_bias : (wide : Bool) (x : ℕ) → x < 2 ^ bits_of wide
+    → signed_bias_word wide x 5 ≡ sdiv_val wide x 32
+unfolding sdiv_val
+signed_div32_bias false x hx = grind_qf only hx
+signed_div32_bias true x hx = grind_qf only hx
+
+pub signed_div64_bias : (wide : Bool) (x : ℕ) → x < 2 ^ bits_of wide
+    → signed_bias_word wide x 6 ≡ sdiv_val wide x 64
+unfolding sdiv_val
+signed_div64_bias false x hx = grind_qf only hx
+signed_div64_bias true x hx = grind_qf only hx
+
+pub signed_div128_bias : (wide : Bool) (x : ℕ) → x < 2 ^ bits_of wide
+    → signed_bias_word wide x 7 ≡ sdiv_val wide x 128
+unfolding sdiv_val
+signed_div128_bias false x hx = grind_qf only hx
+signed_div128_bias true x hx = grind_qf only hx
+
+pub signed_div256_bias : (wide : Bool) (x : ℕ) → x < 2 ^ bits_of wide
+    → signed_bias_word wide x 8 ≡ sdiv_val wide x 256
+unfolding sdiv_val
+signed_div256_bias false x hx = grind_qf only hx
+signed_div256_bias true x hx = grind_qf only hx
+
+pub signed_div512_bias : (wide : Bool) (x : ℕ) → x < 2 ^ bits_of wide
+    → signed_bias_word wide x 9 ≡ sdiv_val wide x 512
+unfolding sdiv_val
+signed_div512_bias false x hx = grind_qf only hx
+signed_div512_bias true x hx = grind_qf only hx
+
+pub signed_div1024_bias : (wide : Bool) (x : ℕ) → x < 2 ^ bits_of wide
+    → signed_bias_word wide x 10 ≡ sdiv_val wide x 1024
+unfolding sdiv_val
+signed_div1024_bias false x hx = grind_qf only hx
+signed_div1024_bias true x hx = grind_qf only hx
+
+pub signed_div1073741824_bias : (wide : Bool) (x : ℕ) → x < 2 ^ bits_of wide
+    → signed_bias_word wide x 30 ≡ sdiv_val wide x 1073741824
+unfolding sdiv_val
+signed_div1073741824_bias false x hx = grind_qf only hx
+signed_div1073741824_bias true x hx = grind_qf only hx
+
+pub signed_div2147483648_bias_wide : (x : ℕ) → x < 2 ^ bits_of true
+    → signed_bias_word true x 31 ≡ sdiv_val true x 2147483648
+unfolding sdiv_val
+signed_div2147483648_bias_wide x hx = grind_qf only hx
+
+pub signed_div4611686018427387904_bias_wide : (x : ℕ) → x < 2 ^ bits_of true
+    → signed_bias_word true x 62 ≡ sdiv_val true x 4611686018427387904
+unfolding sdiv_val
+signed_div4611686018427387904_bias_wide x hx = grind_qf only hx

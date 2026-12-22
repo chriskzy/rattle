@@ -16,7 +16,7 @@ from RattleIntegers.Proofs.Integer use eq_of_parts, integers, negative_part-mul,
 from RattleIntegers.Proofs.Modulo use modulo-add, modulo-mul, modulo-sub
 from RattleLanguage.Bits use bit_at, from_places, rotated_right
 from RattleLanguage.Operators use exact, int_binary, quotient, wrap
-from RattleLanguage.Options use bind, is_some, only_if, ◌>>=◌
+from RattleLanguage.Options use bind, find, is_some, only_if, ◌>>=◌
 from RattleLanguage.Syntax use
     BinaryOp, IntTy, Ty, UnaryOp, add, bool, div, eq, ge, gt, i128, i16, i32, i64, i8, int, isize,
     le, lt, mul, ne, rem, rotate_left, rotate_right, shl, shr, strict, sub, u128, u16, u32, u64, u8,
@@ -3941,6 +3941,31 @@ binary_magic32 hints op dest left value = do
     let ba = "b" ++ hints.names left
     some (record h {
       machine = h.machine ++ ", RattleApple.Word.udiv" ++ number value ++ "_magic32 " ++ a ++ " " ++ ba;
+    })
+
+-- The solver certifies this bounded family of fixed powers, with a
+-- hardware SDIV fallback for other divisors including negative values.
+abbrev pub signed_power_shift : (bits value : ℕ) → Option ℕ
+signed_power_shift bits value =
+    find (λ k. ltb k (bits - 1) && eqb (2 ^ k) value)
+      [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 30, 31, 62 ]
+
+-- Signed literal metadata is sign-biased while the machine lemma
+-- equates the raw-bit bias sequence with ordinary SDIV.
+abbrev pub binary_signed_power : Hints → ScalarKind → BinaryOp → (dest left value : ℕ) → Option Hints
+binary_signed_power hints kind op dest left value = do
+    ty ← elim kind [ k_int k ↦ only_if (eqb_IntTy k i32 || eqb_IntTy k i64) k | _ ↦ none ]
+    shift ← signed_power_shift (width ty) value
+    h ← binary_literal hints kind op dest left (2 ^ (width ty - 1) + value)
+    let a = reg_expr hints left
+    let ba = "b" ++ hints.names left
+    let name = int_ty_name ty
+    let wide = cond (eqb (width ty) 64) "std.Bool.true" "std.Bool.false"
+    let variant = cond (ltb 30 shift) "_wide " (" " ++ wide ++ " ")
+    some (record h {
+      machine = h.machine ++ ", RattleApple.Arm64.signed_div" ++ number value ++ "_bias" ++ variant
+        ++ " (RattleApple.Word.raw_signed " ++ name ++ " " ++ a ++ ")"
+        ++ " (RattleApple.Word.raw_signed_lt " ++ name ++ " refl " ++ ba ++ ")";
     })
 
 abbrev pub unary : Hints → ScalarKind → UnaryOp → (dest src : ℕ) → Option Hints

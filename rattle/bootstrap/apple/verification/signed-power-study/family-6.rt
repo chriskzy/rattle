@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
+#[unsafe(no_mangle)] pub extern "C" fn div_64_k10(x:i64)->i64 { x / 1024 }
+#[unsafe(no_mangle)] pub extern "C" fn rem_64_k10(x:i64)->i64 { x % 1024 }
+#[unsafe(no_mangle)] pub extern "C" fn div_64_k30(x:i64)->i64 { x / 1073741824 }
+#[unsafe(no_mangle)] pub extern "C" fn rem_64_k30(x:i64)->i64 { x % 1073741824 }
+#[unsafe(no_mangle)] pub extern "C" fn div_64_k31(x:i64)->i64 { x / 2147483648 }
+#[unsafe(no_mangle)] pub extern "C" fn rem_64_k31(x:i64)->i64 { x % 2147483648 }
+#[unsafe(no_mangle)] pub extern "C" fn div_64_k62(x:i64)->i64 { x / 4611686018427387904 }
+#[unsafe(no_mangle)] pub extern "C" fn rem_64_k62(x:i64)->i64 { x % 4611686018427387904 }

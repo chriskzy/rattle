@@ -16,7 +16,7 @@ from RattleLanguage.Bytes use byte_number
 from RattleLanguage.Layout use layout_of
 from RattleLanguage.Layout.Rules use round_up
 from RattleLanguage.Operators use binary_mode
-from RattleLanguage.Options use any, bind, find, only_if, repeat, traverse, without, ◌>>=◌
+from RattleLanguage.Options use any, bind, is_some, find, only_if, repeat, traverse, without, ◌>>=◌
 from RattleLanguage.Syntax use
     Arms, BinaryOp, Body, Function, FunctionId, GenericArg, IntTy, Local, Operand, Place, Rvalue,
     Statement, Static, StaticId, Ty, UnaryOp, abs, add, address_of, align_from, align_of, arm,
@@ -666,7 +666,9 @@ deferred_integer state (constant ty bits) = do
       || (state.prefer_latency && eqb_kind kind (k_int u32)
           && elim (Word.magic32 bits) [ some _ ↦ true | none ↦ false ])
       || any (λ k. ltb 0 k && eqb (2 ^ k) bits) (count_from 0 (kind_width kind))
-  only_if (not state.framed && (eqb_kind kind (k_int u32) || eqb_kind kind (k_int u64))
+  only_if (not state.framed && ((eqb_kind kind (k_int u32) || eqb_kind kind (k_int u64)) ||
+          (state.prefer_latency && (eqb_kind kind (k_int i32) || eqb_kind kind (k_int i64))
+            && is_some (Word.signed_power_shift (kind_width kind) bits)))
       && fits_const state kind bits && immediate) (kind, bits)
 deferred_integer state (copy id) = do
   value ← state.locals id
@@ -742,10 +744,43 @@ power_literal_binary state kind op left source = do
     consts = λ r. cond (eqb r dest) folded (after.consts r);
   })
 
+-- Signed division by supported positive powers of two, truncating toward zero. A signed arithmetic shift
+-- alone would round negative nonmultiples toward negative infinity.
+abbrev signed_power_binary : State → ScalarKind → BinaryOp → ℕ → Operand → Option (Location × State)
+signed_power_binary state kind op left source = do
+  (rk, value) ← deferred_integer state source
+  _ ← only_if (state.prefer_latency && not state.framed && eqb_kind rk kind
+      && (eqb_kind kind (k_int i32) || eqb_kind kind (k_int i64)) && ltb left 31) tt
+  let wide = kind_is_wide kind
+  let w = kind_width kind
+  shift ← Word.signed_power_shift w value
+  (dest, after) ← fresh state
+  _ ← only_if (ltb dest 31) tt
+  let quotient = Arm64.asr_immediate wide dest left (w - 1)
+      ++ Arm64.add_lsr_op wide dest left dest (w - shift)
+      ++ Arm64.asr_immediate wide dest dest shift
+  (code, alloc) ← elim op [
+    | div strict ↦ some (quotient, after)
+    | rem strict ↦ some (quotient ++ Arm64.sub_lsl_op wide dest left dest shift, after)
+    | _ ↦ none
+  ]
+  hints ← elim alloc.hints [
+    | none ↦ some none
+    | some h ↦ do some (some (← Word.binary_signed_power h kind op dest left value))
+  ]
+  some (register kind dest, record alloc {
+    chunks = append_code state code;
+    hints = hints;
+    consts = λ r. cond (eqb r dest) none (alloc.consts r);
+  })
+
 abbrev literal_binary : State → ScalarKind → BinaryOp → ℕ → Operand → Option (Location × State)
 literal_binary state kind op left source = elim (magic_binary state kind op left source) [
   | some optimized ↦ some optimized
-  | none ↦ power_literal_binary state kind op left source
+  | none ↦ elim (signed_power_binary state kind op left source) [
+    | some optimized ↦ some optimized
+    | none ↦ power_literal_binary state kind op left source
+  ]
 ]
 
 abbrev compute : State → Rvalue → Option (Location × State)
@@ -2003,6 +2038,37 @@ retarget_magic_return (some kind) code = do
   search_magic_tail code dest left temp Word.magic32_divisors
 retarget_magic_return _ _ = none
 
+-- Exact complete signed bias leaf: rewrite the terminal result only.
+-- Reconstruct every byte to rule out any observable intervening use.
+abbrev pub retarget_signed_power_return : Option ScalarKind → List ℕ → Option (List ℕ)
+retarget_signed_power_return (some kind) code = do
+  _ ← only_if ((eqb_kind kind (k_int i32) || eqb_kind kind (k_int i64)) &&
+      (eqb (length code) 20 || eqb (length code) 24)) tt
+  first_word ← Arm64.read_word (take 4 code)
+  shift_word ← Arm64.read_word (take 4 (drop 8 code))
+  let dest = first_word % 32
+  let left = first_word / 32 % 32
+  let shift = shift_word / 65536 % 64
+  let wide = kind_is_wide kind
+  let w = kind_width kind
+  _ ← only_if (ltb 0 dest && ltb dest 16 && ltb left 31 && not (eqb dest left)
+      && ltb 0 shift && ltb shift (w - 1)) tt
+  let prefix = Arm64.asr_immediate wide dest left (w - 1)
+      ++ Arm64.add_lsr_op wide dest left dest (w - shift)
+  let quot = prefix ++ Arm64.asr_immediate wide dest dest shift
+  let finish = Arm64.move wide 0 dest ++ Arm64.ret
+  cond (same_bytes code (quot ++ finish))
+    (some (prefix ++ Arm64.asr_immediate wide 0 dest shift ++ Arm64.ret))
+    (only_if (same_bytes code (quot ++ Arm64.sub_lsl_op wide dest left dest shift ++ finish))
+      (quot ++ Arm64.sub_lsl_op wide 0 left dest shift ++ Arm64.ret))
+retarget_signed_power_return _ _ = none
+
+abbrev coalesce_signed_power_return : Option ScalarKind → List ℕ → List ℕ
+coalesce_signed_power_return kind code = elim (retarget_signed_power_return kind code) [
+  | some optimized ↦ optimized
+  | none ↦ code
+]
+
 abbrev pub coalesce_export_return : Option ScalarKind → List ℕ → List ℕ
 coalesce_export_return result code = elim (retarget_export_return result code) [
   | some optimized ↦ optimized
@@ -2176,9 +2242,10 @@ compile_export_policy prefer_latency program depth entry = do
       params = params;
       result = result;
       code = let ranged = Range.specialize 3 (Range.specialize 2 (Range.specialize 1 (flatten_chunks chunks))) in
-        coalesce_alu_result result (fuse_export_madd result (cond prefer_latency
+        let final = coalesce_alu_result result (fuse_export_madd result (cond prefer_latency
           (coalesce_latency_export_return result ranged)
-          (coalesce_export_return result ranged)));
+          (coalesce_export_return result ranged))) in
+        cond prefer_latency (coalesce_signed_power_return result final) final;
       hint = proof;
       exhaustive = false;
     })
