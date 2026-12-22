@@ -1,0 +1,118 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- A candidate frame alias records a pointer home and a fixed frame target.
+-- The execution proof, not this syntactic helper, must establish the fact.
+from Prim.Native.Nat use ℕ
+from Rattle.assembler.specs.Instructions use Bits64, Width
+from Rattle.assembler.specs.Machine use byte_count
+from RattleMini.Words use Word, Command, below, load, unary, binary, store, copy, store_long, ◌⨾◌
+from native.Bool use eqb
+from std.Bool use cond
+
+from RattleDenotation.Context use Context, concrete
+from RattleLanguage.Syntax use Body, Statement, Arms, Local, Ty,
+    assign, store as statement_store, with_storage, block, loop, cond as statement_cond,
+    switch, arm, otherwise, exit, return, label, abort, unreachable, skip, seq
+from RattleLanguage.Types use Concrete, scalar
+from RattleLanguage.Options use bind, only_if, ◌>>=◌
+from RattleMini.Control use storage_at
+from RattleMini.Frames use Plan
+from RattleMini.Objects use size, alignment
+from Prim.Native.Nat use ◌%◌, ◌+◌
+from native.Bool use leb, ltb
+from std.Bool use Bool, true, false, not, ◌&&◌, ◌||◌
+from std.Option use Option
+
+pub record FrameAlias : Type 0 where
+  pub home : ℕ
+  pub target : ℕ
+
+unfoldable pub alias_word : FrameAlias → Word → Word
+alias_word a (load Bits64 (below depth)) =
+    cond (eqb depth a.home) (below a.target) (load Bits64 (below depth))
+alias_word a (load w address) = load w (alias_word a address)
+alias_word a (unary op word) = unary op (alias_word a word)
+alias_word a (binary op first second) = binary op (alias_word a first) (alias_word a second)
+alias_word _ word = word
+
+-- Only one atomic command is substituted. A following command requires
+-- a separately maintained alias fact in its own pre-state.
+unfoldable pub alias_command : FrameAlias → Command → Command
+alias_command a (store w to word) = store w (alias_word a to) (alias_word a word)
+alias_command a (store_long to first second) = store_long (alias_word a to) (alias_word a first) (alias_word a second)
+alias_command a (copy n to src) = copy n (alias_word a to) (alias_word a src)
+alias_command _ command = command
+
+-- Conservative source-level rebinding guard. A successful test does NOT
+-- prove arbitrary memory stores disjoint from the pointer home: each
+-- command's actual address/width must separately maintain the alias fact.
+
+unfoldable mutual
+  pub immutable_body : Local → Body → Bool
+  immutable_body local skip = true
+  immutable_body local (seq first rest) = immutable_statement local first && immutable_body local rest
+
+  pub immutable_statement : Local → Statement → Bool
+  immutable_statement local (assign target _) = not (eqb local target)
+  immutable_statement _ (statement_store _ _) = true
+  immutable_statement local (with_storage pointer _ body) =
+      not (eqb local pointer) && immutable_body local body
+  immutable_statement local (block body) = immutable_body local body
+  immutable_statement local (loop body) = immutable_body local body
+  immutable_statement local (statement_cond _ left right) =
+      immutable_body local left && immutable_body local right
+  immutable_statement local (switch _ arms) = immutable_arms local arms
+  immutable_statement _ (exit _) = true
+  immutable_statement _ (return _) = true
+  immutable_statement _ (label _) = true
+  immutable_statement _ (abort _) = true
+  immutable_statement _ unreachable = true
+  -- Calls, vector/bulk, witness scopes and other unmodelled effects fail
+  -- closed. The ordinary lowering is still available for them.
+  immutable_statement _ _ = false
+
+  pub immutable_arms : Local → Arms → Bool
+  immutable_arms local (arm _ body rest) = immutable_body local body && immutable_arms local rest
+  immutable_arms local (otherwise body) = immutable_body local body
+
+abbrev pub pointer_home_type : Concrete → Bool
+pointer_home_type (scalar Ty.raw_pointer) = true
+pointer_home_type (scalar Ty.non_null) = true
+pointer_home_type _ = false
+
+unfoldable pub storage_alias_for : (context : Context) (plan : Plan) (pointer : Local)
+    → Ty → (top : ℕ) → Body → Option FrameAlias
+storage_alias_for context plan pointer ty top body = do
+    home ← plan.home pointer
+    concrete_type ← concrete context ty
+    bytes ← size context.declarations concrete_type
+    align ← alignment context.declarations concrete_type
+    let at = storage_at context top bytes align
+    only_if (pointer_home_type home.type && eqb home.size 8 && immutable_body pointer body
+      && ltb 0 align && eqb (16 % align) 0 && leb at.0 plan.limit)
+      (record { home = home.depth; target = at.0 })
+
+abbrev pub disjoint_home : FrameAlias → (depth width : ℕ) → Bool
+disjoint_home a depth width = leb (depth + 8) a.home || leb (a.home + width) depth
+
+-- Unknown or overlapping writes invalidate this alias. A caller may
+-- keep the fact only across the exact accepted command and proof.
+unfoldable pub alias_survives : FrameAlias → Command → Bool
+alias_survives a (store w (below depth) _) = disjoint_home a depth (byte_count w)
+alias_survives a (store_long (below depth) _ _) = disjoint_home a depth 16
+alias_survives a (copy n (below depth) _) = disjoint_home a depth n
+alias_survives _ _ = false
+
+-- Thread a fact along a command sequence only while the exact rewritten
+-- write interval is proved disjoint. At the first unknown effect stop
+-- substituting; no speculative fact survives an unmodelled join.
+unfoldable pub alias_sequence : FrameAlias → Command → Command
+alias_sequence a (first ⨾ rest) =
+    let rewritten = alias_command a first in
+    rewritten ⨾ cond (alias_survives a rewritten) (alias_sequence a rest) rest
+alias_sequence a command = alias_command a command
+
+-- The alias begins only after this exact 64-bit pointer-home store.
+-- Its body is a bounded command graph with the fail-closed sequence rule.
+unfoldable pub alias_binding_command : FrameAlias → Command → Command
+alias_binding_command a body =
+    store Bits64 (below a.home) (below a.target) ⨾ alias_sequence a body

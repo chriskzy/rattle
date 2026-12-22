@@ -3,7 +3,7 @@
 
 -- A with_storage block lives below the current scope and above command scratch space.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.assembler.specs.Instructions use Bits64
 from Rattle.x64_refinement.specs.Lemmas.Values use own_layout
 from RattleArm64.Step use Registers
@@ -32,11 +32,16 @@ from RattleMachine.World use plain_access
 from RattleMemory.Memory use Memory, deallocate, is_stack, new_block, pointer_into, stack
 from RattleMemory.Result use done
 from RattleMini.Code use Code
-from RattleMini.Control use begin_storage
+from RattleMini.Control use begin_storage, storage_at
 from RattleMini.Numbers use of_word
 from RattleMini.Objects use set, store_integer
 from RattleMini.Words use below, store
 from RattleMiniArm64.Commands use frame_command_code
+from RattleMiniArm64.FrameAliases use FrameAlias, storage_alias_for
+from RattleMiniArm64Proof.FrameAliases use HoldsAlias, storage_alias_sound, alias_after_binding
+from RattleMiniProof.Machine.Meaning use CanRun, after, CanCompute, value
+from Rattle.assembler.specs.Machine use load
+from Rattle.assembler.specs.Lemmas.Bytes use load_cong
 from RattleMiniArm64Proof.Addressing use memory_step
 from RattleMiniArm64Proof.Commands use size_of_frame_command_mod4
 from RattleMiniArm64Proof.Invariant use
@@ -61,7 +66,7 @@ from native.List use drop
 from std.Bool use true
 from std.List use ◌∷◌
 from std.Logic use inl, inr
-from std.Option use none, some
+from std.Option use none, some, some-injective
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
 mod _ {base : ℕ} (this : Activation base) (scope : Scope this) (goal : GoalArm64 this)
@@ -214,6 +219,8 @@ mod _ {base : ℕ} (this : Activation base) (scope : Scope this) (goal : GoalArm
           → it.inner.top ≡ depth
           → past code pc % 4 ≡ 0
           → Ready this it.inner changed later.memory t
+          → ((a : FrameAlias) → storage_alias_for this.prepared.context this.prepared.plan
+                target ty scope.top body ≡ some a → HoldsAlias (the_frame this) t.bytes a)
           → At this goal it.inner.frames
               (run_body this.prepared.context (local_types this.prepared.f) body changed
                 >>= ending this.prepared.context it rest)
@@ -227,14 +234,14 @@ mod _ {base : ℕ} (this : Activation base) (scope : Scope this) (goal : GoalArm
               locals
             >>= rest)
           h pc cpu
-  unfolding set store_integer
+  unfolding set store_integer CanRun CanCompute value
   begin target ty body code depth rest compiled placed ready then =
       let context = this.prepared.context in
       let types = local_types this.prepared.f in
       let plan = this.prepared.plan in
       let d = context.declarations in
       let order = is_ordered this in
-      let (home, word, layout, listed, is_code, typed, action, fits, place) =
+      let (home, word, layout, listed, is_code, typed, action, fits, place, shape) =
         storage_found (frame_command_code this.host.places this.prepared.plan.size) context plan (the_frame this) target ty
           scope.top depth code compiled
           (omega only (order.has_frame, order.stack_aligned, this.prepared.is_planned.is_ordered))
@@ -288,5 +295,39 @@ mod _ {base : ℕ} (this : Activation base) (scope : Scope this) (goal : GoalArm
                               omega only (placed.aligned,
                                 size_of_frame_command_mod4 this.host.places this.prepared.plan.size command)))
                             (record { registers = regs; frame = done.gives last.cpu.bytes agree })
+                            (λ a selected.
+                              let (h0, o0, n0, al0, h_eq, o_eq, n_eq, al_eq,
+                                a_home, home_size, pointer_type, immutable, positive, aligned, exact, limit) =
+                                storage_alias_sound context plan target ty scope.top body a selected in
+                              let (o1,n1,al1,o_found,n_found,al_found,shape_eq) = shape in
+                              let same_home : h0 ≡ home = some-injective _ _ (sym h_eq ∙ listed) in
+                              let same_own : o0 ≡ o1 = some-injective _ _ (sym o_eq ∙ o_found) in
+                              let same_n : n0 ≡ n1 = some-injective _ _ (sym n_eq ∙ rw (← same_own) at n_found) in
+                              let same_al : al0 ≡ al1 = some-injective _ _ (sym al_eq ∙ rw (← same_own) at al_found) in
+                              let pair_eq : (depth, word) ≡ (a.target, below a.target) =
+                                sym shape_eq ∙ ap (λ n. storage_at context scope.top n al1) (sym same_n)
+                                  ∙ ap (λ align. storage_at context scope.top n0 align) (sym same_al) ∙ exact in
+                              let command_eq : command ≡ store Bits64 (below a.home) (below a.target) =
+                                grind_qf only (same_home,a_home,pair_eq) in
+                              let can_alias : CanRun (the_frame this) (RattleMiniArm64Proof.Invariant.rights_in this later)
+                                  cpu.bytes (store Bits64 (below a.home) (below a.target)) =
+                                subst (CanRun (the_frame this) (RattleMiniArm64Proof.Invariant.rights_in this later) cpu.bytes)
+                                  command_eq done.can_run in
+                              let fixed = alias_after_binding (the_frame this) cpu.bytes a can_alias.0 can_alias.1
+                                (omega only order.is_low) in
+                              let home_facts = this.prepared.is_planned.is_home target home listed in
+                              let dst = frame_pointer this - a.home in
+                              let agrees : load 8 dst last.cpu.bytes ≡ load 8 dst (after (the_frame this) command cpu.bytes) =
+                                load_cong 8 dst dst (after (the_frame this) command cpu.bytes) last.cpu.bytes
+                                  λ i inside.
+                                    ap (λ v. v % 256) (agree (dst + i)
+                                      (grind_qf only (order.has_frame, order.has_plan, home_facts.7,
+                                        same_home,a_home,inside))) in
+                              record {
+                                home_inside = fixed.home_inside;
+                                target_inside = fixed.target_inside;
+                                holds = agrees ∙ ap (λ bs. load 8 dst bs)
+                                  (ap (λ c. after (the_frame this) c cpu.bytes) command_eq) ∙ fixed.holds;
+                              })
                             last (meta.thread ∙ thread) (meta.memory ∙ mem) (meta.frames ∙ frames)
                             (meta.touched ∙ touched) refl (rw is_code at done_pc)))

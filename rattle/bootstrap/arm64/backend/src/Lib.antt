@@ -16,3 +16,5 @@ pub mod Index
 pub mod Survey
 
 pub mod FrameOffsets
+
+pub mod FrameAliases

@@ -1,0 +1,405 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Exact value/permission equivalence for frame-local aliases.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌^◌, ◌≤◌, ◌<◌
+from Rattle.assembler.specs.Instructions use Bits8, Bits16, Bits32, Bits64
+from Rattle.assembler.specs.Machine use load, stored, byte_count
+from Rattle.assembler.specs.Lemmas.Bytes use load_unchanged, stored_writes, load-stored, load_cong
+from RattleMini.Words use Word, Command, below, load as word_load, unary, binary, store, store_long, copy, ◌⨾◌
+from RattleMiniArm64.FrameAliases use FrameAlias, alias_word, alias_command, alias_survives, disjoint_home, alias_sequence, alias_binding_command, storage_alias_for, immutable_body, pointer_home_type
+from RattleMiniArm64.Commands use frame_command_code
+from RattleMini.Frames use temporary_bytes, Plan, Home
+from RattleMini.Control use storage_at, begin_storage
+from RattleMini.Code use Code
+from RattleMini.Objects use size, alignment
+from RattleDenotation.Context use Context, concrete
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Syntax use Local, Ty, Body
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from std.Option use some
+from RattleMiniArm64Proof.Commands use Ends, frame_command_runs
+from RattleMiniArm64Proof.A64.State use IsAt, Station
+from RattleMiniArm64Proof.Placed use AtArm64
+from RattleMiniArm64Proof.Step use Runs, SameMeta
+from RattleArm64.Processor use Abi, arm64
+from RattleFunction.Processor use Setting
+from RattleFunction.Simulation use State
+from RattleFunction.Proofs.Blocks use by_test
+from RattleMiniProof.Machine.Meaning use Frame, Rights, CanCompute, CanRun, after, value, joined
+from native.Bool use eqb
+from native.Nat use mod-eq_of_lt
+from std.Logic use ◌⊎◌, inl, inr
+from std.Bool use true, cond
+from native.Bool use leb
+from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
+
+from RattleLanguage.Syntax use assign, operand, constant, int, u64, with_storage, block, skip, seq
+from RattleMini.Words use number
+from std.Bool use false
+
+pub record HoldsAlias (frame : Frame) (bytes : ℕ → ℕ) (a : FrameAlias) : Type 0 where
+  pub home_inside : a.home ≤ frame.pointer
+  pub target_inside : a.target ≤ frame.pointer
+  pub holds : load 8 (frame.pointer - a.home) bytes ≡ frame.pointer - a.target
+
+pub alias_value : (frame : Frame) (bytes : ℕ → ℕ) (a : FrameAlias) → HoldsAlias frame bytes a
+    → (word : Word) → value frame bytes (alias_word a word) ≡ value frame bytes word
+unfolding alias_word value
+alias_value frame bytes a fact (word_load Bits64 (below depth)) =
+    by_test (eqb depth a.home)
+      (λ same. grind_qf only (same, fact.holds))
+      λ other. grind_qf only other
+alias_value frame bytes a fact (word_load Bits8 address) =
+    ap (λ addr. load 1 addr bytes) (alias_value frame bytes a fact address)
+alias_value frame bytes a fact (word_load Bits16 address) =
+    ap (λ addr. load 2 addr bytes) (alias_value frame bytes a fact address)
+alias_value frame bytes a fact (word_load Bits32 address) =
+    ap (λ addr. load 4 addr bytes) (alias_value frame bytes a fact address)
+alias_value frame bytes a fact (word_load Bits64 address) =
+    ap (λ addr. load 8 addr bytes) (alias_value frame bytes a fact address)
+alias_value frame bytes a fact (unary op word) = rw (alias_value frame bytes a fact word) refl
+alias_value frame bytes a fact (binary op first second) =
+    rw (alias_value frame bytes a fact first, alias_value frame bytes a fact second) refl
+alias_value _ _ _ _ _ = refl
+
+pub alias_computes : (frame : Frame) (rights : Rights) (bytes : ℕ → ℕ) (a : FrameAlias)
+    → HoldsAlias frame bytes a
+    → (word : Word) → CanCompute frame rights bytes word
+    → CanCompute frame rights bytes (alias_word a word)
+unfolding alias_word CanCompute value
+alias_computes frame rights bytes a fact (word_load Bits64 (below depth)) can =
+    by_test (eqb depth a.home)
+      (λ same. rw same fact.target_inside)
+      λ other. rw other can
+alias_computes frame rights bytes a fact (word_load Bits8 address) can =
+    (alias_computes frame rights bytes a fact address can.0,
+      rw (alias_value frame bytes a fact address) can.1)
+alias_computes frame rights bytes a fact (word_load Bits16 address) can =
+    (alias_computes frame rights bytes a fact address can.0,
+      rw (alias_value frame bytes a fact address) can.1)
+alias_computes frame rights bytes a fact (word_load Bits32 address) can =
+    (alias_computes frame rights bytes a fact address can.0,
+      rw (alias_value frame bytes a fact address) can.1)
+alias_computes frame rights bytes a fact (word_load Bits64 address) can =
+    (alias_computes frame rights bytes a fact address can.0,
+      rw (alias_value frame bytes a fact address) can.1)
+alias_computes frame rights bytes a fact (unary op word) can =
+    alias_computes frame rights bytes a fact word can
+alias_computes frame rights bytes a fact (binary op first second) can =
+    (alias_computes frame rights bytes a fact first can.0,
+     alias_computes frame rights bytes a fact second can.1,
+     rw (alias_value frame bytes a fact second) can.2)
+alias_computes _ _ _ _ _ _ can = can
+
+-- The storage-pointer write establishes the fact with exactly 64 bits.
+-- The logical storage scope must separately establish this is its real home
+-- and target; the equation alone is not permission to invent a pointer.
+pub alias_after_binding : (frame : Frame) (bytes : ℕ → ℕ) (a : FrameAlias)
+    → a.home ≤ frame.pointer → a.target ≤ frame.pointer → frame.pointer < 2 ^ 64
+    → HoldsAlias frame
+        (after frame (store Bits64 (below a.home) (below a.target)) bytes) a
+unfolding after value
+alias_after_binding frame bytes a home target low = record {
+  home_inside = home;
+  target_inside = target;
+  holds = load-stored 8 (frame.pointer - a.home) (frame.pointer - a.target) bytes
+    ∙ mod-eq_of_lt (omega only low);
+}
+
+-- Preservation requires an exact disjoint write interval. Overlapping
+-- writes have no theorem and must invalidate the fact.
+pub alias_after_disjoint_store : (frame : Frame) (bytes : ℕ → ℕ) (a : FrameAlias)
+    → HoldsAlias frame bytes a
+    → (n dst word : ℕ)
+    → ((frame.pointer - a.home) + 8 ≤ dst) ⊎ (dst + n ≤ frame.pointer - a.home)
+    → HoldsAlias frame (stored n dst word bytes) a
+alias_after_disjoint_store frame bytes a fact n dst word apart = record {
+  home_inside = fact.home_inside;
+  target_inside = fact.target_inside;
+  holds = load_unchanged 8 (frame.pointer - a.home) (stored_writes n dst word bytes) apart ∙ fact.holds;
+}
+
+pub alias_command_after : (frame : Frame) (bytes : ℕ → ℕ) (a : FrameAlias)
+    → HoldsAlias frame bytes a → (command : Command)
+    → after frame (alias_command a command) bytes ≡ after frame command bytes
+unfolding alias_command after
+alias_command_after frame bytes a fact (store w to word) =
+    rw (alias_value frame bytes a fact to, alias_value frame bytes a fact word) refl
+alias_command_after frame bytes a fact (store_long to first second) =
+    rw (alias_value frame bytes a fact to, alias_value frame bytes a fact first,
+      alias_value frame bytes a fact second) refl
+alias_command_after frame bytes a fact (copy n to src) =
+    rw (alias_value frame bytes a fact to, alias_value frame bytes a fact src) refl
+alias_command_after _ _ _ _ _ = refl
+
+pub alias_command_can : (frame : Frame) (rights : Rights) (bytes : ℕ → ℕ) (a : FrameAlias)
+    → HoldsAlias frame bytes a → (command : Command)
+    → CanRun frame rights bytes command
+    → CanRun frame rights bytes (alias_command a command)
+unfolding alias_command CanRun
+alias_command_can frame rights bytes a fact (store w to word) can =
+    (alias_computes frame rights bytes a fact to can.0,
+     alias_computes frame rights bytes a fact word can.1,
+     rw (alias_value frame bytes a fact to) can.2)
+alias_command_can frame rights bytes a fact (store_long to first second) can =
+    (alias_computes frame rights bytes a fact to can.0,
+     alias_computes frame rights bytes a fact first can.1,
+     alias_computes frame rights bytes a fact second can.2,
+     rw (alias_value frame bytes a fact to) can.3)
+alias_command_can frame rights bytes a fact (copy n to src) can =
+    (alias_computes frame rights bytes a fact to can.0,
+     alias_computes frame rights bytes a fact src can.1,
+     rw (alias_value frame bytes a fact to) can.2,
+     rw (alias_value frame bytes a fact src) can.3,
+     rw (alias_value frame bytes a fact to, alias_value frame bytes a fact src) can.4)
+alias_command_can _ _ _ _ _ _ can = can
+
+-- This theorem runs the actual frame backend on the substituted command.
+-- Its premise is a fact about the current machine bytes, not an assumption
+-- about the pointer's source name or a previous invocation.
+pub alias_frame_runs :
+    {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0}
+    {base_now : State (arm64 abi)} (station : Station setting base_now)
+    (size : ℕ) (a : FrameAlias) (command : Command) (bytes : ℕ → ℕ)
+    (from : ℕ) (cur : State (arm64 abi))
+    → HoldsAlias station.frame bytes a
+    → station.stack + temporary_bytes + size ≡ station.frame.pointer
+    → SameMeta base_now cur
+    → CanRun station.frame station.rights bytes command
+    → AtArm64 setting.image (frame_command_code station.frame.places size (alias_command a command)) from
+    → IsAt station.frame station.stack bytes cur.cpu
+    → Runs {setting = setting} {Goal = Goal}
+        (frame_command_code station.frame.places size (alias_command a command)) from cur
+        (Ends {Goal = Goal} station (after station.frame command bytes) cur.cpu)
+alias_frame_runs {Goal = Goal} station size a command bytes from cur fact frame_bound meta can placed at at_pc next =
+    frame_command_runs station size (alias_command a command) bytes from cur frame_bound meta
+      (alias_command_can station.frame station.rights bytes a fact command can) placed at at_pc
+      λ later m pc ended.
+        next later m pc (subst (λ bs. Ends {Goal = Goal} station bs cur.cpu later.cpu)
+          (alias_command_after station.frame bytes a fact command) ended)
+
+pub alias_disjoint_addresses : (frame : Frame) (a : FrameAlias) (depth count : ℕ)
+    → a.home ≤ frame.pointer → depth ≤ frame.pointer
+    → disjoint_home a depth count ≡ true
+    → ((frame.pointer - a.home) + 8 ≤ frame.pointer - depth)
+      ⊎ ((frame.pointer - depth) + count ≤ frame.pointer - a.home)
+alias_disjoint_addresses frame a depth count home inside safe =
+    by_test (leb (depth + 8) a.home)
+      (λ yes. inl (grind_qf only (yes, home, inside)))
+      λ no. inr (grind_qf only (safe, no, home, inside))
+
+-- The check is against the rewritten command in its actual pre-state. This
+-- theorem handles only single writes, never a control-flow join or opaque
+-- sequence.
+pub alias_preserved : (frame : Frame) (rights : Rights) (bytes : ℕ → ℕ)
+    (a : FrameAlias) (command : Command) → HoldsAlias frame bytes a
+    → CanRun frame rights bytes command
+    → alias_survives a command ≡ true
+    → HoldsAlias frame (after frame command bytes) a
+unfolding alias_survives CanRun after CanCompute value
+alias_preserved frame rights bytes a (store w (below depth) word) fact can safe =
+    alias_after_disjoint_store frame bytes a fact (byte_count w) (frame.pointer - depth)
+      (value frame bytes word) (alias_disjoint_addresses frame a depth (byte_count w) fact.home_inside can.0 safe)
+alias_preserved frame rights bytes a (store_long (below depth) first second) fact can safe =
+    alias_after_disjoint_store frame bytes a fact 16 (frame.pointer - depth)
+      (joined (value frame bytes first) (value frame bytes second))
+      (alias_disjoint_addresses frame a depth 16 fact.home_inside can.0 safe)
+alias_preserved frame rights bytes a (copy count (below depth) src) fact can safe =
+    let target = frame.pointer - depth in
+    let home = frame.pointer - a.home in
+    let apart = alias_disjoint_addresses frame a depth count fact.home_inside can.0 safe in
+    let unchanged : load 8 home (after frame (copy count (below depth) src) bytes) ≡ load 8 home bytes =
+      load_cong 8 home home bytes (after frame (copy count (below depth) src) bytes)
+        λ i inside. grind_qf only (apart, inside) in
+    record {
+      home_inside = fact.home_inside;
+      target_inside = fact.target_inside;
+      holds = unchanged ∙ fact.holds;
+    }
+alias_preserved _ _ _ _ _ _ _ impossible = absurd (cc only impossible)
+
+pub alias_preserved_original : (frame : Frame) (rights : Rights) (bytes : ℕ → ℕ)
+    (a : FrameAlias) (command : Command) → HoldsAlias frame bytes a
+    → CanRun frame rights bytes command
+    → alias_survives a (alias_command a command) ≡ true
+    → HoldsAlias frame (after frame command bytes) a
+alias_preserved_original frame rights bytes a command fact can safe =
+    subst (λ bs. HoldsAlias frame bs a) (alias_command_after frame bytes a fact command)
+      (alias_preserved frame rights bytes a (alias_command a command) fact
+        (alias_command_can frame rights bytes a fact command can) safe)
+
+-- The guard proves that a selected alias comes from a typed pointer
+-- home, that storage is the compiler's fixed aligned allocation and
+-- that no syntactic rebinding is accepted in its body. This is not a
+-- claim that arbitrary typed memory accesses cannot hit the home.
+pub storage_alias_sound : (context : Context) (plan : Plan) (pointer : Local)
+    (ty : Ty) (top : ℕ) (body : Body) (a : FrameAlias)
+    → storage_alias_for context plan pointer ty top body ≡ some a
+    → (home : Home) × (own : Concrete) × (bytes align : ℕ)
+      × (plan.home pointer ≡ some home)
+      × (concrete context ty ≡ some own)
+      × (size context.declarations own ≡ some bytes)
+      × (alignment context.declarations own ≡ some align)
+      × (a.home ≡ home.depth) × (home.size ≡ 8)
+      × (pointer_home_type home.type ≡ true)
+      × (immutable_body pointer body ≡ true)
+      × (0 < align) × (16 % align ≡ 0)
+      × (storage_at context top bytes align ≡ (a.target, below a.target))
+      × (a.target ≤ plan.limit)
+unfolding storage_alias_for storage_at
+storage_alias_sound context plan pointer ty top body a accepted =
+    let (home, home_eq, h) = bind_found (plan.home pointer) _ accepted in
+    let (own, own_eq, o) = bind_found (concrete context ty) _ h in
+    let (bytes, bytes_eq, b) = bind_found (size context.declarations own) _ o in
+    let (align, align_eq, al) = bind_found (alignment context.declarations own) _ b in
+    let (guard, result) = only_if_found _ _ al in
+    let home_size : home.size ≡ 8 = grind_qf only guard in
+    let pointer_type : pointer_home_type home.type ≡ true = grind_qf only guard in
+    let immutable : immutable_body pointer body ≡ true = grind_qf only guard in
+    let positive : 0 < align = grind_qf only guard in
+    let aligned : 16 % align ≡ 0 = grind_qf only guard in
+    let dep : a.target ≡ (storage_at context top bytes align).0 = grind_qf only result in
+    let exact : storage_at context top bytes align ≡ (a.target, below a.target) =
+      grind_qf only (aligned, dep) in
+    (home,own,bytes,align,home_eq,own_eq,bytes_eq,align_eq,grind_qf only result,
+      home_size,pointer_type,immutable,positive,aligned,exact,grind_qf only (guard,dep))
+
+-- Scope fact propagation through a sequence. These are semantic
+-- equivalence theorems for the actual command graph with cut-off after
+-- its first unknown/overlapping memory effect.
+pub alias_sequence_after : (frame : Frame) (rights : Rights) (bytes : ℕ → ℕ) (a : FrameAlias)
+    → HoldsAlias frame bytes a → (command : Command)
+    → CanRun frame rights bytes command
+    → after frame (alias_sequence a command) bytes ≡ after frame command bytes
+unfolding alias_sequence after CanRun
+alias_sequence_after frame rights bytes a fact (first ⨾ rest) can =
+    let eq = alias_command_after frame bytes a fact first in
+    let rewritten = alias_command a first in
+    let updated = after frame first bytes in
+    let next_eq = ap (after frame (cond (alias_survives a rewritten) (alias_sequence a rest) rest)) eq in
+    next_eq ∙ by_test (alias_survives a rewritten)
+      (λ yes. rw yes (alias_sequence_after frame rights updated a
+          (alias_preserved_original frame rights bytes a first fact can.0 yes) rest can.1))
+      λ no. rw no refl
+alias_sequence_after frame rights bytes a fact command _ = alias_command_after frame bytes a fact command
+
+pub alias_sequence_can : (frame : Frame) (rights : Rights) (bytes : ℕ → ℕ) (a : FrameAlias)
+    → HoldsAlias frame bytes a → (command : Command)
+    → CanRun frame rights bytes command
+    → CanRun frame rights bytes (alias_sequence a command)
+unfolding alias_sequence CanRun
+alias_sequence_can frame rights bytes a fact (first ⨾ rest) can =
+    let rewritten = alias_command a first in
+    let eq = alias_command_after frame bytes a fact first in
+    (alias_command_can frame rights bytes a fact first can.0,
+      rw eq (by_test (alias_survives a rewritten)
+        (λ yes. rw yes (alias_sequence_can frame rights (after frame first bytes) a
+          (alias_preserved_original frame rights bytes a first fact can.0 yes) rest can.1))
+        λ no. rw no can.1))
+alias_sequence_can frame rights bytes a fact command can = alias_command_can frame rights bytes a fact command can
+
+-- A bound scope can be checked without assuming a pre-existing alias.
+-- The binding store establishes the only fact used by the sequence proof.
+pub alias_bound_after : (frame : Frame) (rights : Rights) (bytes : ℕ → ℕ) (a : FrameAlias)
+    (body : Command) → frame.pointer < 2 ^ 64
+    → CanRun frame rights bytes (store Bits64 (below a.home) (below a.target) ⨾ body)
+    → after frame (alias_binding_command a body) bytes
+      ≡ after frame (store Bits64 (below a.home) (below a.target) ⨾ body) bytes
+unfolding alias_binding_command CanRun CanCompute after
+alias_bound_after frame rights bytes a body low can =
+    let fact = alias_after_binding frame bytes a can.0.0 can.0.1 low in
+    alias_sequence_after frame rights (after frame (store Bits64 (below a.home) (below a.target)) bytes)
+      a fact body can.1
+
+pub alias_bound_can : (frame : Frame) (rights : Rights) (bytes : ℕ → ℕ) (a : FrameAlias)
+    (body : Command) → frame.pointer < 2 ^ 64
+    → CanRun frame rights bytes (store Bits64 (below a.home) (below a.target) ⨾ body)
+    → CanRun frame rights bytes (alias_binding_command a body)
+unfolding alias_binding_command CanRun CanCompute
+alias_bound_can frame rights bytes a body low can =
+    let fact = alias_after_binding frame bytes a can.0.0 can.0.1 low in
+    (can.0, alias_sequence_can frame rights (after frame (store Bits64 (below a.home) (below a.target)) bytes)
+      a fact body can.1)
+
+pub alias_bound_runs :
+    {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0}
+    {base_now : State (arm64 abi)} (station : Station setting base_now)
+    (size : ℕ) (a : FrameAlias) (body : Command) (bytes : ℕ → ℕ)
+    (from : ℕ) (cur : State (arm64 abi))
+    → station.frame.pointer < 2 ^ 64
+    → station.stack + temporary_bytes + size ≡ station.frame.pointer
+    → SameMeta base_now cur
+    → CanRun station.frame station.rights bytes (store Bits64 (below a.home) (below a.target) ⨾ body)
+    → AtArm64 setting.image (frame_command_code station.frame.places size (alias_binding_command a body)) from
+    → IsAt station.frame station.stack bytes cur.cpu
+    → Runs {setting = setting} {Goal = Goal}
+        (frame_command_code station.frame.places size (alias_binding_command a body)) from cur
+        (Ends {Goal = Goal} station (after station.frame (store Bits64 (below a.home) (below a.target) ⨾ body) bytes) cur.cpu)
+alias_bound_runs {Goal = Goal} station size a body bytes from cur low frame_bound meta can placed at at_pc next =
+    frame_command_runs station size (alias_binding_command a body) bytes from cur frame_bound meta
+      (alias_bound_can station.frame station.rights bytes a body low can) placed at at_pc
+      λ later m pc ended.
+        next later m pc (subst (λ bs. Ends {Goal = Goal} station bs cur.cpu later.cpu)
+          (alias_bound_after station.frame station.rights bytes a body low can) ended)
+
+-- Link the source selector to the actual allocation-pointer initializer.
+-- No address is inferred from an arbitrary native pointer.
+pub selected_storage_initializes :
+    (encode : Command → Code) (context : Context) (plan : Plan) (pointer : Local)
+    (ty : Ty) (top : ℕ) (body : Body) (a : FrameAlias)
+    → storage_alias_for context plan pointer ty top body ≡ some a
+    → begin_storage encode context plan pointer ty top ≡
+        some (encode (store Bits64 (below a.home) (below a.target)), a.target)
+unfolding begin_storage
+selected_storage_initializes encode context plan pointer ty top body a selected =
+    let (home,own,bytes,align,home_eq,own_eq,bytes_eq,align_eq,home_depth,home_size,
+        pointer_type,immutable,positive,aligned,exact,limit) =
+      storage_alias_sound context plan pointer ty top body a selected in
+    rw (home_eq,own_eq,bytes_eq,align_eq,exact,← home_depth)
+      (grind_qf only (positive,limit))
+
+-- Boundary receipts. These test both the source guard and actual command
+-- cutoff, not only a happy-case numerical pointer identity.
+
+example_alias : FrameAlias
+example_alias = record {home = 64; target = 128}
+
+direct_deref : alias_word example_alias (word_load Bits32 (word_load Bits64 (below 64)))
+    ≡ word_load Bits32 (below 128)
+unfolding example_alias alias_word
+direct_deref = refl
+
+wrong_width_keeps : alias_word example_alias (word_load Bits32 (below 64))
+    ≡ word_load Bits32 (below 64)
+unfolding example_alias alias_word
+wrong_width_keeps = refl
+
+overlap_invalidates : alias_survives example_alias (store Bits32 (below 64) (number 1)) ≡ false
+unfolding example_alias alias_survives
+overlap_invalidates = refl
+
+unknown_invalidates : alias_survives example_alias (store Bits32 (word_load Bits64 (below 72)) (number 1)) ≡ false
+unfolding example_alias alias_survives
+unknown_invalidates = refl
+
+separate_keeps : alias_survives example_alias (store Bits32 (below 128) (number 1)) ≡ true
+unfolding example_alias alias_survives
+separate_keeps = refl
+
+scope_rebind_rejects : immutable_body 4 (seq (assign 4 (operand (constant (int u64) 0))) skip) ≡ false
+unfolding immutable_body RattleMiniArm64.FrameAliases.immutable_statement
+scope_rebind_rejects = refl
+
+scope_nested_rebind_rejects : immutable_body 4 (seq (with_storage 4 (int u64) skip) skip) ≡ false
+unfolding immutable_body RattleMiniArm64.FrameAliases.immutable_statement
+scope_nested_rebind_rejects = refl
+
+scope_nested_non_rebind : immutable_body 4 (seq (block (seq (assign 5 (operand (constant (int u64) 0))) skip)) skip) ≡ true
+unfolding immutable_body RattleMiniArm64.FrameAliases.immutable_statement
+scope_nested_non_rebind = refl
+
+alias_cutoff :
+    alias_sequence example_alias
+      (store Bits32 (below 64) (number 7) ⨾ store Bits32 (below 96) (word_load Bits32 (word_load Bits64 (below 64))))
+    ≡ (store Bits32 (below 64) (number 7) ⨾ store Bits32 (below 96) (word_load Bits32 (word_load Bits64 (below 64))))
+unfolding example_alias alias_sequence alias_command alias_word alias_survives
+alias_cutoff = refl

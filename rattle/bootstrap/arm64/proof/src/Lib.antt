@@ -68,3 +68,4 @@ pub mod DoubleNarrowSource
 pub mod FloatArithmeticFrame
 pub mod FloatArithmeticHolds
 pub mod FloatArithmeticSource
+pub mod FrameAliases
