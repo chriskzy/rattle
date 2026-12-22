@@ -1,7 +1,7 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 -- Machine simulation of the packed candidate's three data instructions.
-from Prim.Native.Nat use ℕ, ◌^◌, ◌<◌, ◌≤◌, ◌-◌
+from Prim.Native.Nat use ℕ, ◌^◌, ◌<◌, ◌≤◌, ◌-◌, ◌%◌
 from RattleArm64.Decode use encode, decode
 from RattleArm64.Processor use Abi, arm64
 from RattleArm64.Step use Registers, all_read, all_write, addr_of_mode
@@ -14,8 +14,11 @@ from RattleMiniArm64.A64 use r_fp
 from RattleArm64.Words use trunc, read_le, write_le
 from RattleArm64.Simd use vec_icvtf32 as cast_lanes
 from Rattle.assembler.specs.Machine use stored
+from Rattle.assembler.specs.Lemmas.Bytes use Writes, stored_writes
 from RattleMiniArm64.Statements.PackedCasts use packed_data_code, frame_address_code, PackedCastPlan, packed_code
 from RattleMiniProof.Machine.Placed use past
+from RattleMiniArm64Proof.A64.State use WordsWellFormed, BytesWellFormed, wf_after_set_gpr, stored_is_bytes
+from RattleMiniArm64Proof.Invariant use Activation, HasRegisters
 from RattleMiniArm64Proof.Placed use AtArm64, ends_low_arm64, size_of_emit_mod4, split_arm64, size_of_sub_imm_mod4, size_of_join_mod4
 from RattleMiniArm64Proof.Step use Runs, emit_runs, runs_join, runs_conseq, plain_rights_same, same_meta_trans, lea_below_runs, write_le_eq_stored
 from native.Bool use eqb
@@ -47,6 +50,50 @@ rt_cast true w enc = let same : 0x4e21d800 ≡ w = some-injective _ _ enc in
     rw (← same) (omega only, refl)
 rt_cast false w enc = let same : 0x6e21d800 ≡ w = some-injective _ _ enc in
     rw (← same) (omega only, refl)
+
+-- Exactly the register obligations required across an activation. In
+-- particular, FPSR may accrue IXC and only the callee-saved SIMD lanes
+-- (low 64 bits of V8--V15) are held here; no GPR-only rule is weakened.
+pub record PackedRegistersKept (before after : Registers) : Type 0 where
+  pub words : WordsWellFormed before → WordsWellFormed after
+  pub sp : after.sp ≡ before.sp
+  pub saved_gpr : (i : ℕ) → 19 ≤ i → i ≤ 30 → after.x i ≡ before.x i
+  pub saved_simd : (i : ℕ) → 8 ≤ i → i ≤ 15 → after.v i % 2 ^ 64 ≡ before.v i % 2 ^ 64
+  pub tpidrro : after.tpidrro ≡ before.tpidrro
+  pub fpcr : after.fpcr ≡ before.fpcr
+
+pub packed_kept_trans : {a b c : Registers} → PackedRegistersKept a b → PackedRegistersKept b c → PackedRegistersKept a c
+packed_kept_trans ab bc = record {
+  words = λ ok. bc.words (ab.words ok);
+  sp = bc.sp ∙ ab.sp;
+  saved_gpr = λ i lo hi. bc.saved_gpr i lo hi ∙ ab.saved_gpr i lo hi;
+  saved_simd = λ i lo hi. bc.saved_simd i lo hi ∙ ab.saved_simd i lo hi;
+  tpidrro = bc.tpidrro ∙ ab.tpidrro;
+  fpcr = bc.fpcr ∙ ab.fpcr;
+}
+
+pub packed_data_keeps : (signed : Bool) (before : Cpu Registers)
+    → PackedRegistersKept before.registers (packed_store (fp_after signed 0 0 (packed_load before))).registers
+packed_data_keeps signed before = record {
+  words = λ ok. ok;
+  sp = refl;
+  saved_gpr = λ _ _ _. refl;
+  saved_simd = λ i lo hi. grind_qf only lo;
+  tpidrro = refl;
+  fpcr = refl;
+}
+
+pub keeps_activation : {image_base : ℕ} (this : Activation image_base) {before after : Cpu Registers}
+    → HasRegisters this before → PackedRegistersKept before.registers after.registers
+    → HasRegisters this after
+keeps_activation this has kept = record {
+  words = kept.words has.words;
+  sp = kept.sp ∙ has.sp;
+  fp = kept.saved_gpr r_fp omega omega ∙ has.fp;
+  saved_gpr = λ i lo hi. kept.saved_gpr i lo (omega only hi) ∙ has.saved_gpr i lo hi;
+  saved_simd = λ i lo hi. kept.saved_simd i lo hi ∙ has.saved_simd i lo hi;
+  tpidrro = kept.tpidrro ∙ has.tpidrro;
+}
 
 mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} where
   pub load_runs : (from : ℕ) (now : State (arm64 abi))
@@ -117,6 +164,7 @@ mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} wher
             × (cpu.registers.x 1 ≡ now.cpu.registers.x r_fp - plan.target_depth)
             × (cpu.registers.fpcr ≡ now.cpu.registers.fpcr)
             × (cpu.bytes ≡ now.cpu.bytes)
+            × PackedRegistersKept now.cpu.registers cpu.registers
   frame_addresses_run plan from now fp_lt src_ok dest_ok placed at_pc next =
       let src = plan.source_depth in
       let dest = plan.target_depth in
@@ -135,7 +183,29 @@ mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} wher
                   regs_b.rd_val omega ∙ omega only (fp_a, fp_a_lt, dest_ok) in
               next b (same_meta_trans m_a m_b)
                 (subst (λ pc. b.cpu.registers.pc ≡ pc) (sym (RattleMiniProof.Machine.Placed.past-join _ _ from)) pc_b)
-                (src_b, dst_value, regs_b.base.fpcr ∙ regs_a.base.fpcr, bytes_b ∙ bytes_a)
+                (src_b, dst_value, regs_b.base.fpcr ∙ regs_a.base.fpcr, bytes_b ∙ bytes_a,
+                  record {
+                    words = λ wf.
+                      let wf_a = wf_after_set_gpr {r = 0} {val = now.cpu.registers.x r_fp - src}
+                          {s = now.cpu.registers} {t = a.cpu.registers}
+                          (omega only (fp_lt, src_ok)) wf src_value
+                          (λ i ner nes. grind_qf only (regs_a.x i nes, ner))
+                          regs_a.tmp_word regs_a.sp in
+                      wf_after_set_gpr {r = 1} {val = now.cpu.registers.x r_fp - dest}
+                          {s = a.cpu.registers} {t = b.cpu.registers}
+                          (omega only (fp_lt, dest_ok)) wf_a dst_value
+                          (λ i ner nes. grind_qf only (regs_b.x i nes, ner))
+                          regs_b.tmp_word regs_b.sp;
+                    sp = regs_b.sp ∙ regs_a.sp;
+                    saved_gpr = λ i lo hi.
+                      let ab : b.cpu.registers.x i ≡ a.cpu.registers.x i =
+                        grind_qf only (regs_b.x i (grind_qf only lo), lo) in
+                      let aa : a.cpu.registers.x i ≡ now.cpu.registers.x i =
+                        grind_qf only (regs_a.x i (grind_qf only lo), lo) in ab ∙ aa;
+                    saved_simd = λ i _ _. ap (λ v. v i % 2 ^ 64) (regs_b.base.v ∙ regs_a.base.v);
+                    tpidrro = regs_b.base.tpidrro ∙ regs_a.base.tpidrro;
+                    fpcr = regs_b.base.fpcr ∙ regs_a.base.fpcr;
+                  })
 
   -- Full five-instruction (for small depths) frame candidate executes
   -- under the usual Reaches semantics and has exactly one 16-byte write.
@@ -149,9 +219,10 @@ mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} wher
       → all_write (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.target_depth) 16 ≡ true
       → AtArm64 setting.image (packed_code plan) from
       → Runs {setting = setting} {Goal = Goal} (packed_code plan) from now
-          λ cpu. cpu.bytes ≡ stored 16 (now.cpu.registers.x r_fp - plan.target_depth)
+          λ cpu. (cpu.bytes ≡ stored 16 (now.cpu.registers.x r_fp - plan.target_depth)
             (trunc 128 (cast_lanes plan.signed (trunc 128 (read_le 16 now.cpu.bytes
-                (now.cpu.registers.x r_fp - plan.source_depth))))) now.cpu.bytes
+                (now.cpu.registers.x r_fp - plan.source_depth))))) now.cpu.bytes)
+            × PackedRegistersKept now.cpu.registers cpu.registers
   packed_code_runs plan from now fp_lt src_ok dst_ok default readable writable placed =
       let src = now.cpu.registers.x r_fp - plan.source_depth in
       let dst = now.cpu.registers.x r_fp - plan.target_depth in
@@ -162,10 +233,11 @@ mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} wher
       let after_addr = past (frame_address_code plan) from in
       runs_join (frame_address_code plan) (packed_data_code plan.signed) from now
           (λ cpu. (cpu.registers.x 0 ≡ src) × (cpu.registers.x 1 ≡ dst)
-            × (cpu.registers.fpcr ≡ now.cpu.registers.fpcr) × (cpu.bytes ≡ now.cpu.bytes))
-          (λ cpu. cpu.bytes ≡ stored 16 dst value now.cpu.bytes)
+            × (cpu.registers.fpcr ≡ now.cpu.registers.fpcr) × (cpu.bytes ≡ now.cpu.bytes)
+            × PackedRegistersKept now.cpu.registers cpu.registers)
+          (λ cpu. (cpu.bytes ≡ stored 16 dst value now.cpu.bytes) × PackedRegistersKept now.cpu.registers cpu.registers)
           (frame_addresses_run plan from now fp_lt src_ok dst_ok pa)
-          λ addressed meta (at_src, at_dst, fpcr, bytes).
+          λ addressed meta (at_src, at_dst, fpcr, bytes, kept).
             let src_addr : (addr_of_mode 16 (unsigned_off 0) addressed.cpu.registers 0).0 ≡ src =
                 grind_qf only (at_src, fp_lt, src_ok, mod-mod src (2 ^ 64)) in
             let dst_addr : (addr_of_mode 16 (unsigned_off 0) addressed.cpu.registers 1).0 ≡ dst =
@@ -188,9 +260,45 @@ mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} wher
                 let raw_eq : raw ≡ cast_lanes plan.signed (trunc 128 (read_le 16 now.cpu.bytes src)) =
                     ap (λ b. cast_lanes plan.signed (trunc 128 (read_le 16 b input_addr))) bytes
                     ∙ ap (λ a. cast_lanes plan.signed (trunc 128 (read_le 16 now.cpu.bytes a))) src_addr in
-                ap (λ c. c.bytes) exact
+                (ap (λ c. c.bytes) exact
                 ∙ ap (λ v. write_le 16 v output_addr addressed.cpu.bytes) (mod-mod raw (2 ^ 128))
                 ∙ ap (λ r. write_le 16 (trunc 128 r) output_addr addressed.cpu.bytes) raw_eq
                 ∙ ap (λ a. write_le 16 value a addressed.cpu.bytes) dst_addr
                 ∙ ap (λ b. write_le 16 value dst b) bytes
-                ∙ write_le_eq_stored 16 value dst now.cpu.bytes
+                ∙ write_le_eq_stored 16 value dst now.cpu.bytes,
+                subst (λ c. PackedRegistersKept now.cpu.registers c.registers) (sym exact)
+                  (packed_kept_trans kept (packed_data_keeps plan.signed addressed.cpu)))
+
+  -- Connect the complete emitted candidate to the compiler's actual
+  -- activation invariant, preserve default FPCR, and carry concrete bytes
+  -- and a disjoint-frame write fact to the source statement proof.
+  pub packed_activation_runs : {image_base : ℕ} (this : Activation image_base)
+      (plan : PackedCastPlan) (from : ℕ) (now : State (arm64 abi))
+      → HasRegisters this now.cpu
+      → BytesWellFormed now.cpu.bytes
+      → plan.source_depth ≤ now.cpu.registers.x r_fp
+      → plan.target_depth ≤ now.cpu.registers.x r_fp
+      → eqb now.cpu.registers.fpcr 0 ≡ true
+      → all_read (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.source_depth) 16 ≡ true
+      → all_write (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.target_depth) 16 ≡ true
+      → AtArm64 setting.image (packed_code plan) from
+      → Runs {setting = setting} {Goal = Goal} (packed_code plan) from now
+        λ cpu. HasRegisters this cpu
+          × BytesWellFormed cpu.bytes
+          × (eqb cpu.registers.fpcr 0 ≡ true)
+          × Writes (now.cpu.registers.x r_fp - plan.target_depth) 16 now.cpu.bytes cpu.bytes
+          × (cpu.bytes ≡ stored 16 (now.cpu.registers.x r_fp - plan.target_depth)
+            (trunc 128 (cast_lanes plan.signed (trunc 128 (read_le 16 now.cpu.bytes
+                (now.cpu.registers.x r_fp - plan.source_depth))))) now.cpu.bytes)
+  packed_activation_runs this plan from now has bf src_ok dst_ok default readable writable placed =
+      let src = now.cpu.registers.x r_fp - plan.source_depth in
+      let dst = now.cpu.registers.x r_fp - plan.target_depth in
+      let value = trunc 128 (cast_lanes plan.signed (trunc 128 (read_le 16 now.cpu.bytes src))) in
+      runs_conseq (packed_code plan) from now _ _
+        (packed_code_runs plan from now (has.words.0 r_fp omega) src_ok dst_ok default readable writable placed)
+          λ cpu (writes, kept).
+            (keeps_activation this has kept,
+             subst BytesWellFormed (sym writes) (stored_is_bytes 16 dst value now.cpu.bytes bf),
+             rw kept.fpcr default,
+             subst (Writes dst 16 now.cpu.bytes) (sym writes) (stored_writes 16 dst value now.cpu.bytes),
+             writes)

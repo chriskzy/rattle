@@ -1,0 +1,146 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Original Rattled fork work. Scalar frame byte agreement for packed casts.
+from Prim.Native.Nat use ℕ, suc, ◌+◌, ◌<◌
+from Rattle.assembler.specs.Machine use load
+from Rattle.assembler.specs.Lemmas.Bytes use load-lt
+from Rattle.x64_refinement.specs.Convention use Holds, bytes_from, word_bytes
+from Rattle.x64_refinement.specs.Lemmas.Values use holds_moves, holds_int, word_bytes-load
+from RattleFunction.Agreement use Encodes
+from RattleIntegers.Integer use ℤ
+from RattleLanguage.Syntax use Ty, i32, u32
+from RattleLanguage.Target use apple_arm64
+from RattleLanguage.Types use Concrete, Declarations, scalar, simd_of
+from RattleLanguage.Value use int, Provenance, to_bits, fits, aggregate, to_values
+from RattleLanguage.Proofs.Value use to_bits-lt
+from RattleMemory.Memory use Memory
+from RattleMiniArm64Proof.A64.State use BytesWellFormed
+from RattleMiniArm64Proof.TargetBridge use as_x86, as_x86_target, holds_to_x86
+from native.Nat use mod-eq_of_lt
+from std.Bool use true
+from std.Path use refl, ap, sym, ◌∙◌, ◌≡◌
+from std.Option use some, some-injective
+from std.List use [], ◌∷◌
+from RattleMiniProof.Encodings.Laws use holds_field
+from RattleMiniProof.Encodings.Shapes use field_at
+
+mod _ (d : Declarations) (arm : d.target ≡ apple_arm64)
+    (Describes : Provenance → Type 0) (memory : Memory) where
+  -- The four-byte word read by the CPU is precisely the typed scalar local
+  -- lane's bit representation. Sign is intentionally left in MIR's bits.
+  pub holds_signed_lane : (n : ℤ) (address : ℕ) (bytes : ℕ → ℕ)
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory) (int i32 n) (bytes_from address bytes)
+      → (fits i32 n ≡ true) × (load 4 address bytes ≡ to_bits i32 n)
+  holds_signed_lane n address bytes bf held =
+      let word = load 4 address bytes in
+      let word_holds : Holds (as_x86 d) (Encodes Describes memory) (int i32 n) (word_bytes word) =
+          holds_moves (word_bytes word) (holds_to_x86 arm held) λ i low.
+            let inside : i < 4 = low in
+            word_bytes-load 4 address i bytes inside ∙ mod-eq_of_lt (bf (address + i)) in
+      let (fits_n, eq) = (holds_int (as_x86 d) (as_x86_target d) Describes memory i32 n word).0 word_holds in
+      (fits_n, sym (mod-eq_of_lt (load-lt 4 address bytes)) ∙ eq ∙ mod-eq_of_lt (to_bits-lt i32 n))
+
+  pub holds_unsigned_lane : (n : ℤ) (address : ℕ) (bytes : ℕ → ℕ)
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory) (int u32 n) (bytes_from address bytes)
+      → (fits u32 n ≡ true) × (load 4 address bytes ≡ to_bits u32 n)
+  holds_unsigned_lane n address bytes bf held =
+      let word = load 4 address bytes in
+      let word_holds : Holds (as_x86 d) (Encodes Describes memory) (int u32 n) (word_bytes word) =
+          holds_moves (word_bytes word) (holds_to_x86 arm held) λ i low.
+            let inside : i < 4 = low in
+            word_bytes-load 4 address i bytes inside ∙ mod-eq_of_lt (bf (address + i)) in
+      let (fits_n, eq) = (holds_int (as_x86 d) (as_x86_target d) Describes memory u32 n word).0 word_holds in
+      (fits_n, sym (mod-eq_of_lt (load-lt 4 address bytes)) ∙ eq ∙ mod-eq_of_lt (to_bits-lt u32 n))
+
+  abbrev signed_ty : Concrete
+  signed_ty = simd_of (scalar (Ty.int i32)) 4
+
+  abbrev signed_fields : (a b c e : ℤ) → RattleLanguage.Value.Values
+  signed_fields a b c e = to_values [ int i32 a, int i32 b, int i32 c, int i32 e ]
+
+  pub signed_vector_holds : (a b c e : ℤ) (address : ℕ) (bytes : ℕ → ℕ)
+      → (depth : ℕ) → d.limits.max_type_depth ≡ suc depth
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory) (aggregate signed_ty 0 (signed_fields a b c e)) (bytes_from address bytes)
+      → (load 4 address bytes ≡ to_bits i32 a)
+        × (load 4 (address + 4) bytes ≡ to_bits i32 b)
+        × (load 4 (address + 8) bytes ≡ to_bits i32 c)
+        × (load 4 (address + 12) bytes ≡ to_bits i32 e)
+  signed_vector_holds a b c e address bytes depth has_depth bf held =
+      let h = holds_to_x86 arm held in
+      let f = signed_fields a b c e in
+      let (off_a, ty_a, field_a, _, hold_a) =
+          holds_field (as_x86 d) (as_x86_target d) (Encodes Describes memory) signed_ty 0 0 f (int i32 a) _ h refl in
+      let (off_b, ty_b, field_b, _, hold_b) =
+          holds_field (as_x86 d) (as_x86_target d) (Encodes Describes memory) signed_ty 0 1 f (int i32 b) _ h refl in
+      let (off_c, ty_c, field_c, _, hold_c) =
+          holds_field (as_x86 d) (as_x86_target d) (Encodes Describes memory) signed_ty 0 2 f (int i32 c) _ h refl in
+      let (off_e, ty_e, field_e, _, hold_e) =
+          holds_field (as_x86 d) (as_x86_target d) (Encodes Describes memory) signed_ty 0 3 f (int i32 e) _ h refl in
+      let exact_a : field_at (as_x86 d) signed_ty 0 0 ≡ some (0, scalar (Ty.int i32)) = rw has_depth refl in
+      let offset_a : off_a ≡ 0 = ap (λ x. x.0) (some-injective _ _ (sym field_a ∙ exact_a)) in
+      let exact_b : field_at (as_x86 d) signed_ty 0 1 ≡ some (4, scalar (Ty.int i32)) = rw has_depth refl in
+      let offset_b : off_b ≡ 4 = ap (λ x. x.0) (some-injective _ _ (sym field_b ∙ exact_b)) in
+      let exact_c : field_at (as_x86 d) signed_ty 0 2 ≡ some (8, scalar (Ty.int i32)) = rw has_depth refl in
+      let offset_c : off_c ≡ 8 = ap (λ x. x.0) (some-injective _ _ (sym field_c ∙ exact_c)) in
+      let exact_e : field_at (as_x86 d) signed_ty 0 3 ≡ some (12, scalar (Ty.int i32)) = rw has_depth refl in
+      let offset_e : off_e ≡ 12 = ap (λ x. x.0) (some-injective _ _ (sym field_e ∙ exact_e)) in
+      ((holds_signed_lane a address bytes bf
+        (holds_moves _ (RattleMiniArm64Proof.TargetBridge.holds_as_x86 arm hold_a)
+           λ i inside. grind_qf only offset_a)).1,
+       (holds_signed_lane b (address + 4) bytes bf
+        (holds_moves _ (RattleMiniArm64Proof.TargetBridge.holds_as_x86 arm hold_b)
+           λ i inside. grind_qf only offset_b)).1,
+       (holds_signed_lane c (address + 8) bytes bf
+        (holds_moves _ (RattleMiniArm64Proof.TargetBridge.holds_as_x86 arm hold_c)
+           λ i inside. grind_qf only offset_c)).1,
+       (holds_signed_lane e (address + 12) bytes bf
+        (holds_moves _ (RattleMiniArm64Proof.TargetBridge.holds_as_x86 arm hold_e)
+           λ i inside. grind_qf only offset_e)).1)
+
+  abbrev unsigned_ty : Concrete
+  unsigned_ty = simd_of (scalar (Ty.int u32)) 4
+
+  abbrev unsigned_fields : (a b c e : ℤ) → RattleLanguage.Value.Values
+  unsigned_fields a b c e = to_values [ int u32 a, int u32 b, int u32 c, int u32 e ]
+
+  pub unsigned_vector_holds : (a b c e : ℤ) (address : ℕ) (bytes : ℕ → ℕ)
+      → (depth : ℕ) → d.limits.max_type_depth ≡ suc depth
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory) (aggregate unsigned_ty 0 (unsigned_fields a b c e)) (bytes_from address bytes)
+      → (load 4 address bytes ≡ to_bits u32 a)
+        × (load 4 (address + 4) bytes ≡ to_bits u32 b)
+        × (load 4 (address + 8) bytes ≡ to_bits u32 c)
+        × (load 4 (address + 12) bytes ≡ to_bits u32 e)
+  unsigned_vector_holds a b c e address bytes depth has_depth bf held =
+      let h = holds_to_x86 arm held in
+      let f = unsigned_fields a b c e in
+      let (off_a, ty_a, field_a, _, hold_a) =
+          holds_field (as_x86 d) (as_x86_target d) (Encodes Describes memory) unsigned_ty 0 0 f (int u32 a) _ h refl in
+      let (off_b, ty_b, field_b, _, hold_b) =
+          holds_field (as_x86 d) (as_x86_target d) (Encodes Describes memory) unsigned_ty 0 1 f (int u32 b) _ h refl in
+      let (off_c, ty_c, field_c, _, hold_c) =
+          holds_field (as_x86 d) (as_x86_target d) (Encodes Describes memory) unsigned_ty 0 2 f (int u32 c) _ h refl in
+      let (off_e, ty_e, field_e, _, hold_e) =
+          holds_field (as_x86 d) (as_x86_target d) (Encodes Describes memory) unsigned_ty 0 3 f (int u32 e) _ h refl in
+      let exact_a : field_at (as_x86 d) unsigned_ty 0 0 ≡ some (0, scalar (Ty.int u32)) = rw has_depth refl in
+      let offset_a : off_a ≡ 0 = ap (λ x. x.0) (some-injective _ _ (sym field_a ∙ exact_a)) in
+      let exact_b : field_at (as_x86 d) unsigned_ty 0 1 ≡ some (4, scalar (Ty.int u32)) = rw has_depth refl in
+      let offset_b : off_b ≡ 4 = ap (λ x. x.0) (some-injective _ _ (sym field_b ∙ exact_b)) in
+      let exact_c : field_at (as_x86 d) unsigned_ty 0 2 ≡ some (8, scalar (Ty.int u32)) = rw has_depth refl in
+      let offset_c : off_c ≡ 8 = ap (λ x. x.0) (some-injective _ _ (sym field_c ∙ exact_c)) in
+      let exact_e : field_at (as_x86 d) unsigned_ty 0 3 ≡ some (12, scalar (Ty.int u32)) = rw has_depth refl in
+      let offset_e : off_e ≡ 12 = ap (λ x. x.0) (some-injective _ _ (sym field_e ∙ exact_e)) in
+      ((holds_unsigned_lane a address bytes bf
+        (holds_moves _ (RattleMiniArm64Proof.TargetBridge.holds_as_x86 arm hold_a)
+           λ i inside. grind_qf only offset_a)).1,
+       (holds_unsigned_lane b (address + 4) bytes bf
+        (holds_moves _ (RattleMiniArm64Proof.TargetBridge.holds_as_x86 arm hold_b)
+           λ i inside. grind_qf only offset_b)).1,
+       (holds_unsigned_lane c (address + 8) bytes bf
+        (holds_moves _ (RattleMiniArm64Proof.TargetBridge.holds_as_x86 arm hold_c)
+           λ i inside. grind_qf only offset_c)).1,
+       (holds_unsigned_lane e (address + 12) bytes bf
+        (holds_moves _ (RattleMiniArm64Proof.TargetBridge.holds_as_x86 arm hold_e)
+           λ i inside. grind_qf only offset_e)).1)

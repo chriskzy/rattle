@@ -45,3 +45,26 @@ register obligations for the complete sequence, propagate default FPCR
 across reachable calls, then route the statement through Control's
 supported-body and execution proof. The ordinary compiler still does not
 select this candidate.
+
+### Activation and typed lane agreement
+
+The full emitted candidate now preserves `HasRegisters`, word validity,
+the callee-saved GPRs and low 64 bits of V8--V15, stack/thread pointers,
+default FPCR, and well-formed machine bytes. Its destination write has the
+ordinary `Writes` outside-region guarantee. The proof does not claim FPSR
+or V0 are unchanged; their change is explicitly modeled.
+
+`RattleMiniArm64Proof.PackedLaneHolds` ties actual frame bytes to typed
+i32/u32 values for every field of a four-lane aggregate at variant zero,
+using the existing `Holds`, layout, field and target-bridge proofs rather
+than assuming scalar bits. The vector theorem takes a positive layout
+type-depth bound. Run independently from `rattle/bootstrap/arm64/proof`:
+```sh
+"$ANTT" check --no-cache --step-limit 400000000000 --memory-limit 256GiB src/PackedLaneHolds.antt
+```
+Remaining: compose these typed lane reads with the full packed load and
+rounded MIR result encoding; construct the new float aggregate's
+`HoldsAt` and local/heap/frame agreement after the byte write. Integrate
+default FPCR across call entry/return before activating Control's new
+statement case. The unchanged ordinary compiler still rejects the
+unsupported source path.
