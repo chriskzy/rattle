@@ -57,3 +57,18 @@ It toggles FPCR only in its test process and restores it. Do not use the
 timings as a claim about a particular optimizer or model. See the
 [existing VNNI gate](https://github.com/anthropics/rattle/blob/3237c149/rattle/compiler/proving/prover/src/verdict/assuming.rt#L202-L205)
 and [native link profile checks](https://github.com/anthropics/rattle/blob/3237c149/rattle/compiler/proving/prover/src/link/routines.rt).
+
+## Scoped cast effect proof
+`src/PackedCast.antt` proves the exact architectural result of the packed
+conversion at default FPCR and rejection in other FPCR states; unchanged
+GPRs, memory, stack, NZCV, exclusive monitor and thread pointer; unchanged
+vectors except the explicit destination; the exact conditional IXC update;
+and composition for two conversions sharing one scratch vector register.
+Run independently with the same AnTT binary and native extensions:
+```sh
+cd rattle/compiler/backend/refinement/arm64
+../../../../../antt/target/release/antt check --no-cache src/PackedCast.antt
+```
+This proves the modeled instruction effect, not an ABI across a function
+call, a complete Stage0 lowering, or end-to-end FP32 compilation. The library
+still requires a scoped-scratch invariant for the higher-level compiler proof.

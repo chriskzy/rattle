@@ -1,0 +1,80 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Scoped effect of packed SCVTF/UCVTF at default FPCR. The entire
+-- architectural after-state is explicit: unlike a GPR-only instruction,
+-- this cast changes a vector register and can set FPSR.IXC.
+from Prim.Native.Nat use bit_or, ℕ
+from RattleArm64.Step use Registers, exec_instr, advance, write_vec
+from RattleArm64.Syntax use vec_icvtf32
+from RattleArm64.Simd use vec_icvtf32 as cast_lanes, inexact_i32_f32
+from RattleFunction.Processor use Cpu, Rights
+from native.Bool use eqb
+from std.Bool use Bool, cond, true, false
+from std.Option use some, none
+from std.Path use refl, ◌∙◌, ◌≡◌
+abbrev pub fp_after : Bool → ℕ → ℕ → Cpu Registers → Cpu Registers
+fp_after signed rn rd before =
+  let r = before.registers in
+  let lanes = r.v rn in
+  record before { registers = advance
+    (write_vec rd (cast_lanes signed lanes)
+      (record r { fpsr = cond (inexact_i32_f32 signed lanes) (bit_or r.fpsr 16) r.fpsr })) }
+
+pub packed_cast_exact_state : (rights : Rights) (signed : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → eqb before.registers.fpcr 0 ≡ true
+    → exec_instr rights (vec_icvtf32 signed rn rd) before ≡ some (fp_after signed rn rd before)
+packed_cast_exact_state rights signed rn rd before default = rw default refl
+
+pub packed_cast_rejects_other_rounding : (rights : Rights) (signed : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → eqb before.registers.fpcr 0 ≡ false
+    → exec_instr rights (vec_icvtf32 signed rn rd) before ≡ none
+packed_cast_rejects_other_rounding rights signed rn rd before other = rw other refl
+
+pub packed_cast_keeps_other_vector : (signed : Bool) (rn rd other : ℕ) (before : Cpu Registers)
+    → eqb other rd ≡ false
+    → (fp_after signed rn rd before).registers.v other ≡ before.registers.v other
+packed_cast_keeps_other_vector signed rn rd other before distinct = rw distinct refl
+
+pub packed_cast_keeps_gpr : (signed : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → (fp_after signed rn rd before).registers.x ≡ before.registers.x
+packed_cast_keeps_gpr _ _ _ _ = refl
+
+pub packed_cast_keeps_memory : (signed : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → (fp_after signed rn rd before).bytes ≡ before.bytes
+packed_cast_keeps_memory _ _ _ _ = refl
+
+pub packed_cast_keeps_fpcr : (signed : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → (fp_after signed rn rd before).registers.fpcr ≡ before.registers.fpcr
+packed_cast_keeps_fpcr _ _ _ _ = refl
+
+pub packed_cast_keeps_stack : (signed : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → (fp_after signed rn rd before).registers.sp ≡ before.registers.sp
+packed_cast_keeps_stack _ _ _ _ = refl
+
+pub packed_cast_keeps_thread_pointer : (signed : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → (fp_after signed rn rd before).registers.tpidrro ≡ before.registers.tpidrro
+packed_cast_keeps_thread_pointer _ _ _ _ = refl
+
+pub packed_cast_keeps_nzcv : (signed : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → (fp_after signed rn rd before).registers.nzcv ≡ before.registers.nzcv
+packed_cast_keeps_nzcv _ _ _ _ = refl
+
+pub packed_cast_keeps_exclusive : (signed : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → (fp_after signed rn rd before).registers.exclusive ≡ before.registers.exclusive
+packed_cast_keeps_exclusive _ _ _ _ = refl
+
+pub packed_cast_updates_fpsr : (signed : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → (fp_after signed rn rd before).registers.fpsr ≡
+        cond (inexact_i32_f32 signed (before.registers.v rn)) (bit_or before.registers.fpsr 16) before.registers.fpsr
+packed_cast_updates_fpsr _ _ _ _ = refl
+
+-- Composition for two casts using one scratch V register. This does not
+-- establish a call ABI or license clobbering vector state outside that scope.
+pub two_casts_keep_other_vector :
+    (a b : Bool) (ra rb scratch other : ℕ) (before : Cpu Registers)
+    → eqb other scratch ≡ false
+    → (fp_after b rb scratch (fp_after a ra scratch before)).registers.v other ≡ before.registers.v other
+two_casts_keep_other_vector a b ra rb scratch other before distinct =
+    packed_cast_keeps_other_vector b rb scratch other (fp_after a ra scratch before) distinct
+    ∙ packed_cast_keeps_other_vector a ra scratch other before distinct
