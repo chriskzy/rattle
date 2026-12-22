@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Default FPCR scalar add/sub/multiply/divide, exact result and cumulative FPSR.
 -- ARM detects tininess before rounding and preserves NaN payloads.
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌^◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌^◌, ◌/◌
 from RattleIeee.Float use Float, Format, binary32, binary64, canonical_nan, fin, inf, nan, is_nan, neg, up, down, emax
 from RattleIeee.Round use round
 use RattleIeee.Arithmetic as IEEE
@@ -197,3 +197,17 @@ pub binary_matches : (op : Op) (f : Format) (a b : ℕ)
     → is_nan (fp_load f a) ≡ false → is_nan (fp_load f b) ≡ false
     → (binary_result op f a b).bits ≡ fp_store f (ieee_op op f (fp_load f a) (fp_load f b))
 binary_matches op f a b x y = rw (no_nan_selected (fp_load f a) (fp_load f b) x y, exact_matches op f (fp_load f a) (fp_load f b)) refl
+
+
+-- FCVT S,D with default FPCR. The quiet bit is stored separately by
+-- Float; shrinking the payload by 29 retains its high 22 bits.
+abbrev pub narrow_float : Float → Result
+narrow_float value = elim value [
+  | nan s q p ↦ record { bits = fp_store binary32 (nan s true (p / 2 ^ 29)); raised = cond q 0 1 }
+  | inf s ↦ record { bits = fp_store binary32 (inf s); raised = 0 }
+  | fin s m e ↦ let rounded = round_with_status binary32 s (m * up e) (down e) in
+                record { bits = fp_store binary32 rounded.value; raised = rounded.raised }
+]
+
+abbrev pub narrow_result : ℕ → Result
+narrow_result raw = narrow_float (fp_load binary64 raw)

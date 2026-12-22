@@ -450,7 +450,11 @@ mod _ (mem : Arm64Memory) (tid : ThreadId) (perms : ℕ → PageProt) (rights : 
             (λ default. rw default registers_only)
             λ nondefault. rw nondefault λ never. absurd (grind_qf only never)
       consistent (A64.fp_cvt binary32 binary32 _ _) = registers_only
-      consistent (A64.fp_cvt binary64 _ _ _) = registers_only
+      consistent (A64.fp_cvt binary64 binary32 _ _) =
+          by_test (eqb r.fpcr 0)
+            (λ default. rw default registers_only)
+            λ nondefault. rw nondefault λ never. absurd (grind_qf only never)
+      consistent (A64.fp_cvt binary64 binary64 _ _) = registers_only
       consistent (A64.fp_widen_half _ _) =
           by_test (eqb r.fpcr 0)
             (λ default. rw default registers_only)

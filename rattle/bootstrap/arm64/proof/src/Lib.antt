@@ -55,6 +55,9 @@ pub mod ScalarCastSource
 pub mod SingleWidenFrame
 pub mod SingleWidenHolds
 pub mod SingleWidenSource
+pub mod DoubleNarrowFrame
+pub mod DoubleNarrowHolds
+pub mod DoubleNarrowSource
 pub mod FloatArithmeticFrame
 pub mod FloatArithmeticHolds
 pub mod FloatArithmeticSource

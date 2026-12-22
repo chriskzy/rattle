@@ -584,6 +584,12 @@ exec_instr _ (fp_cvt binary32 binary64 rn rd) cpu =
       let raw = trunc 32 (r.v rn) in
       some (record cpu { registers = advance (write_vec rd (Sm.widen_single raw)
         (record r { fpsr = Sm.widen_single_status raw r.fpsr })) })) none
+exec_instr _ (fp_cvt binary64 binary32 rn rd) cpu =
+    let r = cpu.registers in
+    cond (eqb r.fpcr 0) (
+      let result = FP.narrow_result (trunc 64 (r.v rn)) in
+      some (record cpu { registers = advance (write_vec rd result.bits
+        (record r { fpsr = bit_or r.fpsr result.raised })) })) none
 exec_instr _ (fp_cvt src dst rn rd) cpu = some (record cpu {
   registers = advance (write_vec rd (Sm.fp_cvt src dst (cpu.registers.v rn)) cpu.registers);
 })

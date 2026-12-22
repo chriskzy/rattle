@@ -15,6 +15,7 @@ pub mod PackedCast
 pub mod ScalarCast
 pub mod HalfWiden
 pub mod SingleWiden
+pub mod DoubleNarrow
 pub mod FpArithmetic
 pub mod FpArithmeticState
 pub mod FpArithmeticMir

@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+fn main() -> u8 {
+    let x0 = core::packed::bits::<u64,f64>(core::hint::black_box(0x0000000000000000u64));
+    if core::packed::bits::<f32,u32>(core::scalar::round::<f64,f32>(x0)) != 0x00000000u32 { return 2; }
+    let x1 = core::packed::bits::<u64,f64>(core::hint::black_box(0x0000000000000001u64));
+    if core::packed::bits::<f32,u32>(core::scalar::round::<f64,f32>(x1)) != 0x00000000u32 { return 3; }
+    let x2 = core::packed::bits::<u64,f64>(core::hint::black_box(0x8000000000000000u64));
+    if core::packed::bits::<f32,u32>(core::scalar::round::<f64,f32>(x2)) != 0x80000000u32 { return 4; }
+    let x3 = core::packed::bits::<u64,f64>(core::hint::black_box(0x8000000000000001u64));
+    if core::packed::bits::<f32,u32>(core::scalar::round::<f64,f32>(x3)) != 0x80000000u32 { return 5; }
+    let x4 = core::packed::bits::<u64,f64>(core::hint::black_box(0x3690000000000000u64));
+    if core::packed::bits::<f32,u32>(core::scalar::round::<f64,f32>(x4)) != 0x00000000u32 { return 6; }
+    let x5 = core::packed::bits::<u64,f64>(core::hint::black_box(0x3690000000000001u64));
+    if core::packed::bits::<f32,u32>(core::scalar::round::<f64,f32>(x5)) != 0x00000001u32 { return 7; }
+    let x6 = core::packed::bits::<u64,f64>(core::hint::black_box(0x36a0000000000000u64));
+    if core::packed::bits::<f32,u32>(core::scalar::round::<f64,f32>(x6)) != 0x00000001u32 { return 8; }
+    let x7 = core::packed::bits::<u64,f64>(core::hint::black_box(0x380fffffe0000000u64));
+    if core::packed::bits::<f32,u32>(core::scalar::round::<f64,f32>(x7)) != 0x00800000u32 { return 9; }
+    let x8 = core::packed::bits::<u64,f64>(core::hint::black_box(0x3810000000000000u64));
+    if core::packed::bits::<f32,u32>(core::scalar::round::<f64,f32>(x8)) != 0x00800000u32 { return 10; }
+    let x9 = core::packed::bits::<u64,f64>(core::hint::black_box(0x380ffffff0000000u64));
+    if core::packed::bits::<f32,u32>(core::scalar::round::<f64,f32>(x9)) != 0x00800000u32 { return 11; }
+    let x10 = core::packed::bits::<u64,f64>(core::hint::black_box(0x3ff0000010000000u64));
+    if core::packed::bits::<f32,u32>(core::scalar::round::<f64,f32>(x10)) != 0x3f800000u32 { return 12; }
+    let x11 = core::packed::bits::<u64,f64>(core::hint::black_box(0x3ff0000010000001u64));
+    if core::packed::bits::<f32,u32>(core::scalar::round::<f64,f32>(x11)) != 0x3f800001u32 { return 13; }
+    let x12 = core::packed::bits::<u64,f64>(core::hint::black_box(0x3ff0000030000000u64));
+    if core::packed::bits::<f32,u32>(core::scalar::round::<f64,f32>(x12)) != 0x3f800002u32 { return 14; }
+    let x13 = core::packed::bits::<u64,f64>(core::hint::black_box(0x3ff0000030000001u64));
+    if core::packed::bits::<f32,u32>(core::scalar::round::<f64,f32>(x13)) != 0x3f800002u32 { return 15; }
+    let x14 = core::packed::bits::<u64,f64>(core::hint::black_box(0x47efffffe0000000u64));
+    if core::packed::bits::<f32,u32>(core::scalar::round::<f64,f32>(x14)) != 0x7f7fffffu32 { return 16; }
+    let x15 = core::packed::bits::<u64,f64>(core::hint::black_box(0x47effffff0000000u64));
+    if core::packed::bits::<f32,u32>(core::scalar::round::<f64,f32>(x15)) != 0x7f800000u32 { return 17; }
+    let x16 = core::packed::bits::<u64,f64>(core::hint::black_box(0x7fefffffffffffffu64));
+    if core::packed::bits::<f32,u32>(core::scalar::round::<f64,f32>(x16)) != 0x7f800000u32 { return 18; }
+    let x17 = core::packed::bits::<u64,f64>(core::hint::black_box(0x7ff0000000000000u64));
+    if core::packed::bits::<f32,u32>(core::scalar::round::<f64,f32>(x17)) != 0x7f800000u32 { return 19; }
+    let x18 = core::packed::bits::<u64,f64>(core::hint::black_box(0xfff0000000000000u64));
+    if core::packed::bits::<f32,u32>(core::scalar::round::<f64,f32>(x18)) != 0xff800000u32 { return 20; }
+    let x19 = core::packed::bits::<u64,f64>(core::hint::black_box(0x800fffffffffffffu64));
+    if core::packed::bits::<f32,u32>(core::scalar::round::<f64,f32>(x19)) != 0x80000000u32 { return 21; }
+    let mut state : u64 = 0x32715467b9ac0d31;
+    let mut n : u32 = 0;
+    let mut sum0 : u32 = 0;
+    let mut sum1 : u32 = 0;
+    while n < 131072 {
+        let mut x = core::hint::black_box(state);
+        if x & 0x7ff0000000000000 == 0x7ff0000000000000 { x = x ^ 0x0010000000000000; }
+        let y = (state & 0x800fffffffffffff) | (((state & 255) + 896) << 52);
+        let f = core::packed::bits::<u64,f64>(x);
+        let g = core::packed::bits::<u64,f64>(y);
+        let a = core::packed::bits::<f32,u32>(core::scalar::round::<f64,f32>(f));
+        let b = core::packed::bits::<f32,u32>(core::scalar::round::<f64,f32>(g));
+        sum0 = core::intrinsics::wrapping_add::<u32>(sum0, a);
+        sum1 = core::intrinsics::wrapping_add::<u32>(sum1, b);
+        state = core::intrinsics::wrapping_add::<u64>(state, 0x9e3779b97f4a7c15);
+        n = n + 1;
+    }
+    if sum0 != 0x5413f2cfu32 { return 22; }
+    if sum1 != 0xc1587307u32 { return 23; }
+    37
+}
