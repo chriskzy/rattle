@@ -471,3 +471,31 @@ samples, instruction counts and load snapshots are in
 fma-dead-enabled-timings.json. Background low-job proof work may
 contribute to wall variation; randomized blocks and matching CPU
 improvement provide the more robust comparison. No new proof limits.
+#### Interaction with current verified frame alias backend
+
+Fresh baseline and full automatic promoted FMA source on exact c99c3e99
+backend (with current frame-aware addressing and pointer alias proof).
+Both actual source images passed cold9/0/0, no stubs, signed and exit37;
+the full candidate also passed cold actual source transfer 3/0/0. Two
+balanced five-arm rotations, 30 measurements per arm each:
+
+| image | median ms first / second | nonpadding instructions |
+|---|---:|---:|
+| old backend baseline | 23.124 / 23.198 | 2392 |
+| old backend full | 18.613 / 18.767 | 2019 |
+| current backend baseline | 21.625 / 21.645 | 2150 |
+| current backend full | 17.607 / 17.322 | 1801 |
+| matched Rust | 3.556 / 3.614 | not compared |
+
+Current backend generic source promotion saves 18.6% / 20.0%
+relative to its own new baseline. Combining the two independent
+improvements reduces wall time by 23.9% / 25.3% relative to the older
+baseline under the same paired rotation; current full remains 4.95x /
+4.79x slower than matched Rust. New baseline reads/writes are 729/593,
+new full 505/495 (LDR/STR), same eight strict FMA instructions. Full
+raw samples and counts: fma-c99-native-timings.json.
+
+New baseline SHA256 ea3c3bdcf565741ae0310d11d0a3b343a0ae26cce49fc702512ca487904d829f;
+new full 6e099cc1ff6841b5b8b40e6bd7eb2c9d126cc88165fb1e3db31f71fe272be4b0.
+No production automatic promotion or dead-binding omission in this
+measurement.
