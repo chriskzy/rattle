@@ -240,6 +240,7 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
                             grind_qf only (no, hi, regs.saved_gpr i lo (grind_qf only (hi, no)));
                     keeps_simd = regs.saved_simd;
                     keeps_tpidrro = regs.tpidrro;
+                    keeps_fpcr = regs.fpcr;
                   })))))
 
   mod _ (scope : Scope this) (freed : (id : BlockId) → scope.blocks id ≡ none) (value : Value)

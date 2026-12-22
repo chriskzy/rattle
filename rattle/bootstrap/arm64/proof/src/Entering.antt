@@ -229,6 +229,7 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
                         grind_qf only (regs, lo, hi, ready.x i (omega only lo) (omega only lo));
                     saved_simd = λ i _ _. grind_qf only (regs, ready.v);
                     tpidrro = grind_qf only (regs, ready.tp);
+                    fpcr = grind_qf only (regs, ready.fpcr);
                   };
                   incoming = λ i low.
                       grind_qf only (regs, low, ready.x i (omega only low) (omega only low));
@@ -256,11 +257,12 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
       → ((i : ℕ) → i ≢ scratch0 → i ≢ scratch1 → t.registers.x i ≡ s.registers.x i)
       → t.registers.v ≡ s.registers.v
       → t.registers.tpidrro ≡ s.registers.tpidrro
+      → t.registers.fpcr ≡ s.registers.fpcr
       → ((a : ℕ)
           → (a + first_home < frame_pointer this) ⊎ (frame_pointer this ≤ a)
           → t.bytes a ≡ s.bytes a)
       → Linked t
-  linked_after {s} {t} was words sp x v tp same =
+  linked_after {s} {t} was words sp x v tp fpcr same =
       let fp = frame_pointer this in
       record {
         registers = record {
@@ -271,6 +273,7 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
               λ i lo hi. x i (omega only lo) (omega only lo) ∙ was.registers.saved_gpr i lo hi;
           saved_simd = λ i lo hi. ap (λ f. f i % 2 ^ 64) v ∙ was.registers.saved_simd i lo hi;
           tpidrro = tp ∙ was.registers.tpidrro;
+          fpcr = fpcr ∙ was.registers.fpcr;
         };
         incoming = λ i lo. x i (omega only lo) (omega only lo) ∙ was.incoming i lo;
         keeps = λ a outside. same a (omega only outside) ∙ was.keeps a outside;
@@ -328,7 +331,7 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
                 linked_after was
                   (wf_after_keep_gpr {s = cur.cpu.registers} {t = later.cpu.registers}
                     was.registers.words x tmp sp)
-                  sp (λ i nes _. x i nes) base.v base.tpidrro
+                  sp (λ i nes _. x i nes) base.v base.tpidrro base.fpcr
                   λ a outside. keeps a (omega only (outside, deep, fits));
             there =
                 ap (load 8 addr) same ∙ load-stored 8 addr value cur.cpu.bytes ∙ mod-eq_of_lt size;
@@ -472,7 +475,7 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
               λ s3 m3 pc3 address.
                 let now : Linked s3.cpu =
                   linked_after linked (address.words linked.registers.words) address.sp address.x
-                    address.v address.tp λ a _. ap (λ bs. bs a) address.bytes in
+                    address.v address.tp address.fpcr λ a _. ap (λ bs. bs a) address.bytes in
                 let is_base = address.there in
                 let m03 = same_meta_trans m02 m3 in
                 save_runs image_depth scratch1 _ s3 (m03.memory ∙ memory) omega omega omega omega

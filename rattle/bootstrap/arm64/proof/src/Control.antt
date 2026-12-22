@@ -656,6 +656,7 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
             saved_gpr = ready.registers.saved_gpr;
             saved_simd = ready.registers.saved_simd;
             tpidrro = ready.registers.tpidrro;
+            fpcr = ready.registers.fpcr;
           };
         })
 

@@ -213,6 +213,7 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
     pub saved_simd :
         (i : ℕ) → 8 ≤ i → i ≤ 15 → cpu.registers.v i % 2 ^ 64 ≡ entry_cpu.registers.v i % 2 ^ 64
     pub tpidrro : cpu.registers.tpidrro ≡ entry_cpu.registers.tpidrro
+    pub fpcr : cpu.registers.fpcr ≡ entry_cpu.registers.fpcr
 
   abbrev pub Scope : Type 0
   Scope = FrameScope this this.prepared.plan frame_pointer
@@ -472,6 +473,7 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
     saved_gpr = λ i lo hi. kept.gpr i (grind_qf only (lo, hi)) ∙ has.saved_gpr i lo hi;
     saved_simd = λ i lo hi. ap (λ f. f i % 2 ^ 64) kept.state.1 ∙ has.saved_simd i lo hi;
     tpidrro = kept.state.2 ∙ has.tpidrro;
+    fpcr = kept.state.3 ∙ has.fpcr;
   }
 
   -- A scratch V0 cast preserves the actual activation register obligations.
@@ -489,6 +491,7 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
           (packed_cast_keeps_other_vector signed rn 0 i before (grind_qf only lo))
         ∙ has.saved_simd i lo hi;
     tpidrro = has.tpidrro;
+    fpcr = has.fpcr;
   }
 
   pub packed_cast_activation_step : (rights : Hardware.Rights) (signed : Bool)

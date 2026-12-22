@@ -127,6 +127,7 @@ keeps_activation this has kept = record {
   saved_gpr = λ i lo hi. kept.saved_gpr i lo (omega only hi) ∙ has.saved_gpr i lo hi;
   saved_simd = λ i lo hi. kept.saved_simd i lo hi ∙ has.saved_simd i lo hi;
   tpidrro = kept.tpidrro ∙ has.tpidrro;
+  fpcr = kept.fpcr ∙ has.fpcr;
 }
 
 mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} where

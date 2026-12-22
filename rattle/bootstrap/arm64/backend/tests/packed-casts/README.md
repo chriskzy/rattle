@@ -121,3 +121,13 @@ was rejected; restoring the theorem passed. Native emitted-word and
 1,048,576-lane regression passed again. Remaining: connect recognition
 and statement selection, derive FPCR at calls and entry; run actual
 source-generated code and benchmark it.
+
+### Function-boundary FPCR preservation
+
+The existing activation and ABI return invariants now explicitly retain
+the entire FPCR register from entry through prologue, commands, branches,
+synchronization and returning calls. FPSR is intentionally not required
+to stay unchanged. The full ARM64 proof library checked cold: 52 modules,
+1,550 declarations admitted, zero rejected, 52,274 kernel checks. This
+does not yet establish that program startup supplies FPCR zero; that is
+the next separately checked obligation.
