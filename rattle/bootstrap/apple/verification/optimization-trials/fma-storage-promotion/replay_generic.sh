@@ -32,6 +32,8 @@ mkdir -p "$out/src"
 out=$(cd "$out" && pwd -P)
 cp "$original/src/"*.antt "$out/src/"
 cp "$original/antt-project.json" "$out/"
+# Preserve the reference front-end static ordering, including unreachable statics.
+if [[ -f "$original/statics" ]]; then cp "$original/statics" "$out/"; fi
 # Generated WORK mounts must target this isolated Rattle checkout. The
 # caller must have run the standard bootstrap mounts/generate.sh first.
 python3 - "$out/antt-project.json" "$here" "$rattle" <<'PY'
