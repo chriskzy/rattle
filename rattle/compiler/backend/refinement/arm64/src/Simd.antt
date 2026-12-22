@@ -13,7 +13,7 @@ from RattleIeee.Compare use eq, lt
 from RattleIeee.Float use
     Float, Format, binary32, binary64, canonical_nan, fin, inf, is_nan, nan, neg, prec
 from RattleIeee.Round use round, size
-from RattleIeee.Mixed16 use mixed_madd
+from RattleIeee.Mixed16 use mixed_madd, widen_half
 from RattleIntegers.Integer use negsuc, pos
 from native.Bool use eqb, leb, ltb
 from native.List use drop, get_or, take
@@ -167,6 +167,32 @@ fcvtzu fmt int_bits a = elim (fp_load fmt a) [
   | fin true _ _ ↦ 0
   | fin false m e ↦ min (m * RattleIeee.Float.up e / RattleIeee.Float.down e) (ones int_bits)
 ]
+
+-- IEEE binary16 storage input. Default FPCR leaves subnormals enabled;
+-- widening is exact except quieting signalling NaN, which raises IOC.
+abbrev pub half_signalling : ℕ → Bool
+half_signalling b =
+    let f = b % 1024 in eqb (b / 1024 % 32) 31 && ltb 0 f && ltb f 512
+
+abbrev pub widen_half_status : ℕ → ℕ → ℕ
+widen_half_status b fpsr = cond (half_signalling b) (bit_or fpsr 1) fpsr
+
+abbrev pub half_lane : Bool → ℕ → ℕ → ℕ
+half_lane upper bits i = get_lane 16 bits (i + cond upper 4 0)
+
+abbrev pub vec_half_widen : Bool → ℕ → ℕ
+vec_half_widen upper bits = pack_lanes 32 [
+  widen_half (half_lane upper bits 0),
+  widen_half (half_lane upper bits 1),
+  widen_half (half_lane upper bits 2),
+  widen_half (half_lane upper bits 3)
+]
+abbrev pub vec_half_status : Bool → ℕ → ℕ → ℕ
+vec_half_status upper bits fpsr =
+    widen_half_status (half_lane upper bits 3)
+      (widen_half_status (half_lane upper bits 2)
+        (widen_half_status (half_lane upper bits 1)
+          (widen_half_status (half_lane upper bits 0) fpsr)))
 
 -- ## NEON 128-bit vector operations
 

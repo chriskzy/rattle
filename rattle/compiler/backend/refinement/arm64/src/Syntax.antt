@@ -128,6 +128,7 @@ pub data Instr : Type 0 where
   fp_un : (fmt : Format) (op : FpUnOp) (rn rd : ℕ) → Instr
   fp_rint : (fmt : Format) (mode : Rounding) (rn rd : ℕ) → Instr
   fp_cmp : (fmt : Format) (zero_rhs : Bool) (rm rn : ℕ) → Instr
+  fp_widen_half : (rn rd : ℕ) → Instr
   fp_cvt : (src dst : Format) (rn rd : ℕ) → Instr
   fp_from_int : (int_sf signed : Bool) (fmt : Format) (rn rd : ℕ) → Instr
   fp_to_int : (int_sf signed : Bool) (fmt : Format) (rn rd : ℕ) → Instr
@@ -149,6 +150,7 @@ pub data Instr : Type 0 where
   vec_uaddlp : (accumulate : Bool) (rn rd : ℕ) → Instr
   vec_rshrn : (upper : Bool) (amount rn rd : ℕ) → Instr
   vec_dot8 : (signed_left signed_right : Bool) (rm rn rd : ℕ) → Instr
+  vec_widen_half : (upper : Bool) (rn rd : ℕ) → Instr
   vec_icvtf32 : (signed : Bool) (rn rd : ℕ) → Instr
   vec_fml_long : (subtract upper : Bool) (rm rn rd : ℕ) → Instr
 
