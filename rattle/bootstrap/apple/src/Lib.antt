@@ -6,6 +6,7 @@ pub mod Arm64
 pub mod Word
 pub mod Scalar
 pub mod Range
+pub mod Bitwise
 
 pub mod Darwin
 pub mod Frame

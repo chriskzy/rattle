@@ -4,7 +4,7 @@
 -- Text is immutable and executable, with an ordinary link register.
 
 from Prim.Native.Nat use
-    bit_and, bit_or, bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+    bit_and, bit_or, bit_xor, log2, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from RattleLanguage.Bytes use Bytes, from_list, read_digits
 from RattleLanguage.Options use any, bind, find, only_if, traverse, without, ◌>>=◌
 from RattleLanguage.Proofs.Options use bind_found
@@ -20,6 +20,22 @@ from std.Path use ap, fun_ext, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡�
 
 abbrev pub bits_of : Bool → ℕ
 bits_of wide = cond wide 64 32
+
+-- Unrotated contiguous low ones repeated in a power-of-two lane.
+abbrev pub replicated_mask : (bits lane run : ℕ) → ℕ
+replicated_mask bits lane run = ((2 ^ bits - 1) / (2 ^ lane - 1)) * (2 ^ run - 1)
+
+abbrev mask_lanes : List ℕ
+mask_lanes = [ 2, 4, 8, 16, 32, 64 ]
+
+abbrev pub logical_mask : Bool → ℕ → Option (ℕ × ℕ)
+logical_mask wide value = do
+  let bits = bits_of wide
+  lane ← find (λ lane.
+      let run = log2 (value % 2 ^ lane + 1) in
+      leb lane bits && ltb 0 run && ltb run lane
+        && eqb value (replicated_mask bits lane run)) mask_lanes
+  some (lane, log2 (value % 2 ^ lane + 1))
 
 abbrev pub word_bytes : ℕ → List ℕ
 word_bytes n = [ n % 256, n / 256 % 256, n / 65536 % 256, n / 16777216 ]
@@ -42,6 +58,16 @@ constant wide dest value =
       cond (eqb index first || eqb (part index) 0) []
         (word_bytes (sf wide + 0x72800000 + index * 2 ^ 21 + part index * 32 + dest)) in
     movz wide dest first (part first) ++ put 1 ++ cond wide (put 2 ++ put 3) []
+
+-- N:imms encodes the element width and one-run length; immr=0.
+abbrev logical_word : Bool → (opc dest src lane run : ℕ) → ℕ
+logical_word wide opc dest src lane run =
+    sf wide + 0x12000000 + opc * 2 ^ 29
+      + cond (eqb lane 64) (2 ^ 22) 0
+      + (cond (eqb lane 64) 0 (64 - 2 * lane) + run - 1) * 1024 + src * 32 + dest
+
+abbrev pub logical_immediate : Bool → (opc dest src lane run : ℕ) → List ℕ
+logical_immediate wide opc dest src lane run = word_bytes (logical_word wide opc dest src lane run)
 
 abbrev pub move : Bool → (dest src : ℕ) → List ℕ
 move wide dest src = word_bytes (sf wide + 0x2a0003e0 + src * 65536 + dest)
@@ -189,6 +215,11 @@ and_op wide dest left right = word_bytes (sf wide + 0x0a000000 + right * 65536 +
 
 abbrev pub orr_op : Bool → (dest left right : ℕ) → List ℕ
 orr_op wide dest left right = word_bytes (sf wide + 0x2a000000 + right * 65536 + left * 32 + dest)
+
+abbrev pub orr_shifted : Bool → Bool → (dest left right shift : ℕ) → List ℕ
+orr_shifted wide rightward dest left right shift =
+    word_bytes (sf wide + 0x2a000000 + cond rightward (2 ^ 22) 0
+      + right * 65536 + shift * 1024 + left * 32 + dest)
 
 abbrev pub eor_op : Bool → (dest left right : ℕ) → List ℕ
 eor_op wide dest left right = word_bytes (sf wide + 0x4a000000 + right * 65536 + left * 32 + dest)
@@ -583,6 +614,41 @@ pub decode_extract32_sound : (dest src shift width : ℕ)
       ≡ some (write false dest λ x. x src / 2 ^ shift % 2 ^ width)
 decode_extract32_sound dest src shift width d s lo hi = grind_qf only (d,s,lo,hi)
 
+-- Recognize only exact unrotated logical-immediate encodings. Reserved
+-- encodings, SP/ZR operands and ANDS (which writes flags) are refused.
+abbrev pub decode_logical_immediate : ℕ → Option Instruction
+decode_logical_immediate word = do
+  let wide = leb (2 ^ 31) word
+  let bits = bits_of wide
+  let opc = word / 2 ^ 29 % 4
+  let dest = word % 32
+  let src = word / 32 % 32
+  let imms = word / 1024 % 64
+  _ ← only_if (ltb opc 3 && ltb dest 31 && ltb src 31) tt
+  lane ← find (λ lane.
+    let start = cond (eqb lane 64) 0 (64 - 2 * lane) in
+    let run = imms + 1 - start in
+    leb lane bits && leb start imms && ltb 0 run && ltb run lane
+      && eqb word (logical_word wide opc dest src lane run)) mask_lanes
+  let run = imms + 1 - cond (eqb lane 64) 0 (64 - 2 * lane)
+  let mask = replicated_mask bits lane run
+  let op = cond (eqb opc 0) bit_and (cond (eqb opc 1) bit_or bit_xor)
+  some (write wide dest λ x. op (x src) mask)
+
+abbrev pub decode_orr_shifted : Bool → ℕ → Option Instruction
+decode_orr_shifted wide body = do
+  let dest = body % 32
+  let left = body / 32 % 32
+  let right = body / 65536 % 32
+  let shift = body / 1024 % 64
+  let rightward = eqb (body / 2 ^ 22 % 4) 1
+  _ ← only_if (ltb dest 31 && ltb left 31 && ltb right 31
+    && ltb 0 shift && ltb shift (bits_of wide)) tt
+  word ← read_word (orr_shifted wide rightward dest left right shift)
+  only_if (eqb word (sf wide + body))
+    (write wide dest λ x. bit_or (x left) (cond rightward (x right / 2 ^ shift)
+      (x right * 2 ^ shift % 2 ^ bits_of wide)))
+
 abbrev pub decode_data : Bool → ℕ → Option Instruction
 decode_data wide body =
     let dest = body % 32 in
@@ -614,7 +680,13 @@ decode_data wide body =
                                 | some imm ↦ some imm
                                 | none ↦ elim (decode_immediate (sf wide + body)) [
                                     | some imm ↦ some imm
-                                    | none ↦ decode_rotate_window wide body
+                                    | none ↦ elim (decode_logical_immediate (sf wide + body)) [
+                                        | some imm ↦ some imm
+                                        | none ↦ elim (decode_orr_shifted wide body) [
+                                            | some shifted ↦ some shifted
+                                            | none ↦ decode_rotate_window wide body
+                                          ]
+                                      ]
                                   ]
                               ]
                           ]

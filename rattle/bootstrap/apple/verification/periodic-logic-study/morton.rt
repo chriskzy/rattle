@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+#[unsafe(no_mangle)] pub extern "C" fn morton(a:u32,b:u32)->u32 {
+ let mut v=(a as u64 & 0xffffu64) | ((b as u64&0xffffu64)<<32i32);
+ v=(v|(v<<8i32))&0x00ff00ff00ff00ffu64;
+ v=(v|(v<<4i32))&0x0f0f0f0f0f0f0f0fu64;
+ v=(v|(v<<2i32))&0x3333333333333333u64;
+ v=(v|(v<<1i32))&0x5555555555555555u64;
+ (core::intrinsics::truncating_cast::<u64,u32>(v))|(core::intrinsics::truncating_cast::<u64,u32>(v>>32i32)<<1i32)
+}

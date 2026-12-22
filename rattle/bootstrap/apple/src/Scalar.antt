@@ -7,6 +7,7 @@ from Prim.Native.String use String, ◌++◌ as ◌+++◌
 use RattleApple.Arm64 as Arm64
 use RattleApple.Frame as Frame
 use RattleApple.Range as Range
+use RattleApple.Bitwise as Bitwise
 use RattleApple.Word as Word
 from RattleDenotation.Context use Context, concrete, type_layout
 from RattleDenotation.Expressions use update
@@ -668,6 +669,7 @@ deferred_integer state (constant ty bits) = do
       || any (λ k. ltb 0 k && eqb (2 ^ k) bits) (count_from 0 (kind_width kind))
       || ((eqb_kind kind (k_int u32) || state.prefer_latency)
           && is_some (Word.low_mask_width (kind_width kind) bits))
+      || (state.prefer_latency && is_some (Arm64.logical_mask (kind_is_wide kind) bits))
   only_if (not state.framed && ((eqb_kind kind (k_int u32) || eqb_kind kind (k_int u64)) ||
           (state.prefer_latency && (eqb_kind kind (k_int i32) || eqb_kind kind (k_int i64))
             && is_some (Word.signed_power_shift (kind_width kind) bits)))
@@ -885,6 +887,29 @@ shift_literal_binary state kind op left source = do
     consts = λ r. cond (eqb r dest) folded (after.consts r);
   })
 
+-- Verified logical immediates avoid materializing periodic lane masks.
+abbrev logical_literal_binary : State → ScalarKind → BinaryOp → ℕ → Operand → Option (Location × State)
+logical_literal_binary state kind op left source = do
+  (rk, value) ← deferred_integer state source
+  _ ← only_if (state.prefer_latency && not state.framed
+      && eqb_kind kind rk && (eqb_kind kind (k_int u32) || eqb_kind kind (k_int u64))
+      && ltb left 31 && fits_const state kind value) tt
+  let wide = kind_is_wide kind
+  (lane, run) ← Arm64.logical_mask wide value
+  opc ← elim op [ BinaryOp.bit_and ↦ some 0 | BinaryOp.bit_or ↦ some 1 | BinaryOp.bit_xor ↦ some 2 | _ ↦ none ]
+  (dest, after) ← fresh state
+  _ ← only_if (ltb dest 31) tt
+  hints ← elim after.hints [
+    | none ↦ some none
+    | some h ↦ do some (some (← Word.binary_literal h kind op dest left value))
+  ]
+  let folded = bind (const_reg after kind left) λ a. Word.fold_unsigned (kind_width kind) op a value
+  some (register kind dest, record after {
+    chunks = append_code state (Arm64.logical_immediate wide opc dest left lane run);
+    hints = hints;
+    consts = λ r. cond (eqb r dest) folded (after.consts r);
+  })
+
 abbrev literal_binary : State → ScalarKind → BinaryOp → ℕ → Operand → Option (Location × State)
 literal_binary state kind op left source = elim (magic_binary state kind op left source) [
   | some optimized ↦ some optimized
@@ -894,7 +919,10 @@ literal_binary state kind op left source = elim (magic_binary state kind op left
       | some optimized ↦ some optimized
       | none ↦ elim (shift_literal_binary state kind op left source) [
         | some optimized ↦ some optimized
-        | none ↦ power_literal_binary state kind op left source
+        | none ↦ elim (power_literal_binary state kind op left source) [
+            | some optimized ↦ some optimized
+            | none ↦ logical_literal_binary state kind op left source
+          ]
       ]
     ]
   ]
@@ -2439,8 +2467,9 @@ compile_export_policy prefer_latency program depth entry = do
         let final = coalesce_alu_result result (fuse_export_madd result (cond prefer_latency
           (coalesce_latency_export_return result ranged)
           (coalesce_export_return result ranged))) in
+        let shifted = cond prefer_latency (Bitwise.fuse_shifts final) final in
         coalesce_literal_shift_return result
-          (coalesce_rotate_return params result (cond prefer_latency (coalesce_signed_power_return result final) final));
+          (coalesce_rotate_return params result (cond prefer_latency (coalesce_signed_power_return result shifted) shifted));
       hint = proof;
       exhaustive = false;
     })
