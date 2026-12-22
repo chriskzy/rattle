@@ -97,3 +97,36 @@ baseline 31.518833ms, promoted 31.525208ms, matched Rust 3.453292ms.
 This is **no measured speedup**, and still 9.13x slower than Rust. The
 study is not a production optimizer default. It motivates the more
 substantial copy propagation and register allocation steps.
+
+## All 68 FP homes and 63 single-use assignment joins (pending native A/B)
+
+The third variant uses the same raw source snapshot and extends the
+promotion to all 68 observed scalar FP32/FP64 private scopes, including
+result homes. The complete actual body certificate and typed fresh-home
+layout checked (4 and 15 declarations, zero rejection or holes), and its
+actual whole-program Darwin source safety bridge checked cold (3/0/0) on
+the newer fcntl-guarded syscall model.
+
+The fourth variant reuses the architecture-neutral Copying.join_assignment
+proof: if a temporary has precisely one read, immediately after its
+assignment, the original expression can be evaluated directly into that
+copy's destination. This preserves evaluation and fault behavior including
+loads, without claiming they are pure. There are 63 exact joins in the
+promoted source. All names that are read again are checked via SameOperand;
+a dead name cannot satisfy that witness. The full CopiesAt certificate is
+8/0/0, and the combined actual source Darwin safety transfer is 3/0/0,
+with imports drawn from the native proof cache. Final cold combined
+check and matched native timing have not yet been executed under current
+machine load. This does not change the compiler default or establish any
+speed improvement.
+
+Generate the certificates from a preserved raw source MIR using
+generate_actual.py, generate_hot.py, generate_all.py and generate_join.py.
+The first three pin the exact raw source SHA; the fourth reads the certified
+all-home body. replay.sh creates a new isolated WORK directory, checks
+the source fingerprint, verifies the actual source bridge cold before
+substituting a certified transformed body, invokes the standard assembler
+with its independent cold image verification, requires no stubs and the
+native signed source test's exit37, and exports its disassembly. Never use
+the transformed MIR as a production compiler default without the full
+compiler-selection proof and independent evaluation.

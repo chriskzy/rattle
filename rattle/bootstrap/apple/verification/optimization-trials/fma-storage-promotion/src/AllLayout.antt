@@ -1,0 +1,233 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ, zero, suc, ◌<◌, ◌≤◌, ◌-◌
+from FmaStoragePromotion.ActualMir use types
+from RattleDenotation.Context use Context
+from RattleLanguage.Target use Endianness, little_endian, big_endian
+from RattleIeee.Float use Format, binary32, binary64
+from RattleLanguage.Syntax use Ty, Local
+from RattleLanguage.Options use bind, find
+from RattleLanguage.Proofs.Options use All, bind_found, find_found
+from RattleLanguage.Types use scalar
+from RattleMirOptimizer.Promote use IsLaidOut, Promotion, Storage
+from RattleMirOptimizer.Promote.Parts use whole, Fits, InStructs, Uses, blank_value
+from native.Bool use eqb
+from native.List use length, get_elem?, get_or
+from std.List use List, [], map, ◌∷◌, ◌++◌
+from std.Option use none, some
+from std.Path use refl, sym, ◌≡◌
+
+pub record Entry : Type 0 where
+  pub ptr : ℕ
+  pub local : ℕ
+  pub format : Format
+
+abbrev pub entries : List Entry
+entries = [ record {ptr = 9; local = 490; format = binary32},
+    record {ptr = 8; local = 491; format = binary32},
+    record {ptr = 19; local = 492; format = binary32},
+    record {ptr = 18; local = 493; format = binary32},
+    record {ptr = 32; local = 494; format = binary32},
+    record {ptr = 31; local = 495; format = binary32},
+    record {ptr = 26; local = 496; format = binary32},
+    record {ptr = 24; local = 497; format = binary32},
+    record {ptr = 22; local = 498; format = binary32},
+    record {ptr = 45; local = 499; format = binary32},
+    record {ptr = 44; local = 500; format = binary32},
+    record {ptr = 39; local = 501; format = binary32},
+    record {ptr = 37; local = 502; format = binary32},
+    record {ptr = 35; local = 503; format = binary32},
+    record {ptr = 49; local = 504; format = binary32},
+    record {ptr = 65; local = 505; format = binary32},
+    record {ptr = 87; local = 506; format = binary64},
+    record {ptr = 86; local = 507; format = binary64},
+    record {ptr = 97; local = 508; format = binary64},
+    record {ptr = 96; local = 509; format = binary64},
+    record {ptr = 110; local = 510; format = binary64},
+    record {ptr = 109; local = 511; format = binary64},
+    record {ptr = 104; local = 512; format = binary64},
+    record {ptr = 102; local = 513; format = binary64},
+    record {ptr = 100; local = 514; format = binary64},
+    record {ptr = 123; local = 515; format = binary64},
+    record {ptr = 122; local = 516; format = binary64},
+    record {ptr = 117; local = 517; format = binary64},
+    record {ptr = 115; local = 518; format = binary64},
+    record {ptr = 113; local = 519; format = binary64},
+    record {ptr = 127; local = 520; format = binary64},
+    record {ptr = 143; local = 521; format = binary64},
+    record {ptr = 221; local = 522; format = binary32},
+    record {ptr = 220; local = 523; format = binary32},
+    record {ptr = 235; local = 524; format = binary32},
+    record {ptr = 234; local = 525; format = binary32},
+    record {ptr = 249; local = 526; format = binary32},
+    record {ptr = 248; local = 527; format = binary32},
+    record {ptr = 262; local = 528; format = binary32},
+    record {ptr = 261; local = 529; format = binary32},
+    record {ptr = 256; local = 530; format = binary32},
+    record {ptr = 254; local = 531; format = binary32},
+    record {ptr = 252; local = 532; format = binary32},
+    record {ptr = 275; local = 533; format = binary32},
+    record {ptr = 274; local = 534; format = binary32},
+    record {ptr = 269; local = 535; format = binary32},
+    record {ptr = 267; local = 536; format = binary32},
+    record {ptr = 265; local = 537; format = binary32},
+    record {ptr = 278; local = 538; format = binary32},
+    record {ptr = 285; local = 539; format = binary32},
+    record {ptr = 322; local = 540; format = binary64},
+    record {ptr = 321; local = 541; format = binary64},
+    record {ptr = 333; local = 542; format = binary64},
+    record {ptr = 332; local = 543; format = binary64},
+    record {ptr = 344; local = 544; format = binary64},
+    record {ptr = 343; local = 545; format = binary64},
+    record {ptr = 357; local = 546; format = binary64},
+    record {ptr = 356; local = 547; format = binary64},
+    record {ptr = 351; local = 548; format = binary64},
+    record {ptr = 349; local = 549; format = binary64},
+    record {ptr = 347; local = 550; format = binary64},
+    record {ptr = 370; local = 551; format = binary64},
+    record {ptr = 369; local = 552; format = binary64},
+    record {ptr = 364; local = 553; format = binary64},
+    record {ptr = 362; local = 554; format = binary64},
+    record {ptr = 360; local = 555; format = binary64},
+    record {ptr = 373; local = 556; format = binary64},
+    record {ptr = 380; local = 557; format = binary64} ]
+
+abbrev pub more : List Ty
+more = map (λ e. Ty.float e.format) entries
+abbrev pub slot : Format → ℕ → Storage
+slot format n = record {type = scalar (Ty.float format); part = whole n}
+
+abbrev pointer_of : ℕ → ℕ
+pointer_of n = get_or (map (λ e. e.ptr) entries) (n - 490) 0
+
+mod _ (ctx : Context) where
+  abbrev pub plan : Promotion
+  plan = record {
+    frame = record {context = ctx; types = types ++ more; scratch = 558};
+    old_types = types;
+    storage = λ p. bind (find (λ e. eqb p e.ptr) entries) λ e. some (slot e.format e.local)
+  }
+
+  pub blank_none : (format : Format) → blank_value ctx.declarations (scalar (Ty.float format)) ≡ none
+  blank_none binary32 = check32 ctx.declarations.target.endianness refl
+    where
+      check32 : (e : Endianness) → ctx.declarations.target.endianness ≡ e → blank_value ctx.declarations (scalar (Ty.float binary32)) ≡ none
+      check32 little_endian eq = rw eq refl
+      check32 big_endian eq = rw eq refl
+  blank_none binary64 = check64 ctx.declarations.target.endianness refl
+    where
+      check64 : (e : Endianness) → ctx.declarations.target.endianness ≡ e → blank_value ctx.declarations (scalar (Ty.float binary64)) ≡ none
+      check64 little_endian eq = rw eq refl
+      check64 big_endian eq = rw eq refl
+
+  abbrev Good : Entry → Type 0
+  Good e = Fits plan.frame (slot e.format e.local).part (slot e.format e.local).type
+      × (490 ≤ e.local) × (e.local < 558) × (pointer_of e.local ≡ e.ptr)
+
+  all_good : All Good entries
+  all_good = ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     ((refl, omega, omega, refl),
+     tt))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+
+  slot_entry : (p : Local) (own : Storage) → plan.storage p ≡ some own
+    → (e : Entry) × (p ≡ e.ptr) × (own ≡ slot e.format e.local) × Good e
+  slot_entry p own found =
+    let test = λ (e : Entry). eqb p e.ptr in
+    let (e, hit, same) = bind_found (find test entries) (λ e. some (slot e.format e.local)) found in
+    let (good, eq) = find_found Good test entries e all_good hit in
+    (e, grind_qf only eq, grind_qf only same, good)
+
+  slot_fits : (p : Local) (own : Storage) → plan.storage p ≡ some own → Fits plan.frame own.part own.type
+  slot_fits p own found = let (e, _, same, good) = slot_entry p own found in rw same good.0
+  slot_inside : (p : Local) (own : Storage) → plan.storage p ≡ some own → InStructs own.part
+  slot_inside p own found = let (_, _, same, _) = slot_entry p own found in rw same tt
+  slot_index : (p x : Local) (own : Storage) → plan.storage p ≡ some own → Uses own.part x
+      → (490 ≤ x) × (x < 558) × (pointer_of x ≡ p)
+  slot_index p x own found used =
+    let (e, ptr, same, (_, low, high, origin)) = slot_entry p own found in
+    let local : e.local ≡ x = rw same at used in
+    rw (sym local, ptr) (low, high, origin)
+
+  keeps_old : (old more : List Ty) (i : ℕ) → i < length old
+      → get_elem? (old ++ more) i ≡ get_elem? old i
+  keeps_old [] _ _ never = absurd omega
+  keeps_old (first ∷ rest) more zero _ = refl
+  keeps_old (first ∷ rest) more (suc i) good = keeps_old rest more i (omega only good)
+
+  pub layout : IsLaidOut plan
+  layout = record {
+    keeps_types = keeps_old types more;
+    scratch_is_new = omega;
+    fits = slot_fits;
+    in_structs = slot_inside;
+    parts_are_new = λ p x own found used. let (low, high, _) = slot_index p x own found used in omega only (low, high);
+    apart = λ p q x a b ha hb ua ub.
+      let (_, _, pa) = slot_index p x a ha ua in
+      let (_, _, pb) = slot_index q x b hb ub in
+      grind_qf only (pa, pb);
+  }
