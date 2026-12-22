@@ -232,3 +232,68 @@ root_float f value =
 
 abbrev pub root_result : Format → ℕ → Result
 root_result f raw = root_float f (fp_load f raw)
+
+
+-- Explicit a*b+c, one rounding. ARM processes addend first for NaN priority.
+-- A quiet NaN addend does not suppress invalid zero-times-infinity.
+abbrev pub invalid_product : Float → Float → Bool
+invalid_product (inf _) (fin _ n _) = eqb n 0
+invalid_product (fin _ m _) (inf _) = eqb m 0
+invalid_product _ _ = false
+
+abbrev pub exact_fused : Float → Float → Float → Exact
+exact_fused (nan _ _ _) _ _ = invalid
+exact_fused (inf s) y z = elim (exact_mul (inf s) y) [
+  | infinite sign ↦ exact_add (inf sign) z
+  | _ ↦ invalid
+]
+exact_fused (fin _ _ _) (nan _ _ _) _ = invalid
+exact_fused (fin s m e) (inf t) z = elim (exact_mul (fin s m e) (inf t)) [
+  | infinite sign ↦ exact_add (inf sign) z
+  | _ ↦ invalid
+]
+exact_fused (fin _ _ _) (fin _ _ _) (nan _ _ _) = invalid
+exact_fused (fin _ _ _) (fin _ _ _) (inf t) = infinite t
+exact_fused (fin s m e) (fin t n d) (fin u k g) =
+    exact_sum (IEEE.unlike s t) (m * up e * (n * up d) * down g)
+        u (k * up g * (down e * down d)) (down e * down d * down g)
+
+pub fused_matches : (f : Format) (a b c : Float)
+    → result_of f (exact_fused a b c) ≡ IEEE.mul_add f a b c
+fused_matches f (nan _ _ _) b c = refl
+fused_matches f (inf s) (nan _ _ _) c = add_matches f canonical_nan c
+fused_matches f (inf s) (inf t) c = add_matches f (inf (IEEE.unlike s t)) c
+fused_matches f (inf s) (fin t n d) c =
+    by_test (eqb n 0) (λ zero. rw zero (add_matches f canonical_nan c))
+      λ nonzero. rw nonzero (add_matches f (inf (IEEE.unlike s t)) c)
+fused_matches f (fin _ _ _) (nan _ _ _) c = refl
+fused_matches f (fin s m e) (inf t) c =
+    by_test (eqb m 0) (λ zero. rw zero (add_matches f canonical_nan c))
+      λ nonzero. rw nonzero (add_matches f (inf (IEEE.unlike s t)) c)
+fused_matches f (fin _ _ _) (fin _ _ _) (nan _ _ _) = refl
+fused_matches f (fin _ _ _) (fin _ _ _) (inf t) = refl
+fused_matches f (fin s m e) (fin t n d) (fin u k g) =
+    sum_matches f (IEEE.unlike s t) u _ _ _
+
+abbrev pub selected_fused_nan : Float → Float → Float → Option Float
+selected_fused_nan (nan s false p) _ _ = some (nan s true p)
+selected_fused_nan _ (nan s false p) _ = some (nan s true p)
+selected_fused_nan _ _ (nan s false p) = some (nan s true p)
+selected_fused_nan (nan s true p) _ _ = some (nan s true p)
+selected_fused_nan _ (nan s true p) _ = some (nan s true p)
+selected_fused_nan _ _ (nan s true p) = some (nan s true p)
+selected_fused_nan _ _ _ = none
+
+abbrev pub fused_float : Format → Float → Float → Float → Result
+fused_float f a b c =
+    let signal = signalling c || signalling a || signalling b in
+    let exact = exact_fused a b c in
+    cond (not signal && invalid_product a b)
+      (record {bits = fp_store f canonical_nan; raised = 1})
+      (elim (selected_fused_nan c a b) [
+        | some quiet ↦ record {bits = fp_store f quiet; raised = cond signal 1 0}
+        | none ↦ record {bits = fp_store f (result_of f exact); raised = status_of f exact}
+      ])
+
+abbrev pub fused_result : Format → ℕ → ℕ → ℕ → Result
+fused_result f a b c = fused_float f (fp_load f a) (fp_load f b) (fp_load f c)

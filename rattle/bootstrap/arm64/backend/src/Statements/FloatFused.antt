@@ -1,0 +1,90 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Explicit strict a*b+c, never a contraction of separate operations.
+from Prim.Native.Nat use ℕ
+from RattleArm64.Syntax use Instr, load_store_simd, unsigned_off, fp_mul_add, fmadd
+from RattleArm64.FpArithmetic use plus
+from RattleIeee.Float use Format
+from RattleLanguage.Options use bind, only_if, ◌>>=◌
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from RattleLanguage.Syntax use Local, Statement, Ty, assign, copy, mul_add, strict
+from RattleMini.Frames use Plan, Home
+from RattleMiniArm64.Code use Code, emit, lea_below, ◌++◌
+from RattleMiniArm64.A64 use r_fp
+from RattleMiniArm64.Statements.ScalarCasts use output_bytes
+from RattleMiniArm64.Statements.FloatArithmetic use FloatBinPlan, in_frame, apart, load_left, load_right, store_result
+use RattleMiniArm64.Statements.FloatArithmetic as Bin
+from native.Bool use eqb
+from std.Bool use Bool, true, false, not, ◌&&◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+pub record FusedPlan : Type 0 where
+  pub format : Format
+  pub left_depth : ℕ
+  pub right_depth : ℕ
+  pub add_depth : ℕ
+  pub target_depth : ℕ
+
+abbrev pub valid_homes : Plan → Format → (a b c dst : Local) → Home → Home → Home → Home → Bool
+valid_homes plan f a b c dst left right add output =
+    (in_frame plan f left && in_frame plan f right && in_frame plan f add && in_frame plan f output)
+    && (not (eqb a dst) && not (eqb b dst) && not (eqb c dst)
+      && apart f left output && apart f right output && apart f add output)
+
+abbrev planned : Format → Home → Home → Home → Home → FusedPlan
+planned f left right add output = record {
+  format = f; left_depth = left.depth; right_depth = right.depth; add_depth = add.depth; target_depth = output.depth
+}
+abbrev pub plan_fused : Plan → Format → (a b c dst : Local) → Option FusedPlan
+plan_fused plan f a b c dst = do
+    left ← plan.home a
+    right ← plan.home b
+    add ← plan.home c
+    output ← plan.home dst
+    only_if (valid_homes plan f a b c dst left right add output) (planned f left right add output)
+
+pub plan_fused_sound : (plan : Plan) (f : Format) (a b c dst : Local) (candidate : FusedPlan)
+    → plan_fused plan f a b c dst ≡ some candidate
+    → (left right add output : Home) × (plan.home a ≡ some left) × (plan.home b ≡ some right)
+      × (plan.home c ≡ some add) × (plan.home dst ≡ some output)
+      × (valid_homes plan f a b c dst left right add output ≡ true) × (planned f left right add output ≡ candidate)
+plan_fused_sound plan f a b c dst candidate accepted =
+    let (left, has_a, rest) = bind_found (plan.home a) (λ left. bind (plan.home b) λ right.
+        bind (plan.home c) λ add. bind (plan.home dst) λ output.
+        only_if (valid_homes plan f a b c dst left right add output) (planned f left right add output)) accepted in
+    let (right, has_b, next) = bind_found (plan.home b) (λ right. bind (plan.home c) λ add.
+        bind (plan.home dst) λ output.
+        only_if (valid_homes plan f a b c dst left right add output) (planned f left right add output)) rest in
+    let (add, has_c, more) = bind_found (plan.home c) (λ add. bind (plan.home dst) λ output.
+        only_if (valid_homes plan f a b c dst left right add output) (planned f left right add output)) next in
+    let (output, has_dst, last) = bind_found (plan.home dst) (λ output.
+        only_if (valid_homes plan f a b c dst left right add output) (planned f left right add output)) more in
+    let (valid, same) = only_if_found (valid_homes plan f a b c dst left right add output) (planned f left right add output) last in
+    (left, right, add, output, has_a, has_b, has_c, has_dst, valid, same)
+
+abbrev pub statement : Format → Local → Local → Local → Local → Statement
+statement f a b c dst = assign dst (mul_add strict (Ty.float f) (copy a) (copy b) (copy c))
+abbrev pub recognize : Plan → Statement → Option FusedPlan
+recognize plan (assign dst (mul_add strict (Ty.float f) (copy a) (copy b) (copy c))) = plan_fused plan f a b c dst
+recognize _ _ = none
+pub recognize_sound : (plan : Plan) (stmt : Statement) (candidate : FusedPlan)
+    → recognize plan stmt ≡ some candidate
+    → (f : Format) × (a b c dst : Local) × (stmt ≡ statement f a b c dst)
+      × (plan_fused plan f a b c dst ≡ some candidate)
+recognize_sound plan (assign dst (mul_add strict (Ty.float f) (copy a) (copy b) (copy c))) candidate accepted =
+    (f, a, b, c, dst, refl, accepted)
+recognize_sound _ _ _ never = absurd (cc only never)
+
+abbrev pub three_plan : FusedPlan → FloatBinPlan
+three_plan p = record {operation = plus; format = p.format; left_depth = p.left_depth; right_depth = p.right_depth; target_depth = p.target_depth}
+abbrev pub addresses : FusedPlan → Code
+addresses p = Bin.addresses (three_plan p) ++ lea_below r_fp p.add_depth 3
+abbrev pub load_add : Format → Instr
+load_add f = load_store_simd (output_bytes f) true (unsigned_off 0) 3 2
+abbrev pub operate : Format → Instr
+operate f = fp_mul_add f fmadd 1 2 0 0
+abbrev pub data_code : Format → Code
+data_code f = emit (load_left f) ++ (emit (load_right f) ++
+    (emit (load_add f) ++ (emit (operate f) ++ emit (store_result f))))
+abbrev pub code : FusedPlan → Code
+code p = addresses p ++ data_code p.format

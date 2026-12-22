@@ -39,6 +39,7 @@ use RattleMiniArm64.Statements.ScalarCasts as SC
 use RattleMiniArm64.Statements.SingleWiden as SW
 use RattleMiniArm64.Statements.DoubleNarrow as DN
 use RattleMiniArm64.Statements.FloatRoot as FR
+use RattleMiniArm64.Statements.FloatFused as FF
 use RattleMiniArm64.Statements.FloatArithmetic as FA
 from native.Bool use leb
 from native.List use get_elem?, length
@@ -93,7 +94,10 @@ mod _ (places : Places) (context : Context) (plan : Plan) (result : Concrete) wh
                       | some candidate ↦ some (DN.code candidate)
                       | none ↦ elim (FR.recognize plan (assign to rvalue)) [
                           | some candidate ↦ some (FR.code candidate)
-                          | none ↦ bind (plan.home to) λ home. special rvalue home top
+                          | none ↦ elim (FF.recognize plan (assign to rvalue)) [
+                              | some candidate ↦ some (FF.code candidate)
+                              | none ↦ bind (plan.home to) λ home. special rvalue home top
+                            ]
                         ]
                     ]
                 ]

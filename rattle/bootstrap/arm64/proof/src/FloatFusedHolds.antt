@@ -1,0 +1,78 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ, ◌^◌, ◌<◌, ◌*◌, ◌%◌
+from Rattle.assembler.specs.Machine use load, stored
+from Rattle.assembler.specs.Lemmas.Bytes use load-stored
+from Rattle.x64_refinement.specs.Convention use Holds, bytes_from
+from RattleFunction.Agreement use Encodes
+from RattleLanguage.Target use apple_arm64
+from RattleLanguage.Types use Declarations
+from RattleLanguage.Value use float, Provenance
+from RattleLanguage.Operators use mul_add_value
+from RattleLanguage.Syntax use strict
+from RattleMemory.Memory use Memory
+from RattleIeee.Float use Format, is_nan
+from RattleIeee.Bits use of_bits, to_bits
+use RattleIeee.Arithmetic as IEEE
+from RattleSep.Proofs.Ieee.Bits use to_bits-lt
+from RattleSep.Proofs.Ieee.Fits use mul_add-fits
+from RattleArm64.Words use trunc, read_le
+from RattleArm64.Simd use fp_bits
+from RattleArm64.FpFused use fused_bits, fused_mir, fused_semantic
+from RattleMiniArm64.Statements.ScalarCasts use output_bytes
+from RattleMiniArm64Proof.ScalarCastHolds use scalar_output_holds, out_modulus
+from RattleMiniArm64Proof.FloatArithmeticHolds use input_holds, read_word, format_modulus
+from RattleMiniArm64Proof.FloatFusedFrame use raw_result
+from RattleMiniArm64Proof.A64.State use BytesWellFormed, stored_is_bytes
+from native.Nat use mod-eq_of_lt, mod-mod
+from std.Bool use false
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Option use some, some-injective
+
+pub fused_bound : (f : Format) (a b c out : ℕ)
+    → is_nan (IEEE.mul_add f (of_bits f a) (of_bits f b) (of_bits f c)) ≡ false
+    → mul_add_value strict (float f a) (float f b) (float f c) ≡ some (float f out)
+    → out < 2 ^ fp_bits f
+fused_bound f a b c out valid semantic =
+    let result = IEEE.mul_add f (of_bits f a) (of_bits f b) (of_bits f c) in
+    let exact : mul_add_value strict (float f a) (float f b) (float f c) ≡ some (float f (to_bits f result)) =
+        fused_semantic f a b c ∙ rw valid refl in
+    let same : out ≡ to_bits f result = cc only (some-injective _ _ (sym semantic ∙ exact)) in
+    rw same (rw (← format_modulus f) (to_bits-lt f _ (mul_add-fits f (of_bits f a) (of_bits f b) (of_bits f c))))
+
+mod _ (d : Declarations) (arm : d.target ≡ apple_arm64) (Describes : Provenance → Type 0) (memory : Memory) where
+  pub result_holds : (f : Format) (a b c left right add dst : ℕ) (bytes : ℕ → ℕ)
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory) (float f a) (bytes_from left bytes)
+      → Holds d (Encodes Describes memory) (float f b) (bytes_from right bytes)
+      → Holds d (Encodes Describes memory) (float f c) (bytes_from add bytes)
+      → is_nan (IEEE.mul_add f (of_bits f a) (of_bits f b) (of_bits f c)) ≡ false
+      → (out : ℕ) × (mul_add_value strict (float f a) (float f b) (float f c) ≡ some (float f out))
+        × Holds d (Encodes Describes memory) (float f out)
+          (bytes_from dst (stored (output_bytes f) dst
+            (raw_result f (read_le (output_bytes f) bytes left) (read_le (output_bytes f) bytes right) (read_le (output_bytes f) bytes add)) bytes))
+  result_holds f a b c left right add dst bytes bf holds_a holds_b holds_c valid =
+      let n = output_bytes f in
+      let (small_a, same_a) = input_holds d arm Describes memory f a left bytes bf holds_a in
+      let (small_b, same_b) = input_holds d arm Describes memory f b right bytes bf holds_b in
+      let (small_c, same_c) = input_holds d arm Describes memory f c add bytes bf holds_c in
+      let raw_a = read_le n bytes left in
+      let raw_b = read_le n bytes right in
+      let raw_c = read_le n bytes add in
+      let word_a : trunc (fp_bits f) raw_a ≡ a = read_word f left bytes ∙ same_a in
+      let word_b : trunc (fp_bits f) raw_b ≡ b = read_word f right bytes ∙ same_b in
+      let word_c : trunc (fp_bits f) raw_c ≡ c = read_word f add bytes ∙ same_c in
+      let (out, semantic, exact) = fused_mir f a b c small_a small_b small_c valid in
+      let bound = fused_bound f a b c out valid semantic in
+      let raw = raw_result f raw_a raw_b raw_c in
+      let same : raw ≡ out =
+          ap (λ it. trunc (fp_bits f) (fused_bits f it (trunc (fp_bits f) raw_b) (trunc (fp_bits f) raw_c))) word_a
+          ∙ ap (λ it. trunc (fp_bits f) (fused_bits f a it (trunc (fp_bits f) raw_c))) word_b
+          ∙ ap (λ it. trunc (fp_bits f) (fused_bits f a b it)) word_c
+          ∙ ap (trunc (fp_bits f)) exact ∙ mod-mod out (2 ^ fp_bits f) ∙ mod-eq_of_lt bound in
+      let new = stored n dst raw bytes in
+      let stored_exact : load n dst new ≡ out =
+          load-stored n dst raw bytes ∙ ap (λ m. raw % m) (out_modulus f)
+          ∙ mod-mod (fused_bits f (trunc (fp_bits f) raw_a) (trunc (fp_bits f) raw_b) (trunc (fp_bits f) raw_c)) (2 ^ fp_bits f)
+          ∙ same in
+      (out, semantic, scalar_output_holds d arm Describes memory f out dst new
+          (stored_is_bytes n dst raw bytes bf) stored_exact)

@@ -544,6 +544,12 @@ exec_instr _ (fp_bin fmt fminnm rm rn rd) cpu =
     some (record cpu { registers = advance (write_vec rd (Sm.fp_minnm fmt (cpu.registers.v rn) (cpu.registers.v rm)) cpu.registers) })
 exec_instr _ (fp_bin fmt fmaxnm rm rn rd) cpu =
     some (record cpu { registers = advance (write_vec rd (Sm.fp_maxnm fmt (cpu.registers.v rn) (cpu.registers.v rm)) cpu.registers) })
+exec_instr _ (fp_mul_add fmt fmadd rm ra rn rd) cpu =
+    let r = cpu.registers in
+    cond (eqb r.fpcr 0) (
+      let result = FP.fused_result fmt (r.v rn) (r.v rm) (r.v ra) in
+      some (record cpu { registers = advance (write_vec rd result.bits
+        (record r { fpsr = bit_or r.fpsr result.raised })) })) none
 exec_instr _ (fp_mul_add fmt op rm ra rn rd) cpu =
     let a = cpu.registers.v rn in
     let b = cpu.registers.v rm in

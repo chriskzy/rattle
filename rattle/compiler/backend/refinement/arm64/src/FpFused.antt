@@ -1,0 +1,115 @@
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use bit_or, ℕ, ◌<◌, ◌^◌
+from RattleArm64.Step use Registers, advance, exec_instr, write_vec
+from RattleArm64.Syntax use fp_mul_add, fmadd
+from RattleArm64.Simd use fp_bits, fp_store
+from RattleArm64.FpArithmetic use fused_result, fused_float, fused_matches, exact_fused, result_of
+from RattleArm64.Words use trunc
+from RattleFunction.Processor use Cpu, Rights
+from RattleFunction.Proofs.Blocks use by_test
+from RattleIeee.Float use Float, Format, binary32, binary64, nan, inf, fin, is_nan
+from RattleIeee.Bits use of_bits, to_bits
+use RattleIeee.Arithmetic as IEEE
+from RattleLanguage.Operators use mul_add_value
+from RattleLanguage.Syntax use strict
+from RattleLanguage.Value use float
+from native.Bool use eqb
+from native.Nat use mod-eq_of_lt
+from std.Bool use true, false, cond
+from std.Option use some, none
+from std.Path use ap, refl, ◌≡◌, ◌∙◌
+
+abbrev pub fused_bits : Format → ℕ → ℕ → ℕ → ℕ
+fused_bits f a b c = (fused_result f a b c).bits
+
+abbrev pub fused_after : Format → (rm ra rn rd : ℕ) → Cpu Registers → Cpu Registers
+fused_after f rm ra rn rd before =
+    let r = before.registers in
+    let result = fused_result f (r.v rn) (r.v rm) (r.v ra) in
+    record before { registers = advance (write_vec rd result.bits
+      (record r { fpsr = bit_or r.fpsr result.raised })) }
+
+pub fused_exact : (rights : Rights) (f : Format) (rm ra rn rd : ℕ) (before : Cpu Registers)
+    → eqb before.registers.fpcr 0 ≡ true
+    → exec_instr rights (fp_mul_add f fmadd rm ra rn rd) before ≡ some (fused_after f rm ra rn rd before)
+fused_exact rights f rm ra rn rd before def = rw def refl
+
+pub fused_nondefault : (rights : Rights) (f : Format) (rm ra rn rd : ℕ) (before : Cpu Registers)
+    → eqb before.registers.fpcr 0 ≡ false
+    → exec_instr rights (fp_mul_add f fmadd rm ra rn rd) before ≡ none
+fused_nondefault rights f rm ra rn rd before def = rw def refl
+
+pub fused_keeps : (f : Format) (rm ra rn rd : ℕ) (before : Cpu Registers)
+    → let after = fused_after f rm ra rn rd before in
+      (after.registers.x ≡ before.registers.x)
+      × (after.bytes ≡ before.bytes)
+      × (after.registers.sp ≡ before.registers.sp)
+      × (after.registers.nzcv ≡ before.registers.nzcv)
+      × (after.registers.fpcr ≡ before.registers.fpcr)
+      × (after.registers.tpidrro ≡ before.registers.tpidrro)
+      × (after.registers.exclusive ≡ before.registers.exclusive)
+fused_keeps _ _ _ _ _ _ = (refl, refl, refl, refl, refl, refl, refl)
+
+pub fused_keeps_other : (f : Format) (rm ra rn rd other : ℕ) (before : Cpu Registers)
+    → eqb other rd ≡ false
+    → (fused_after f rm ra rn rd before).registers.v other ≡ before.registers.v other
+fused_keeps_other f rm ra rn rd other before distinct = rw distinct refl
+
+pub fused_semantic : (f : Format) (a b c : ℕ)
+    → let result = IEEE.mul_add f (of_bits f a) (of_bits f b) (of_bits f c) in
+      mul_add_value strict (float f a) (float f b) (float f c) ≡ cond (is_nan result) none (some (float f (to_bits f result)))
+fused_semantic binary32 a b c =
+    by_test (is_nan (IEEE.mul_add binary32 (of_bits binary32 a) (of_bits binary32 b) (of_bits binary32 c)))
+      (λ nan. rw nan refl) λ valid. rw valid refl
+fused_semantic binary64 a b c =
+    by_test (is_nan (IEEE.mul_add binary64 (of_bits binary64 a) (of_bits binary64 b) (of_bits binary64 c)))
+      (λ nan. rw nan refl) λ valid. rw valid refl
+
+-- The MIR-defined case cannot contain any NaN operand. Invalid zero*inf
+-- also cannot produce a defined MIR value. For defined results, exact
+-- finite and infinity semantics coincide with the machine's value bits.
+pub valid_bits : (f : Format) (a b c : Float)
+    → is_nan (IEEE.mul_add f a b c) ≡ false
+    → (fused_float f a b c).bits ≡ fp_store f (IEEE.mul_add f a b c)
+valid_bits f (nan _ _ _) (nan _ _ _) (nan _ _ _) valid = absurd (cc only valid)
+valid_bits f (nan _ _ _) (nan _ _ _) (inf s2) valid = absurd (cc only valid)
+valid_bits f (nan _ _ _) (nan _ _ _) (fin s2 n2 e2) valid = absurd (cc only valid)
+valid_bits f (nan _ _ _) (inf s1) (nan _ _ _) valid = absurd (cc only valid)
+valid_bits f (nan _ _ _) (inf s1) (inf s2) valid = absurd (cc only valid)
+valid_bits f (nan _ _ _) (inf s1) (fin s2 n2 e2) valid = absurd (cc only valid)
+valid_bits f (nan _ _ _) (fin s1 n1 e1) (nan _ _ _) valid = absurd (cc only valid)
+valid_bits f (nan _ _ _) (fin s1 n1 e1) (inf s2) valid = absurd (cc only valid)
+valid_bits f (nan _ _ _) (fin s1 n1 e1) (fin s2 n2 e2) valid = absurd (cc only valid)
+valid_bits f (inf s0) (nan _ _ _) (nan _ _ _) valid = absurd (cc only valid)
+valid_bits f (inf s0) (nan _ _ _) (inf s2) valid = absurd (cc only valid)
+valid_bits f (inf s0) (nan _ _ _) (fin s2 n2 e2) valid = absurd (cc only valid)
+valid_bits f (inf s0) (inf s1) (nan _ _ _) valid = absurd (cc only valid)
+valid_bits f (inf s0) (inf s1) (inf s2) valid = ap (fp_store f) (fused_matches f (inf s0) (inf s1) (inf s2))
+valid_bits f (inf s0) (inf s1) (fin s2 n2 e2) valid = ap (fp_store f) (fused_matches f (inf s0) (inf s1) (fin s2 n2 e2))
+valid_bits f (inf s0) (fin s1 n1 e1) (nan ns nq np) valid = by_test (eqb n1 0) (λ zero. let bad : is_nan (IEEE.mul_add f (inf s0) (fin s1 n1 e1) (nan ns nq np)) ≡ true = rw zero refl in absurd (cc only (bad, valid))) λ nonzero. let bad : is_nan (IEEE.mul_add f (inf s0) (fin s1 n1 e1) (nan ns nq np)) ≡ true = rw nonzero refl in absurd (cc only (bad, valid))
+valid_bits f (inf s0) (fin s1 n1 e1) (inf s2) valid = by_test (eqb n1 0) (λ zero. let bad : is_nan (IEEE.mul_add f (inf s0) (fin s1 n1 e1) (inf s2)) ≡ true = rw zero refl in absurd (cc only (bad, valid))) λ nonzero. let raw : (fused_float f (inf s0) (fin s1 n1 e1) (inf s2)).bits ≡ fp_store f (result_of f (exact_fused (inf s0) (fin s1 n1 e1) (inf s2))) = rw nonzero refl in raw ∙ ap (fp_store f) (fused_matches f (inf s0) (fin s1 n1 e1) (inf s2))
+valid_bits f (inf s0) (fin s1 n1 e1) (fin s2 n2 e2) valid = by_test (eqb n1 0) (λ zero. let bad : is_nan (IEEE.mul_add f (inf s0) (fin s1 n1 e1) (fin s2 n2 e2)) ≡ true = rw zero refl in absurd (cc only (bad, valid))) λ nonzero. let raw : (fused_float f (inf s0) (fin s1 n1 e1) (fin s2 n2 e2)).bits ≡ fp_store f (result_of f (exact_fused (inf s0) (fin s1 n1 e1) (fin s2 n2 e2))) = rw nonzero refl in raw ∙ ap (fp_store f) (fused_matches f (inf s0) (fin s1 n1 e1) (fin s2 n2 e2))
+valid_bits f (fin s0 n0 e0) (nan _ _ _) (nan _ _ _) valid = absurd (cc only valid)
+valid_bits f (fin s0 n0 e0) (nan _ _ _) (inf s2) valid = absurd (cc only valid)
+valid_bits f (fin s0 n0 e0) (nan _ _ _) (fin s2 n2 e2) valid = absurd (cc only valid)
+valid_bits f (fin s0 n0 e0) (inf s1) (nan ns nq np) valid = by_test (eqb n0 0) (λ zero. let bad : is_nan (IEEE.mul_add f (fin s0 n0 e0) (inf s1) (nan ns nq np)) ≡ true = rw zero refl in absurd (cc only (bad, valid))) λ nonzero. let bad : is_nan (IEEE.mul_add f (fin s0 n0 e0) (inf s1) (nan ns nq np)) ≡ true = rw nonzero refl in absurd (cc only (bad, valid))
+valid_bits f (fin s0 n0 e0) (inf s1) (inf s2) valid = by_test (eqb n0 0) (λ zero. let bad : is_nan (IEEE.mul_add f (fin s0 n0 e0) (inf s1) (inf s2)) ≡ true = rw zero refl in absurd (cc only (bad, valid))) λ nonzero. let raw : (fused_float f (fin s0 n0 e0) (inf s1) (inf s2)).bits ≡ fp_store f (result_of f (exact_fused (fin s0 n0 e0) (inf s1) (inf s2))) = rw nonzero refl in raw ∙ ap (fp_store f) (fused_matches f (fin s0 n0 e0) (inf s1) (inf s2))
+valid_bits f (fin s0 n0 e0) (inf s1) (fin s2 n2 e2) valid = by_test (eqb n0 0) (λ zero. let bad : is_nan (IEEE.mul_add f (fin s0 n0 e0) (inf s1) (fin s2 n2 e2)) ≡ true = rw zero refl in absurd (cc only (bad, valid))) λ nonzero. let raw : (fused_float f (fin s0 n0 e0) (inf s1) (fin s2 n2 e2)).bits ≡ fp_store f (result_of f (exact_fused (fin s0 n0 e0) (inf s1) (fin s2 n2 e2))) = rw nonzero refl in raw ∙ ap (fp_store f) (fused_matches f (fin s0 n0 e0) (inf s1) (fin s2 n2 e2))
+valid_bits f (fin s0 n0 e0) (fin s1 n1 e1) (nan _ _ _) valid = absurd (cc only valid)
+valid_bits f (fin s0 n0 e0) (fin s1 n1 e1) (inf s2) valid = ap (fp_store f) (fused_matches f (fin s0 n0 e0) (fin s1 n1 e1) (inf s2))
+valid_bits f (fin s0 n0 e0) (fin s1 n1 e1) (fin s2 n2 e2) valid = ap (fp_store f) (fused_matches f (fin s0 n0 e0) (fin s1 n1 e1) (fin s2 n2 e2))
+
+pub fused_mir : (f : Format) (a b c : ℕ) → a < 2 ^ fp_bits f → b < 2 ^ fp_bits f → c < 2 ^ fp_bits f
+    → is_nan (IEEE.mul_add f (of_bits f a) (of_bits f b) (of_bits f c)) ≡ false
+    → (out : ℕ) × (mul_add_value strict (float f a) (float f b) (float f c) ≡ some (float f out))
+      × (fused_bits f a b c ≡ trunc (fp_bits f) out)
+fused_mir f a b c sa sb sc valid =
+    let result = IEEE.mul_add f (of_bits f a) (of_bits f b) (of_bits f c) in
+    (to_bits f result, fused_semantic f a b c ∙ rw valid refl,
+      rw (mod-eq_of_lt sa, mod-eq_of_lt sb, mod-eq_of_lt sc)
+        (valid_bits f (of_bits f a) (of_bits f b) (of_bits f c) valid))
+
+pub fused_nan_fault : (f : Format) (a b c : ℕ)
+    → is_nan (IEEE.mul_add f (of_bits f a) (of_bits f b) (of_bits f c)) ≡ true
+    → mul_add_value strict (float f a) (float f b) (float f c) ≡ none
+fused_nan_fault f a b c invalid = fused_semantic f a b c ∙ rw invalid refl
