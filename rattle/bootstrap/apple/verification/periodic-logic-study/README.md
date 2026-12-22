@@ -1,5 +1,5 @@
 # Periodic logical masks and leaf shift fusion (opt-in)
- 
+
 The Apple ARM64 backend can now encode nonzero, non-all-ones, unrotated repeated single-one-run masks directly as AND/OR/XOR logical immediates. The exact decoder models actual full-width machine semantics. The leaf peephole combines an immediate shift and following OR only when all decoded instruction shapes and widths match and the temporary is dead after the replacement or overwritten by the OR. It also deletes an unused MOVZ, and fuses the exact terminal low/high-half packing sequence. Unknown instructions block liveness analysis. A compiler image still passes the ordinary exact source/MIR/machine checker before emission; no proof budgets or trust gates changed.
 
 This remains behind `--prefer-latency`. Default output for the matched Morton and logical controls is identical to the parent. Scope: unsigned 32/64-bit scalar leaf objects, not SIMD, arbitrary ROR mask encodings, or stack/control-flow workloads.
