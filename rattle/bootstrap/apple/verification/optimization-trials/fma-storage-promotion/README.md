@@ -438,3 +438,36 @@ ordinary checkout. This option applies to the Stage0 Apple mini backend,
 not the distinct Apple object pipeline or full self-hosted compiler.
 The default-off exact image comparison and configured-on reproduction
 must pass before the opt-in is considered qualified.
+
+#### Default-off byte identity and paired native measurement
+
+Fresh configured default-off source replay from exact commit
+6537eacf2896c24e96c77ccefc1d12ccc2492daf passed Control82/0/0,
+actual source transfer3/0/0, cold linked Image9/0/0 (57,271 kernel items),
+zero stubs, codesign and native exit37. Its complete Mach-O is byte for
+byte identical to the earlier current c99 full automatic promotion
+image (SHA256 6e099cc1ff6841b5b8b40e6bd7eb2c9d126cc88165fb1e3db31f71fe272be4b0).
+The enabled experimental image is distinct and remains opt-in only.
+
+Randomized complete paired blocks, independent seeds 20261222/20261223,
+five warm-up rounds and 35 measured per arm per seed. Monotonic
+launch-inclusive wall and child user+system CPU elapsed are both retained.
+
+| source arm | wall ms first / second | CPU ms first / second |
+|---|---:|---:|
+| c99 baseline (no source promotion) | 21.236 / 21.214 | 19.698 / 19.666 |
+| default-off (full prior promotion) | 17.069 / 17.111 | 15.534 / 15.494 |
+| enabled dead-binding omission | 16.031 / 16.229 | 14.579 / 14.741 |
+| matched optimized Rust | 3.409 / 3.504 | 2.052 / 2.028 |
+
+The new native dead-binding option gives another 6.08% / 5.15% lower
+wall time and 6.15% / 4.86% lower child CPU time than the byte-identical
+default-off image, while retaining all eight strict FMADD instructions.
+Together with existing source promotion, the current baseline gains
+24.5% / 23.5% lower wall and 26.0% / 25.0% lower CPU. Every measured
+child exited37. The enabled image remains 4.7x / 4.6x slower than
+matched Rust wall time; no parity claim. Raw per-run orders, wall/CPU
+samples, instruction counts and load snapshots are in
+fma-dead-enabled-timings.json. Background low-job proof work may
+contribute to wall variation; randomized blocks and matching CPU
+improvement provide the more robust comparison. No new proof limits.
