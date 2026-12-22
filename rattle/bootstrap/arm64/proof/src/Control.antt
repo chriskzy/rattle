@@ -66,7 +66,7 @@ from RattleMiniArm64Proof.Callees use
     table_pointer_runs
 from RattleMiniArm64Proof.Calling use Pending, call_runs, direct_call, enters, site_of
 from RattleMiniArm64Proof.Commands use
-    kept_is_saved, passes, size_of_command_code_mod4, split_branch
+    kept_is_saved, passes, size_of_frame_command_mod4, split_branch
 from RattleMiniArm64Proof.Host use Host, Linkage, RuntimeLinked, mini_abi
 from RattleMiniArm64Proof.Invariant use
     Activation, At, GoalArm64, IsDoneBy, IsFrame, Ready, Scope, has_registers_kept, initial_scope,
@@ -1180,7 +1180,7 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
           ready =
         let aligned : size_of (statement_at scope exits stmt position) % 4 ≡ 0 =
           rw (simple_code this stmt command scope.top exits position compiled)
-            (size_of_command_code_mod4 this.host.places command) in
+            (size_of_frame_command_mod4 this.host.places this.prepared.plan.size command) in
         statement_runs this {scope = scope} {statement = stmt} {command = command} {Goal = Stop}
           {locals = locals} {h = h} {pc = pc} {cpu = cpu} exits position rest compiled run placed
           ready (next.falls (omega only (aligned, placed.aligned)))

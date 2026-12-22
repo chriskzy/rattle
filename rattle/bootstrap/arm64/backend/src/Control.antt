@@ -28,7 +28,7 @@ use RattleMini.Simple
 from RattleMini.Statements.Calls use or_invalid
 from RattleMiniArm64.Code use
     Code, given, invalid, is_valid, jump, jump_back, jump_size, nothing, size_of, ◌++◌
-from RattleMiniArm64.Commands use branch_code, command_code, jump_over
+from RattleMiniArm64.Commands use branch_code, command_code, frame_command_code, jump_over
 from RattleMiniArm64.Statements.Atomics use
     exchange_code, fence_code, fetch_code, load_code, update_code
 from RattleMiniArm64.Statements.Calls use
@@ -71,7 +71,7 @@ mod _ (places : Places) (context : Context) (plan : Plan) (result : Concrete) wh
 
   unfoldable pub simply : Statement → (otherwise_try : Unit {0} → Option Code) → Code
   simply statement other = elim (Simple.simple context plan places statement) [
-    | some command ↦ command_code places command
+    | some command ↦ frame_command_code places plan.size command
     | none ↦ or_invalid (other tt)
   ]
 

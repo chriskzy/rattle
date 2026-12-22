@@ -40,13 +40,13 @@ from RattleMini.Objects use size
 from RattleMini.Simple use simple
 from RattleMini.Words use Command
 from RattleMiniArm64.A64 use r_fp, r_limit, r_tp
-from RattleMiniArm64.Commands use command_code
+from RattleMiniArm64.Commands use command_code, frame_command_code
 from RattleMiniArm64.Control use
     compiled, compiled_in, run_body as compile_body, run_statement as compile_statement, simply
 from RattleMiniArm64.Runtime use reserve
 from RattleMiniArm64.Statements.Calls use prologue, r_lr, r_xr
 from RattleMiniArm64Proof.A64.State use BytesWellFormed, IsAside, Station, WordsWellFormed
-from RattleMiniArm64Proof.Commands use command_runs
+from RattleMiniArm64Proof.Commands use command_runs, frame_command_runs
 from RattleMiniArm64Proof.Host use Host, Linkage, mini_abi
 from RattleMiniArm64Proof.Placed use AtArm64, valid_code
 from RattleMiniArm64Proof.Step use SameMeta, same_meta_refl
@@ -558,13 +558,65 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
               at_l.has_bytes addr (is_aside_of addr is_not)
               ∙ ap (λ (c : Cpu Registers). after the_frame command c.bytes addr) c_eq
 
+  pub frame_command_finishes :
+      {Goal : GoalArm64} {scope : Scope} {command : Command} {bytes : ℕ → ℕ} {h : Heap} {pc : ℕ}
+      {cpu : Cpu Registers} (cur : State (arm64 (mini_abi image_base this.host.places)))
+      → cur.memory ≡ h.memory
+      → cur.touched ≡ h.touched
+      → cur.cpu ≡ cpu
+      → cpu.registers.pc ≡ pc
+      → IsValid (arm64 (mini_abi image_base this.host.places)) this.host.setting cur
+      → IsLaidOut scope h.memory bytes
+      → HasRegisters cpu
+      → load 8 (frame_pointer - image_depth) cpu.bytes ≡ image_base
+      → CanRun the_frame (rights_in h) cpu.bytes command
+      → AtArm64 this.host.setting.image (frame_command_code this.host.places this.prepared.plan.size command) pc
+      → ((later : State (arm64 (mini_abi image_base this.host.places)))
+          → SameMeta cur later
+          → later.cpu.registers.pc ≡ past (frame_command_code this.host.places this.prepared.plan.size command) pc
+          → HasRegisters later.cpu
+          → AgreeOutside later.cpu.bytes (after the_frame command cpu.bytes)
+          → Reaches (arm64 (mini_abi image_base this.host.places)) this.host.setting Goal later)
+      → Reaches (arm64 (mini_abi image_base this.host.places)) this.host.setting Goal cur
+  unfolding station_of
+  frame_command_finishes {scope} {command} {bytes} {h} {pc} {cpu} cur m_eq t_eq c_eq pc_eq valid frame
+        registers image can placed next =
+      let frame' = subst (λ m. IsLaidOut scope m bytes) (sym m_eq) frame in
+      let stn = station_of cur frame' valid in
+      let can' : CanRun the_frame
+          (rights_in (record { memory = cur.memory; touched = cur.touched })) cur.cpu.bytes
+          command =
+        subst
+          (λ m.
+            CanRun the_frame (rights_in (record { memory = m; touched = cur.touched }))
+              cur.cpu.bytes command)
+          (sym m_eq)
+          (subst
+            (λ t.
+              CanRun the_frame (rights_in (record { memory = h.memory; touched = t })) cur.cpu.bytes
+                command)
+            (sym t_eq)
+            (subst (λ (c : Cpu Registers). CanRun the_frame (rights_in h) c.bytes command)
+              (sym c_eq) can)) in
+      let at_cur = is_at_of (subst HasRegisters (sym c_eq) registers) valid.0.has_bytes (
+        subst (λ (c : Cpu Registers). load 8 (frame_pointer - image_depth) c.bytes ≡ image_base)
+          (sym c_eq) image) in
+      frame_command_runs stn this.prepared.plan.size command cur.cpu.bytes pc cur is_ordered.has_frame same_meta_refl can' placed at_cur
+        (subst (λ (c : Cpu Registers). c.registers.pc ≡ pc) (sym c_eq) pc_eq)
+        λ later meta pc_l (at_l, kept_l).
+          next later meta pc_l
+            (has_registers_kept registers (subst (λ c. KeptSaved c later.cpu) c_eq kept_l))
+            λ addr is_not.
+              at_l.has_bytes addr (is_aside_of addr is_not)
+              ∙ ap (λ (c : Cpu Registers). after the_frame command c.bytes addr) c_eq
+
   -- Connect the command proof to the code selected by the statement compiler.
   pub simple_code :
       (statement : Statement) (command : Command) (top : ℕ) (exits : List ℕ) (position : ℕ)
       → simple this.prepared.context this.prepared.plan this.host.places statement ≡ some command
       → compile_statement this.host.places this.prepared.context this.prepared.plan
           this.prepared.result statement top exits position
-        ≡ command_code this.host.places command
+        ≡ frame_command_code this.host.places this.prepared.plan.size command
   unfolding compile_statement simply simple
   simple_code (Statement.assign _ _) _ _ _ _ found = rw found refl
   simple_code (Statement.store _ _) _ _ _ _ found = rw found refl
@@ -606,7 +658,7 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
       implements Goal locals h pc cpu rest ready
         λ changed later after_cpu owed cur thread memory frames touched current at_pc.
           assumes λ valid.
-            command_finishes {command = command} {h = later} cur memory touched current at_pc valid
+            frame_command_finishes {command = command} {h = later} cur memory touched current at_pc valid
               (owed.gives _ λ _ _. refl).is_laid_out owed.registers owed.has_image owed.can_run
               placed'
               λ last meta pc_l registers agree.
