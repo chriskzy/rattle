@@ -4,7 +4,7 @@
 -- semantics, are prerequisites: this does not give raw mmap provenance.
 from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌^◌, ◌<◌, ◌≤◌
 use RattleDarwinProcess.FileBacked as F
-from native.Bool use ltb, leb
+from native.Bool use eqb, ltb, leb
 from std.Bool use Bool, cond, false, true, ◌&&◌
 from std.Option use Option, none, some
 from std.Path use refl, ◌≡◌
@@ -135,3 +135,59 @@ advance_exact_prefix before source start n done got next accepted prefix i in_ne
 pub current_address_no_wrap : (address n done : ℕ)
   → address + n ≤ 2 ^ 64 → done < n → address + done < 2 ^ 64
 current_address_no_wrap address n done allocation progress = omega only (allocation, progress)
+
+-- The direct-pointer first read can complete without a loop only if its
+-- submitted chunk covers the entire positive buffer and its reply is exact.
+abbrev pub first_complete : (n got : ℕ) → Bool
+first_complete n got = ltb 0 n && eqb (count n 0) n && eqb got n
+
+pub first_complete_same_as_loop : (n got : ℕ)
+  → first_complete n got ≡ true → advance n 0 got ≡ some n
+first_complete_same_as_loop n got completed = grind_qf only completed
+
+pub first_complete_excludes_partial : (n got : ℕ)
+  → first_complete n got ≡ true → (got ≡ n) × (n ≤ 67108864)
+first_complete_excludes_partial n got completed = grind_qf only completed
+
+pub incomplete_accepted_first_advances : (n got next : ℕ)
+  → advance n 0 got ≡ some next → first_complete n got ≡ false
+  → (0 < next) × (next < n)
+incomplete_accepted_first_advances n got next advanced incomplete = grind_qf only (advanced, incomplete)
+
+-- This is the exact numeric invariant a moved owned tile may carry into
+-- repeated reads. It captures no raw address or extra descriptor, and its
+-- current immutable backing is still required by the caller (not inferred).
+pub record Tile (backing : F.PinnedBacking) (req : F.MapRequest) (n : ℕ) : Type 0 where
+  pub at : ℕ
+  pub start : ℕ
+  pub typed : F.request_shape backing req ≡ true
+  pub positive : 0 < n
+  pub capped : n ≤ 67108864
+  pub bounded : at + n ≤ req.length
+  pub starts : start ≡ req.offset + at
+
+pub prepare_tile : (backing : F.PinnedBacking) (req : F.MapRequest) (at n : ℕ)
+  → F.request_shape backing req ≡ true → 0 < n → n ≤ 67108864 → at + n ≤ req.length
+  → Tile backing req n
+prepare_tile backing req at n typed positive cap bounded = record {
+  at = at; start = req.offset + at; typed = typed; positive = positive;
+  capped = cap; bounded = bounded; starts = refl
+}
+
+pub tile_full_read : (backing : F.PinnedBacking) (req : F.MapRequest) (n : ℕ)
+  (tile : Tile backing req n)
+  → (tile.start + n ≤ backing.extent) × (0 < n) × (n ≤ 67108864)
+tile_full_read backing req n tile = grind_qf only
+  (tile.typed, tile.starts, tile.positive, tile.capped, tile.bounded)
+
+pub tile_chunk_is_unclamped : (backing : F.PinnedBacking) (req : F.MapRequest) (n done : ℕ)
+  (tile : Tile backing req n) → done < n
+  → count n done ≡ n - done
+tile_chunk_is_unclamped backing req n done tile prior = grind_qf only tile.capped
+
+pub tile_partial_read : (backing : F.PinnedBacking) (req : F.MapRequest) (n done : ℕ)
+  (tile : Tile backing req n) → done < n
+  → (tile.start + done < 2 ^ 63) ×
+    (tile.start + done + (n - done) ≤ backing.extent) × (n - done ≤ 67108864)
+tile_partial_read backing req n done tile progressing = grind_qf only
+  (tile.typed, tile_full_read backing req n tile, progressing)

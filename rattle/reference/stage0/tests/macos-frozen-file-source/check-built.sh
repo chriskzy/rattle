@@ -37,7 +37,7 @@ for f in root.glob("Mir*"):
             providers.append((ident, body, calls))
         if "pread" in calls and "map_pages" in body:
             fallbacks.append(ident)
-        if calls == ["pread"] and "with_addr" in body and "map_pages" not in body:
+        if calls == ["pread", "pread"] and "with_addr" in body and "map_pages" not in body:
             scratch.append((ident, body))
 assert len(providers) == 1, "missing or ambiguous private acquisition MIR"
 ident, body, calls = providers[0]
@@ -45,10 +45,10 @@ assert calls.count("openat") == 2 and calls.count("fstat") >= 4
 assert "unlinkat" in calls and "write" in calls and "close" in calls
 assert "mmap" not in calls and "map_pages" not in body and "with_exposed_provenance" not in body
 assert fallbacks and ident not in fallbacks
-assert len(scratch) == 1, "missing or ambiguous caller-scratch read MIR"
-scratch_id, scratch_body = scratch[0]
-assert scratch_id != ident and scratch_id not in fallbacks
-assert "unmap_pages" not in scratch_body and "with_exposed_provenance" not in scratch_body
-print(f"Caller-scratch MIR {scratch_id}: single pread effect and original pointer provenance, no anonymous map/unmap.")
+assert len(scratch) == 2, "missing or ambiguous caller-scratch and prevalidated tile read MIR"
+for scratch_id, scratch_body in scratch:
+    assert scratch_id != ident and scratch_id not in fallbacks
+    assert "unmap_pages" not in scratch_body and "with_exposed_provenance" not in scratch_body
+print(f"Scratch/tile MIR {[i for i, _ in scratch]}: direct and retry pread effects with original pointer provenance, no anonymous map/unmap.")
 print(f"Provider MIR {ident}: exclusive create/reopen/unlink/close, no anonymous map or raw mmap; explicit copy fallback {fallbacks}.")
 PY

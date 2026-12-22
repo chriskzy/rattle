@@ -19,6 +19,7 @@ mutations = {
     'oversize': ('leb got (count n done)', 'true'),
     'zero-progress': ('ltb 0 got', 'true'),
     'writes-outside': ('cond (leb done i && ltb i (done + got))', 'cond true'),
+    'false-first': ('eqb (count n 0) n', 'true'),
 }
 for name, (before, after) in mutations.items():
     assert source.count(before) == 1
@@ -27,7 +28,7 @@ for name, (before, after) in mutations.items():
     (module/'Lib.antt').write_text(source.replace(before, after, 1))
     (module.parent/'antt-project.json').write_text(json.dumps(project))
 PY
-for pair in range:accepted_range oversize:advance_progress zero-progress:advance_progress writes-outside:preserves_outside_chunk; do
+for pair in range:accepted_range oversize:advance_progress zero-progress:advance_progress writes-outside:preserves_outside_chunk false-first:first_complete_same_as_loop; do
   name=${pair%:*}; rejected=${pair#*:}
   if "$ANTT" check --no-cache "$out/$name/src/Lib.antt" >"$out/$name/log" 2>&1; then
     echo "Mutant accepted: $name" >&2; exit 1

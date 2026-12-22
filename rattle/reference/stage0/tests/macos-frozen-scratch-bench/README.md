@@ -82,3 +82,80 @@ rustc --edition=2024 -C opt-level=3 -C target-cpu=native \
 python3 "$fixture/run.py" --rattle "$out/program" --rust "$out/reference" --out "$out/measurements.json"
 "$fixture/check-proof.sh"
 ```
+
+## Two refinements: direct first read and owned validated tile
+
+The common complete pread now uses the borrowed array pointer directly,
+returning only when a positive exact reply equals the entire submitted
+range. A positive short reply continues via the original provenance-preserving
+loop. `ReadOnlyTile<N>` additionally moves the private owning request into a
+non-copy fixed-size checked subrange, so repeated calls can avoid duplicate
+range checks and return scalar status (0 only means exactly N bytes read).
+Construction rejects zero, out-of-bounds and >64 MiB sizes, returning the
+untouched owning request on failure. Mutably borrowed caller storage is still
+required and partial kernel failure still does not certify exact completion.
+The owner can be recovered with `into_request`; no raw fd escapes. These
+are safe API shapes under the source ownership assumptions, not a proof of
+Stage 0 source borrows or general foreign mapping.
+
+`ScratchRead.antt` now has 35 accepted declarations, 0 rejected/holes;
+it additionally proves the first direct completion agrees with the old
+loop's first step, and the private typed tile invariant supplies safe signed
+file offsets and unclamped exact or remaining chunk sizes. Five mutations
+are rejected, including accepting a full reply even when the first submitted
+chunk is shorter. The final native fixture uses an actual 16,400-byte private
+file, `prepare_map(16384,16)`, rejects an out-of-range fixed subrange without
+losing the owner, samples the last five bytes of the partial page, reuses its
+scratch, returns the owned request, reads a distinct subrange and releases the
+file. Native code still uses pread; final unit MIR has distinct two-site
+scratch and tile read paths, both with no map/unmap or exposed provenance.
+
+Fresh 25 paired randomized rounds (first refinement, `fast-measurements.json`):
+
+| Variant | Median CPU ms | Median wall ms |
+| --- | ---: | ---: |
+| Allocating snapshot | 51.112 | 62.435 |
+| Original scratch | 8.434 | 10.166 |
+| Direct first read | 7.621 | 8.556 |
+| Optimized Rust scratch | 5.580 | 6.521 |
+
+Direct first read reduced CPU by 9.64% vs original scratch, 20/25 CPU wins.
+It used 36.6% more CPU than Rust, zero CPU wins.
+
+Separately seeded fresh 25 paired randomized five-way rounds (second
+refinement, `tile-measurements.json`), same 16,384 × 256 bytes and checked
+samples/checksums as the initial experiment:
+
+| Variant | Median CPU ms | Median wall ms |
+| --- | ---: | ---: |
+| Allocating snapshot | 54.810 | 68.589 |
+| Original scratch | 7.601 | 9.251 |
+| Direct first read | 7.139 | 10.216 |
+| Prevalidated owned tile | 6.118 | 7.283 |
+| Optimized Rust scratch | 5.024 | 6.054 |
+
+Tile reduces CPU by 14.3% relative to direct first read and 19.5% compared
+with original scratch (24/25 CPU wins against each). Tile remains 21.8%
+more CPU-intensive than Rust and has 0/25 CPU wins against it. Wall timings
+are confounded by concurrent compilation: direct first read's median wall
+time regressed versus original scratch in this run. Tile wins 20/25 against
+original scratch, 19/25 against direct first read and 7/25 against Rust in
+wall time, but CPU and wall medians still trail Rust. No general performance
+or zero-copy mmap conclusion.
+
+The direct and tile benchmark binaries and the final unit were signed,
+with zero skips/stubs and backend64/0/0 and image9/0/0. Final native unit
+exited 37, empty directory, SHA256
+`b8307cec1ef44eb2d36ede1111a234408f7c95d6b96d1c2fbc0cbbb462bc2b11`.
+Direct-first benchmark SHA256
+`a00a80dd1ee36a0b1d72b39a3d842131e377d3a026b7b5603b691444910ba76a`;
+owned-tile benchmark SHA256
+`0968e6f7c6cd11107c0eae6396af8370417feff6606d97f70cc59bf3bc1a894c`.
+To reproduce the comparison, retain the original scratch executable from
+the preceding revision; build the current core with `main.rt` for direct
+first-read/allocating snapshot and with `tile.rt` in a separate work directory
+for the tile. `compare.py --rattle OLD --fast FAST --tile TILE --rust RUST
+--out RESULTS` uses all available binary variants; timing values depend on
+system load. The original baseline and fast-pass source were measured before
+the unused tile type was added, so their native file hashes need not match a
+new full-core build.

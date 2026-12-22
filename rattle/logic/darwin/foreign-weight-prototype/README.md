@@ -367,3 +367,12 @@ The signed native fixture and exact MIR checks exercise reused buffers and
 invalid-range canaries. This is not native mmap or a source-level borrow
 proof in Stage 0. See `reference/stage0/tests/macos-frozen-scratch-bench` for
 matched native measurements and unchanged reserved-tag refusal scope.
+
+A further owned `ReadOnlyTile<N>` moves the checked request and validates
+its fixed subrange once. The direct first-read path avoids address conversion
+and loop construction for complete replies, and the tile supplies scalar
+exact-completion status without rechecking a private immutable range each
+time. Its final signed test also covers an aligned nonzero file offset and the
+last five bytes of the final partial page, followed by recovery and reuse of
+the owning request. Native pread copy semantics and reserved tag refusal are
+unchanged; no zero-copy file mapping is introduced.

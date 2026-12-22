@@ -73,6 +73,23 @@ fn main() -> u8 {
     if frozen.release() != 0 { return 20; }
     match snap.byte(4) { Some(115) => {}, _ => return 21 }
     snap.release();
+    // A second file covers a full page plus a partial page, and native
+    // reads exercise the final five logical bytes at nonzero offset.
+    let mut page = [3u8; 16400];
+    page[16395] = 31; page[16396] = 32; page[16397] = 33; page[16398] = 34; page[16399] = 35;
+    let large = match unsafe { frozen_file::create(dir, &page) } { Ok(f) => f, _ => return 39 };
+    let plan = match large.prepare_map(16384, 16) { Ok(r) => r, _ => return 40 };
+    let plan = match plan.prepare_tile::<5>(12) { Err((r, -22)) => r, _ => return 41 };
+    let tile = match plan.prepare_tile::<5>(11) { Ok(t) => t, _ => return 42 };
+    let mut tail = [221u8; 5];
+    if tile.read_into_status(&mut tail) != 0 { return 43; }
+    if tail[0] != 31 || tail[1] != 32 || tail[2] != 33 || tail[3] != 34 || tail[4] != 35 { return 44; }
+    tail[0] = 222;
+    if tile.read_into_status(&mut tail) != 0 || tail[0] != 31 { return 45; }
+    let plan = tile.into_request();
+    let tile = match plan.prepare_tile::<5>(0) { Ok(t) => t, _ => return 46 };
+    if tile.read_into_status(&mut tail) != 0 || tail[0] != 3 || tail[4] != 3 { return 47; }
+    if tile.into_request().into_file().release() != 0 { return 48; }
     if unsafe { darwin::close(dir) } != 0 { return 22; }
     if unsafe { darwin::rmdir(&raw const directory[0], 15) } != 0 { return 23; }
     37

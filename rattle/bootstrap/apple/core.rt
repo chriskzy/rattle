@@ -327,6 +327,40 @@ pub mod frozen_file {
         size: usize,
     }
 
+    /// A moved, exact positive-length subrange of a private read-only request.
+    /// All range checks are done at construction; the private owner remains
+    /// alive until the tile is returned to its request. No fd is exposed.
+    pub struct ReadOnlyTile<const N: usize> {
+        request: ReadOnlyRequest,
+        start: u64,
+    }
+
+    impl<const N: usize> ReadOnlyTile<N> {
+        /// Zero means exactly N bytes read. Failure may modify a prefix.
+        pub fn read_into_status(&self, out: &mut [u8; N]) -> isize {
+            let base = &raw mut (*out)[0];
+            let first = unsafe { darwin::pread(self.request.owner.fd, base, N, self.start as i64) };
+            if first == N as isize { return 0; }
+            if first <= 0 || first as usize > N {
+                return if first < 0 { first } else { -5 };
+            }
+            let address = intrinsics::addr(base);
+            let mut done = first as usize;
+            while done < N {
+                let count = N - done;
+                let dst = intrinsics::with_addr(base, address + done);
+                let got = unsafe { darwin::pread(self.request.owner.fd, dst, count, (self.start + done as u64) as i64) };
+                if got <= 0 || got as usize > count {
+                    return if got < 0 { got } else { -5 };
+                }
+                done = done + got as usize;
+            }
+            0
+        }
+
+        pub fn into_request(self) -> ReadOnlyRequest { self.request }
+    }
+
     impl ReadOnlyRequest {
         pub fn len(&self) -> usize { self.size }
         pub fn offset(&self) -> u64 { self.offset }
@@ -350,9 +384,17 @@ pub mod frozen_file {
                 return Result::Err(-22);
             }
             let base = &raw mut (*out)[0];
-            let address = intrinsics::addr(base);
             let start = self.offset + at as u64;
-            let mut done = 0usize;
+            // Common full reply uses the existing borrowed pointer directly,
+            // avoiding an address conversion and loop setup on that path.
+            let first_count = intrinsics::min(N, 67108864usize);
+            let first = unsafe { darwin::pread(self.owner.fd, base, first_count, start as i64) };
+            if first_count == N && first == N as isize { return Result::Ok(()); }
+            if first <= 0 || first as usize > first_count {
+                return Result::Err(if first < 0 { first } else { -5 });
+            }
+            let address = intrinsics::addr(base);
+            let mut done = first as usize;
             while done < N {
                 let count = intrinsics::min(N - done, 67108864usize);
                 let dst = intrinsics::with_addr(base, address + done);
@@ -363,6 +405,18 @@ pub mod frozen_file {
                 done = done + got as usize;
             }
             Result::Ok(())
+        }
+
+        /// Validate a fixed subrange once, retaining the owning request.
+        /// A refused construction returns the untouched owner.
+        pub fn prepare_tile<const N: usize>(self, at: usize) -> Result<ReadOnlyTile<N>, (ReadOnlyRequest, isize)> {
+            if N == 0 || N > 67108864 || at > self.size || N > self.size - at ||
+               self.offset > self.owner.length || self.size as u64 > self.owner.length - self.offset ||
+               self.owner.length > 0x7fffffffffffffff {
+                return Result::Err((self, -22));
+            }
+            let start = self.offset + at as u64;
+            Result::Ok(ReadOnlyTile { request: self, start })
         }
 
         pub fn into_file(self) -> FrozenFile { self.owner }
