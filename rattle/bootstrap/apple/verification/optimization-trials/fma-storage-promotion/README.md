@@ -512,3 +512,20 @@ Image SHA256 `db428b9abb2390efd2b44c467fdf7707438799c99aa174dab9e87fbb89d0a217`
 is byte-identical by cmp to the independently built enabled prototype;
 the randomized timing receipt therefore covers the exact configured-on
 native bytes. Default-off remains unchanged, no compiler-wide speed claim.
+
+### Integrated current Darwin runtime requalification, 22:49 UTC
+
+The initial merged-source replay correctly refused its old Darwin block-ID
+assumption on the newer real preadv descriptor footprint. Repaired the
+exact mapping lemma for `pair_list`, all four digit fields, and both stored
+pointer provenances via `KeepsApart` and existing `digits_stay` /
+`read_provenance_moves`. Normal Darwin rows remain unchanged. Current
+DarwinBlockIds17/0/0; actual source bridge3/0/0 after repair; full default-off
+and configured-on linked signed image proof9/0/0, zero stubs, expected native
+exit37. Both full images byte-identical to the independently measured
+ones: default-off `6e099cc1ff6841b5b8b40e6bd7eb2c9d126cc88165fb1e3db31f71fe272be4b0`,
+configured-on `db428b9abb2390efd2b44c467fdf7707438799c99aa174dab9e87fbb89d0a217`.
+The exact guarded wrapper changed only its private checkout's gate; the
+tracked gate remains disabled. Earlier paired 5–6% additional CPU/wall
+improvement is therefore evidence for these exact bytes. No generic full
+O3, source contract, mmap, or Rust parity claim.
