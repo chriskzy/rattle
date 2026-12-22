@@ -1,0 +1,60 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Narrow candidate lowering for a strict four-lane int32→binary32 MIR
+-- statement. Kept out of Control until its frame/activation/simulation
+-- theorem is joined to the source backend's supported-body proof.
+from Prim.Native.Nat use ℕ, ◌+◌
+from RattleArm64.Syntax use load_store_simd, unsigned_off, vec_icvtf32
+from RattleIeee.Float use binary32
+from RattleLanguage.Options use only_if, ◌>>=◌
+from RattleLanguage.Syntax use Local, Statement, Ty, i32, u32, strict, copy, vector, each_lane, rounding_cast
+from RattleLanguage.Types use scalar, simd_of
+from RattleMini.Frames use Plan, Home
+from RattleMiniArm64.A64 use r_fp
+from RattleMiniArm64.Code use Code, assemble, lea_below, ◌++◌
+from native.Bool use eqb, leb
+from std.Bool use Bool, true, false, not, ◌&&◌, ◌||◌
+from std.Option use Option, some, none
+from std.List use [], ◌∷◌
+
+pub record PackedCastPlan : Type 0 where
+  pub signed : Bool
+  pub source_depth : ℕ
+  pub target_depth : ℕ
+
+abbrev pub source_type : Bool → Home → Bool
+source_type true (record {type = simd_of (scalar (Ty.int i32)) count; ..}) = eqb count 4
+source_type false (record {type = simd_of (scalar (Ty.int u32)) count; ..}) = eqb count 4
+source_type _ _ = false
+
+abbrev pub target_type : Home → Bool
+target_type (record {type = simd_of (scalar (Ty.float binary32)) count; ..}) = eqb count 4
+target_type _ = false
+
+abbrev pub plan_cast : Plan → Bool → (src dst : Local) → Option PackedCastPlan
+plan_cast plan signed src dst = do
+  input ← plan.home src
+  output ← plan.home dst
+  _ ← only_if (source_type signed input && target_type output) tt
+  _ ← only_if (eqb input.size 16 && eqb output.size 16) tt
+  _ ← only_if (leb 16 input.depth && leb input.depth plan.size
+      && leb 16 output.depth && leb output.depth plan.size) tt
+  _ ← only_if (not (eqb src dst) && (leb (input.depth + 16) output.depth || leb (output.depth + 16) input.depth)) tt
+  some (record { signed = signed; source_depth = input.depth; target_depth = output.depth })
+
+abbrev pub recognize : Plan → Statement → Option PackedCastPlan
+recognize plan (vector dst (each_lane (rounding_cast strict (Ty.int i32) (Ty.float binary32) (copy src)))) =
+    plan_cast plan true src dst
+recognize plan (vector dst (each_lane (rounding_cast strict (Ty.int u32) (Ty.float binary32) (copy src)))) =
+    plan_cast plan false src dst
+recognize _ _ = none
+
+abbrev pub packed_code : PackedCastPlan → Code
+packed_code plan =
+    lea_below r_fp plan.source_depth 0 ++ lea_below r_fp plan.target_depth 1
+    ++ assemble [
+      load_store_simd 16 true (unsigned_off 0) 0 0,
+      vec_icvtf32 plan.signed 0 0,
+      load_store_simd 16 false (unsigned_off 0) 1 0
+    ]

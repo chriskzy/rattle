@@ -1,0 +1,76 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ℕ
+from RattleIeee.Float use binary32, binary64
+from RattleLanguage.Syntax use int, i32, u32, Ty, Statement, strict, copy, vector, each_lane, rounding_cast
+from RattleLanguage.Types use scalar, simd_of
+from RattleMini.Frames use Home, Plan
+from RattleMiniArm64.Statements.PackedCasts use recognize, packed_code, PackedCastPlan
+from RattleMiniArm64.Code use bytes_of, is_valid, size_of
+from std.Bool use true, false
+from std.Option use some, none
+from std.Path use refl, ◌≡◌
+from std.List use List, [], ◌∷◌
+
+abbrev input : Home
+input = record { depth = 80; size = 16; type = simd_of (scalar (int i32)) 4 }
+
+abbrev output : Home
+output = record { depth = 96; size = 16; type = simd_of (scalar (Ty.float binary32)) 4 }
+
+abbrev plan_with : Home → Home → Plan
+plan_with src dst = record {
+  home = elim [ Prim.Native.Nat.zero ↦ some src | Prim.Native.Nat.suc Prim.Native.Nat.zero ↦ some dst | _ ↦ none ];
+  homes_end = 96;
+  limit = 96;
+  size = 96;
+}
+
+abbrev signed_mir : Statement
+signed_mir = vector 1 (each_lane (rounding_cast strict (int i32) (Ty.float binary32) (copy 0)))
+
+abbrev unsigned_mir : Statement
+unsigned_mir = vector 1 (each_lane (rounding_cast strict (int u32) (Ty.float binary32) (copy 0)))
+
+abbrev selected : PackedCastPlan
+selected = record { signed = true; source_depth = 80; target_depth = 96 }
+
+pub matches_signed : recognize (plan_with input output) signed_mir ≡ some selected
+matches_signed = refl
+
+pub matches_unsigned : recognize (plan_with (record input {type = simd_of (scalar (int u32)) 4}) output) unsigned_mir
+    ≡ some (record selected {signed = false})
+matches_unsigned = refl
+
+pub rejects_bad_shapes :
+    (recognize (plan_with input output) unsigned_mir ≡ none)
+    × (recognize (plan_with (record input {type = simd_of (scalar (int i32)) 2}) output) signed_mir ≡ none)
+    × (recognize (plan_with input (record output {type = simd_of (scalar (Ty.float binary64)) 4})) signed_mir ≡ none)
+    × (recognize (plan_with input (record output {size = 8})) signed_mir ≡ none)
+    × (recognize (plan_with input (record output {depth = 88})) signed_mir ≡ none)
+    × (recognize (plan_with input (record output {depth = 112})) signed_mir ≡ none)
+rejects_bad_shapes = (refl, refl, refl, refl, refl, refl)
+
+pub exact_size : size_of (packed_code selected) ≡ 20
+unfolding RattleMini.Code.nothing RattleMiniArm64.Code.sub_imm RattleMiniArm64.Code.emit RattleMini.Code.◌++◌
+exact_size = refl
+
+pub candidate_valid : is_valid (packed_code selected) ≡ true
+unfolding RattleMini.Code.nothing RattleMiniArm64.Code.sub_imm RattleMiniArm64.Code.emit RattleMini.Code.◌++◌ RattleMini.Code.is_valid RattleMini.Code.parts_of RattleMini.Code.before
+candidate_valid = refl
+
+-- clang arm64's exact five words for the frame-local packed sequence.
+pub exact_bytes : bytes_of (packed_code selected) ≡
+    [ 0xa0, 0x43, 0x01, 0xd1, 0xa1, 0x83, 0x01, 0xd1, 0x00, 0x00, 0xc0, 0x3d,
+      0x00, 0xd8, 0x21, 0x4e, 0x20, 0x00, 0x80, 0x3d ]
+unfolding RattleMini.Code.nothing RattleMiniArm64.Code.sub_imm RattleMiniArm64.Code.emit RattleMini.Code.◌++◌
+    RattleMini.Code.bytes_before RattleMini.Code.parts_of RattleMini.Code.before Rattle.object.specs.Code.little_endian
+exact_bytes = refl
+
+abbrev pub candidate_bytes_signed : List ℕ
+candidate_bytes_signed = elim (recognize (plan_with input output) signed_mir)
+    [ some p ↦ bytes_of (packed_code p) | none ↦ [] ]
+
+abbrev pub candidate_bytes_unsigned : List ℕ
+candidate_bytes_unsigned = elim (recognize (plan_with (record input {type = simd_of (scalar (int u32)) 4}) output) unsigned_mir)
+    [ some p ↦ bytes_of (packed_code p) | none ↦ [] ]

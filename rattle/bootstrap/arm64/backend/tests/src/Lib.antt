@@ -2,6 +2,8 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 -- Formal and executable smoke tests for `RattleMiniArm64`.
+pub mod PackedCasts
+
 
 from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌^◌
 from Prim.Native.String use String

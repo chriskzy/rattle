@@ -7,6 +7,11 @@ from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌�
 from Rattle.assembler.specs.Machine use load
 from Rattle.x64_refinement.specs.Convention use Holds, bytes_from
 from RattleArm64.Processor use arm64
+from RattleArm64.PackedCast use fp_after, packed_cast_keeps_other_vector, packed_cast_exact_state
+from RattleArm64.Step use exec_instr
+from RattleArm64.Syntax use vec_icvtf32
+from native.Bool use eqb
+use RattleFunction.Processor as Hardware
 from RattleArm64.Step use Registers
 from RattleDenotation.Context use Context, concrete, has_type
 from RattleDenotation.Denotation use Flow, can_start, context_of, normally, run_statement
@@ -468,6 +473,32 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
     saved_simd = λ i lo hi. ap (λ f. f i % 2 ^ 64) kept.state.1 ∙ has.saved_simd i lo hi;
     tpidrro = kept.state.2 ∙ has.tpidrro;
   }
+
+  -- A scratch V0 cast preserves the actual activation register obligations.
+  -- Keep the stronger GPR-command SameStateRegs relation unchanged; a packed
+  -- instruction has its own precise relation, and FPSR is not hidden in it.
+  pub packed_cast_keeps_activation : (signed : Bool) (rn : ℕ) (before : Cpu Registers)
+      → HasRegisters before → HasRegisters (fp_after signed rn 0 before)
+  packed_cast_keeps_activation signed rn before has = record {
+    words = has.words;
+    sp = has.sp;
+    fp = has.fp;
+    saved_gpr = has.saved_gpr;
+    saved_simd = λ i lo hi.
+        ap (λ v. v % 2 ^ 64)
+          (packed_cast_keeps_other_vector signed rn 0 i before (grind_qf only lo))
+        ∙ has.saved_simd i lo hi;
+    tpidrro = has.tpidrro;
+  }
+
+  pub packed_cast_activation_step : (rights : Hardware.Rights) (signed : Bool)
+      (rn : ℕ) (before : Cpu Registers)
+      → eqb before.registers.fpcr 0 ≡ true → HasRegisters before
+      → (exec_instr rights (vec_icvtf32 signed rn 0) before ≡ some (fp_after signed rn 0 before))
+        × HasRegisters (fp_after signed rn 0 before)
+  packed_cast_activation_step rights signed rn before default has =
+      (packed_cast_exact_state rights signed rn 0 before default,
+        packed_cast_keeps_activation signed rn before has)
 
   pub command_finishes :
       {Goal : GoalArm64} {scope : Scope} {command : Command} {bytes : ℕ → ℕ} {h : Heap} {pc : ℕ}

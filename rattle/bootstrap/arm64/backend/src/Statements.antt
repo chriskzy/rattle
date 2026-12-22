@@ -4,3 +4,4 @@
 pub mod Calls
 pub mod Atomics
 pub mod Floats
+pub mod PackedCasts
