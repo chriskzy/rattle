@@ -2,7 +2,7 @@
 -- Bounded, disjoint, two-buffer preadv adapter. Keep ordinary Darwin
 -- SystemCall/LibSystem rows fail-closed until the separate list equivalence
 -- and source-to-native proof bridge are integrated.
-from Prim.Native.Nat use min, ℕ, ◌+◌, ◌-◌, ◌%◌, ◌^◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌%◌, ◌^◌, ◌<◌, ◌≤◌
 use RattleLinux.Vectored as V
 use RattleDarwinProcess.LibSystem as D
 from RattleDarwin.SystemCalls use darwin_row, empty_buffer, max_iosize
@@ -13,8 +13,8 @@ from RattleArm64.Words use trunc, empty_flags, write_le, read_le
 from RattleFunction.Processor use Rights, plain
 from RattleDenotation.Platform use Buffer, Footprint, Exchange, OpenCall, SystemCall
 from RattleIntegers.Integer use ℤ, pos, negsuc
-from RattleLanguage.Bytes use Bytes, Range, range, overwrite, digits, read_digits, in_range
-from RattleLanguage.Options use all, only_if, ◌>>=◌
+from RattleLanguage.Bytes use Bytes, Range, range, overwrite, digits, read_digits, in_range, from_offset, byte_number, read_provenance
+from RattleLanguage.Options use all, only_if, bind, ◌>>=◌
 from RattleLanguage.Syntax use u32, u64
 from RattleLanguage.Target use apple_arm64
 from RattleMachine.World use World, start_call, fill_buffers
@@ -340,3 +340,99 @@ pub host_reject_oversized_result : host_result (pos 8) [ [ 101, 102, 103 ], [ 10
 host_reject_oversized_result = refl
 pub host_reject_error_with_bytes : host_result (negsuc 3) [ [ 101 ], [] ] ≡ none
 host_reject_error_with_bytes = refl
+
+-- Numeric byte agreement, not provenance erasure; the two actual buffers
+-- may retain distinct source/native provenance throughout this proof.
+abbrev pub NumberAgree : ℕ → Bytes → Bytes → Type 0
+NumberAgree n a b = (i : ℕ) → i < n → byte_number (a i) ≡ byte_number (b i)
+
+pub numeric_same_digits : (n : ℕ) (a b : Bytes) → NumberAgree n a b
+    → read_digits n a ≡ read_digits n b
+numeric_same_digits zero a b _ = refl
+numeric_same_digits (suc n) a b agree = λ j.
+    bind (agree 0 omega j) λ low.
+    bind (numeric_same_digits n (λ i. a (suc i)) (λ i. b (suc i)) (λ i below. agree (suc i) omega) j)
+      λ high. some (low + 256 * high)
+
+pub numeric_offset : (off n : ℕ) (a b : Bytes) → NumberAgree (off + n) a b
+    → NumberAgree n (from_offset off a) (from_offset off b)
+numeric_offset off n a b agree i below = agree (off + i) omega
+
+pub numeric_first_field : (a b : Bytes) → NumberAgree 32 a b → read_digits 8 a ≡ read_digits 8 b
+numeric_first_field a b agree = numeric_same_digits 8 a b λ i below. agree i omega
+pub numeric_second_field : (a b : Bytes) → NumberAgree 32 a b
+  → read_digits 8 (from_offset 8 a) ≡ read_digits 8 (from_offset 8 b)
+numeric_second_field a b agree = numeric_same_digits 8 (from_offset 8 a) (from_offset 8 b) λ i below. agree (8 + i) omega
+pub numeric_third_field : (a b : Bytes) → NumberAgree 32 a b
+  → read_digits 8 (from_offset 16 a) ≡ read_digits 8 (from_offset 16 b)
+numeric_third_field a b agree = numeric_same_digits 8 (from_offset 16 a) (from_offset 16 b) λ i below. agree (16 + i) omega
+pub numeric_fourth_field : (a b : Bytes) → NumberAgree 32 a b
+  → read_digits 8 (from_offset 8 (from_offset 16 a)) ≡ read_digits 8 (from_offset 8 (from_offset 16 b))
+numeric_fourth_field a b agree = numeric_same_digits 8 (from_offset 8 (from_offset 16 a)) (from_offset 8 (from_offset 16 b)) λ i below. agree (16 + (8 + i)) omega
+
+abbrev pub decoded_pair : (fd off : ℕ) → (list : Pointer)
+  → (first second : RattleLanguage.Value.Provenance)
+  → Option ℕ → Option ℕ → Option ℕ → Option ℕ → Option Footprint
+decoded_pair fd off list first second (some a) (some n) (some b) (some m) =
+  let ba : Buffer = record { start = record { address = a; provenance = first }; size = n } in
+  let bb : Buffer = record { start = record { address = b; provenance = second }; size = m } in
+  only_if (pair_shape fd off (V.list_at list 2) ba bb) (pair_fp fd off ba bb)
+decoded_pair _ _ _ _ _ _ _ _ _ = none
+
+pub numeric_decode : (bytes : Bytes) (fd off : ℕ) (list : Pointer) →
+  pair_footprint bytes (pair_ops fd off list) ≡ decoded_pair fd off list
+    (read_provenance 8 bytes) (read_provenance 8 (from_offset 16 bytes))
+    (read_digits 8 bytes) (read_digits 8 (from_offset 8 bytes))
+    (read_digits 8 (from_offset 16 bytes)) (read_digits 8 (from_offset 8 (from_offset 16 bytes)))
+unfolding pair_footprint
+numeric_decode bytes fd off list = go (read_digits 8 bytes) (read_digits 8 (from_offset 8 bytes))
+  (read_digits 8 (from_offset 16 bytes)) (read_digits 8 (from_offset 8 (from_offset 16 bytes))) refl refl refl refl
+  where
+    go : (a n b m : Option ℕ) →
+      read_digits 8 bytes ≡ a → read_digits 8 (from_offset 8 bytes) ≡ n →
+      read_digits 8 (from_offset 16 bytes) ≡ b → read_digits 8 (from_offset 8 (from_offset 16 bytes)) ≡ m →
+      pair_footprint bytes (pair_ops fd off list) ≡ decoded_pair fd off list
+        (read_provenance 8 bytes) (read_provenance 8 (from_offset 16 bytes)) a n b m
+    go none _ _ _ e _ _ _ = rw e refl
+    go (some _) none _ _ e f _ _ = rw (e, f) refl
+    go (some _) (some _) none _ e f g _ = rw (e, f, g) refl
+    go (some _) (some _) (some _) none e f g h = rw (e, f, g, h) refl
+    go (some _) (some _) (some _) (some _) e f g h = rw (e, f, g, h) refl
+
+pub decoded_pair_same : (fd off : ℕ) (sl hl : Pointer)
+  (sp sq hp hq : RattleLanguage.Value.Provenance) (a n b m : Option ℕ)
+  → sl.address ≡ hl.address
+  → same_fp_addrs (decoded_pair fd off sl sp sq a n b m) (decoded_pair fd off hl hp hq a n b m)
+decoded_pair_same _ _ _ _ _ _ _ _ none _ _ _ _ = tt
+decoded_pair_same _ _ _ _ _ _ _ _ (some _) none _ _ _ = tt
+decoded_pair_same _ _ _ _ _ _ _ _ (some _) (some _) none _ _ = tt
+decoded_pair_same _ _ _ _ _ _ _ _ (some _) (some _) (some _) none _ = tt
+decoded_pair_same fd off sl hl sp sq hp hq (some a) (some n) (some b) (some m) same =
+  let sa : Buffer = record { start = record { address = a; provenance = sp }; size = n } in
+  let sb : Buffer = record { start = record { address = b; provenance = sq }; size = m } in
+  let ha : Buffer = record { start = record { address = a; provenance = hp }; size = n } in
+  let hb : Buffer = record { start = record { address = b; provenance = hq }; size = m } in
+  let shape : pair_shape fd off (V.list_at sl 2) sa sb ≡ pair_shape fd off (V.list_at hl 2) ha hb =
+    shape_same_addresses fd off (V.list_at sl 2) (V.list_at hl 2) sa ha sb hb (same, refl) (refl, refl) (refl, refl) in
+  go sa sb ha hb (pair_shape fd off (V.list_at sl 2) sa sb) (pair_shape fd off (V.list_at hl 2) ha hb) (refl, refl) (refl, refl) shape
+  where
+    go : (sa sb ha hb : Buffer) (st ht : Bool)
+        → same_buf sa ha → same_buf sb hb → st ≡ ht →
+        same_fp_addrs (only_if st (pair_fp fd off sa sb)) (only_if ht (pair_fp fd off ha hb))
+    go sa sb ha hb false false _ _ _ = tt
+    go sa sb ha hb false true _ _ diff = absurd (grind_qf only diff)
+    go sa sb ha hb true false _ _ diff = absurd (grind_qf only diff)
+    go sa sb ha hb true true (a, n) (b, m) _ = (grind_qf only (n, m), tt, (a, n, (b, m, tt)))
+
+pub byte_equivalent_pair_footprints : (source host : Bytes) (fd off : ℕ) (sl hl : Pointer)
+  → NumberAgree 32 source host → sl.address ≡ hl.address
+  → same_fp_addrs (pair_footprint source (pair_ops fd off sl)) (pair_footprint host (pair_ops fd off hl))
+byte_equivalent_pair_footprints source host fd off sl hl agree same =
+  rw (numeric_decode source fd off sl, numeric_decode host fd off hl,
+    ← numeric_first_field source host agree, ← numeric_second_field source host agree,
+    ← numeric_third_field source host agree, ← numeric_fourth_field source host agree)
+    (decoded_pair_same fd off sl hl
+      (read_provenance 8 source) (read_provenance 8 (from_offset 16 source))
+      (read_provenance 8 host) (read_provenance 8 (from_offset 16 host))
+      (read_digits 8 source) (read_digits 8 (from_offset 8 source))
+      (read_digits 8 (from_offset 16 source)) (read_digits 8 (from_offset 8 (from_offset 16 source))) same)

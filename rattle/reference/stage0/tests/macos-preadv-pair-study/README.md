@@ -16,14 +16,15 @@ The source case calls the existing `World.start_call` and `fill_buffers`
 on actual typed allocation identities. Native-side preparation reads the
 real descriptor bytes at the AAPCS register address only with full
 `all_read` rights, then requires independent `all_write` rights for both
-destinations. The proof relates address-equivalent parsed source and
-native footprints; it does not mint source allocation identities from raw
+destinations. The proof relates arbitrary descriptor snapshots with equal numeric bytes
+(all 32 offsets) to address-equivalent source and native footprints,
+including rejection; it does not mint source allocation identities from raw
 native addresses. Native replies pass the exact sequential prefix rule
 before existing Darwin `reply_memory`, so partial, EOF and errno behavior
 do not silently initialize unread tails.
 
-Remaining production work: prove general byte-level list simulation across
-source and native representations; integrate this new list path with the
+Remaining production work: derive full numeric-byte agreement from source
+world/native RAM encoding and initialization, and integrate this list path with the
 ordinary `to_system_call`/host-trap correspondence and its footprint
 invariance lemmas; constrain receipt identity and preserve error/partial
 behavior on that path; expose a typed source wrapper without raw pointers
