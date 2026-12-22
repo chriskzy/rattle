@@ -20,7 +20,7 @@ file = [
 abbrev code : List ℕ
 code = [ 1, 224, 46, 17, 224, 3, 1, 42, 192, 3, 95, 214 ]
 
-pub direct : A.DirectExportCheck mac Mir.mir 38 [ Wd.k_int u32 ] (some (Wd.k_int u32)) code
+pub direct : A.DirectExportCheck mac Mir.mir 48 [ Wd.k_int u32 ] (some (Wd.k_int u32)) code
 direct initial _ =
     let x = initial.x 0 % 2 ^ 32 in
     let n = (x + 3000) % 2 ^ 32 in
@@ -33,7 +33,7 @@ direct initial _ =
 pub compiled : A.ImplementsExports mac Mir.mir relocatable file
 compiled = A.verified_exports mac Mir.mir relocatable file omega
   (A.cons_export
-    (A.verified_export_direct mac Mir.mir relocatable 38 [ 114, 97, 119, 95, 108, 111, 111, 112 ]
+    (A.verified_export_direct mac Mir.mir relocatable 48 [ 114, 97, 119, 95, 108, 111, 111, 112 ]
       file [ Wd.k_int u32 ] (some (Wd.k_int u32)) code
       refl refl refl refl _ refl refl direct)
     A.no_exports) refl

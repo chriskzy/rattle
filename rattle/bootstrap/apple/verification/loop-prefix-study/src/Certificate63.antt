@@ -14,7 +14,7 @@ from std.Path use ◌∙◌
 from std.Option use some
 from std.Path use ◌≡◌, refl
 
-pub direct : A.DirectExportCheck mac Mir.mir 38 [ Wd.k_int u32 ] (some (Wd.k_int u32)) Machine.simple63_text
+pub direct : A.DirectExportCheck mac Mir.mir 48 [ Wd.k_int u32 ] (some (Wd.k_int u32)) Machine.simple63_text
 direct initial _ =
     let x = initial.x 0 % 2 ^ 32 in
     let n = (x + 189) % 2 ^ 32 in
