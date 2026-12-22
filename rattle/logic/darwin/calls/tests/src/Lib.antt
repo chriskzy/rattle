@@ -234,3 +234,18 @@ pub getattrlistbulk_rejects_oversized_extent :
       [ Value.int u64 (pos 7), ptr path_at, ptr metadata_at, Value.int u64 (pos 67108865), Value.int u64 (pos 0) ])
     ≡ none
 getattrlistbulk_rejects_oversized_extent = refl
+
+pub clock_getres_exact_timespec :
+    bind (darwin_calls "clock_getres") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ Value.int u64 (pos 6), ptr metadata_at ])
+    ≡ some (record { arguments = [ 6, 8192 ]; sent = []; filled = [ record { start = metadata_at; size = 16 } ] })
+clock_getres_exact_timespec = refl
+
+abbrev no_remainder : Pointer
+no_remainder = record { address = 0; provenance = no_provenance }
+
+pub nanosleep_null_remainder_sends_only_request :
+    bind (darwin_calls "nanosleep") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ ptr metadata_at, ptr no_remainder ])
+    ≡ some (record { arguments = [ 8192, 0 ]; sent = [ record { start = metadata_at; size = 16 } ]; filled = [] })
+nanosleep_null_remainder_sends_only_request = refl

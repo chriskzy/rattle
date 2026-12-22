@@ -152,4 +152,5 @@ darwin_rows = [
   -- not bytes, so the output buffer is bounded but non-byte-counting.
   -- Appended to preserve all existing row/symbol indices.
   row "getattrlistbulk" small_r [ narrow, in_fixed 24 false, out_buf 3 false, wide, wide ],
+  row "clock_getres" zero_r [ narrow, out_fixed timespec_size false ],
 ]

@@ -384,3 +384,87 @@ pub mod directory {
         Option::Some(byte(buffer, name.start + index))
     }
 }
+
+/// Darwin time for local benchmarks. This checks normalized arithmetic and
+/// preserves clock domains; the actual time values are supplied by the host.
+pub mod time {
+    use crate::{intrinsics, Result};
+
+    #[system_call = "clock_gettime"]
+    unsafe fn clock_gettime(clock: u32, output: *mut [i64; 2]) -> isize;
+
+    #[system_call = "clock_getres"]
+    unsafe fn clock_getres(clock: u32, output: *mut [i64; 2]) -> isize;
+
+    #[system_call = "nanosleep"]
+    unsafe fn nanosleep(request: *const [i64; 2], remaining: *mut [i64; 2]) -> isize;
+
+    pub const MONOTONIC: u32 = 6;
+    pub const MONOTONIC_RAW: u32 = 4;
+    pub const UPTIME_RAW: u32 = 8;
+    pub const PROCESS_CPU: u32 = 12;
+    pub const THREAD_CPU: u32 = 16;
+
+    pub struct Stamp {
+        clock: u32,
+        sec: u64,
+        ns: u32,
+    }
+
+    impl Stamp {
+        pub fn seconds(&self) -> u64 { self.sec }
+        pub fn nanoseconds(&self) -> u32 { self.ns }
+
+        pub fn elapsed_since(&self, earlier: &Self) -> Result<u64, isize> {
+            if self.clock != earlier.clock { return Result::Err(-22); }
+            checked_elapsed(earlier.sec, earlier.ns, self.sec, self.ns)
+        }
+    }
+
+    /// Read a clock with the Darwin timespec (signed seconds and nanoseconds).
+    /// This elapsed-time view refuses negative or non-normalized replies.
+    pub fn now(clock: u32) -> Result<Stamp, isize> {
+        let mut ts = [0i64; 2];
+        let status = unsafe { clock_gettime(clock, &raw mut ts) };
+        if status != 0 { return Result::Err(status); }
+        if ts[0] < 0 || ts[1] < 0 || ts[1] >= 1000000000 { return Result::Err(-22); }
+        Result::Ok(Stamp { clock, sec: ts[0] as u64, ns: ts[1] as u32 })
+    }
+
+    /// Check normalized nonnegative interval and convert to nanoseconds,
+    /// rejecting reversal and overflow rather than wrapping the counter.
+    pub fn checked_elapsed(
+        start_sec: u64, start_ns: u32, end_sec: u64, end_ns: u32
+    ) -> Result<u64, isize> {
+        if start_ns >= 1000000000 || end_ns >= 1000000000 ||
+           end_sec < start_sec || (end_sec == start_sec && end_ns < start_ns) {
+            return Result::Err(-22);
+        }
+        let mut sec = end_sec - start_sec;
+        let ns = if end_ns < start_ns {
+            sec = sec - 1;
+            1000000000u64 + end_ns as u64 - start_ns as u64
+        } else { (end_ns - start_ns) as u64 };
+        if sec > 18446744073u64 { return Result::Err(-84); }
+        let whole = sec * 1000000000u64;
+        if ns > 18446744073709551615u64 - whole { return Result::Err(-84); }
+        Result::Ok(whole + ns)
+    }
+
+    pub fn resolution_ns(clock: u32) -> Result<u64, isize> {
+        let mut ts = [0i64; 2];
+        let status = unsafe { clock_getres(clock, &raw mut ts) };
+        if status != 0 { return Result::Err(status); }
+        if ts[0] < 0 || ts[1] < 0 || ts[1] >= 1000000000 { return Result::Err(-22); }
+        checked_elapsed(0, 0, ts[0] as u64, ts[1] as u32)
+    }
+
+    /// Report interruption instead of silently retrying. The remaining-time
+    /// pointer is deliberately NULL: on EINTR Darwin may write through a
+    /// non-null remainder pointer, which the current error model does not expose.
+    pub fn sleep_for_ns(ns: u64) -> isize {
+        let request = [(ns / 1000000000u64) as i64, (ns % 1000000000u64) as i64];
+        let remaining = intrinsics::with_addr(&raw const request, 0);
+        unsafe { nanosleep(&raw const request, remaining) }
+    }
+}
