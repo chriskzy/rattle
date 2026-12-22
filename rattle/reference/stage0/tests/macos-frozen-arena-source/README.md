@@ -113,3 +113,17 @@ python3 "$fixture/compare.py" --rattle "$out/program" --rust "$out/reference" --
 Keep all additional `.rt` outputs outside `crate/` during the build, and do
 not edit any tracked toolchain source until the final identity check passes.
 Raw matched runs are `measurements.json` and `repeat.json`.
+
+### Integrated source requalification, 22 Dec 22:16 UTC
+
+On the current default scalar alias compiler, the exact signed image SHA256 is
+`7c749386dfbcfd89b09a79ac6c9e2e854ded585bc26b030e284f955ead27b90f`.
+Image proof admitted 9, rejected 0, holes 0; native check-built passed allocation,
+release, scratch and transfer, exact output and cleanup; zero stubs/skips.
+25 randomized four-way trials (`integrated-current.json`) measured median CPU
+6.783 ms Rattled scratch, 1.933 ms Rattled arena, 4.628 ms Rust scratch,
+0.144 ms Rust arena. Rattled arena won every pair against both scratch paths
+and lost every pair against the equally batched Rust control. This is 3.51x
+own-baseline throughput and 2.39x unbatched Rust; matched Rust remains 13.42x
+faster. Wall 6.803/1.942/4.684/0.187 ms respectively. Logical cached file
+transfers, not physical disk throughput. No compiler-wide parity claim.
