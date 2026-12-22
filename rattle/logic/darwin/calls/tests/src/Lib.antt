@@ -221,3 +221,16 @@ pub fstatat_preserves_no_follow_flag :
     ≡ some (record { arguments = [ 3, 4096, 8192, 32 ];
           sent = [ record { start = path_at; size = 7 } ]; filled = [ record { start = metadata_at; size = 144 } ] })
 fstatat_preserves_no_follow_flag = refl
+
+pub getattrlistbulk_exact_extent :
+    bind (darwin_calls "getattrlistbulk") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ Value.int u64 (pos 7), ptr path_at, ptr metadata_at, Value.int u64 (pos 4096), Value.int u64 (pos 0) ])
+    ≡ some (record { arguments = [ 7, 4096, 8192, 4096, 0 ];
+          sent = [ record { start = path_at; size = 24 } ]; filled = [ record { start = metadata_at; size = 4096 } ] })
+getattrlistbulk_exact_extent = refl
+
+pub getattrlistbulk_rejects_oversized_extent :
+    bind (darwin_calls "getattrlistbulk") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ Value.int u64 (pos 7), ptr path_at, ptr metadata_at, Value.int u64 (pos 67108865), Value.int u64 (pos 0) ])
+    ≡ none
+getattrlistbulk_rejects_oversized_extent = refl

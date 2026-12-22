@@ -235,6 +235,13 @@ pub mod darwin {
 
     #[system_call = "fchmod"]
     pub unsafe fn fchmod(fd: i32, mode: u32) -> isize;
+
+    /// Public Darwin directory iterator; returns an entry count, not bytes.
+    /// The caller owns the complete output extent and must validate records.
+    #[system_call = "getattrlistbulk"]
+    pub unsafe fn getattrlistbulk(
+        fd: i32, attrs: *const [u32; 6], output: *mut u8, count: usize, options: u64
+    ) -> isize;
 }
 
 /// Private anonymous-page snapshot, not a zero-copy file mapping. The caller
@@ -294,5 +301,86 @@ pub mod snapshot {
             done = done + got as usize;
         }
         Result::Ok(Snapshot { data, size })
+    }
+}
+
+/// Names-only directory iteration using public Darwin getattrlistbulk.
+pub mod directory {
+    use crate::{darwin, Option, Result};
+
+    /// Buffer remains owned by the caller, aligned for Darwin records.
+    /// A successful positive result is the number of records, not bytes.
+    /// A zero result means EOF; do not mix readdir with this descriptor.
+    pub fn read_names(fd: i32, buffer: &mut [u64; 512], limit: usize) -> isize {
+        if limit < 32 || limit > 4096 { return -22; }
+        // bitmapcount=5, reserved=0, NAME | RETURNED_ATTRS; other groups zero.
+        let attrs = [5u32, 0x80000001, 0, 0, 0, 0];
+        unsafe { darwin::getattrlistbulk(
+            fd, &raw const attrs, &raw mut *buffer as *mut u8, limit, 0
+        ) }
+    }
+
+    pub struct NameRange {
+        pub start: usize,
+        pub length: usize,
+        pub next: usize,
+    }
+
+    fn byte(buffer: &[u64; 512], at: usize) -> u8 {
+        // Callers check at < 4096 with subtraction-safe bounds first.
+        let bytes = &raw const *buffer as *const [u8; 4096];
+        unsafe { (*bytes)[at] }
+    }
+
+    fn word(buffer: &[u64; 512], offset: usize) -> u32 {
+        (byte(buffer, offset) as u32) |
+        ((byte(buffer, offset + 1) as u32) << 8) |
+        ((byte(buffer, offset + 2) as u32) << 16) |
+        ((byte(buffer, offset + 3) as u32) << 24)
+    }
+
+    /// Parse exactly the requested name-only record shape. Never trust
+    /// a returned record length, attrreference offset or string length.
+    /// limit is the original submitted buffer capacity, not result count.
+    pub fn parse_name(
+        buffer: &[u64; 512], limit: usize, at: usize
+    ) -> Result<NameRange, isize> {
+        if limit > 4096 || at > limit || limit - at < 32 || at % 8 != 0 {
+            return Result::Err(-22);
+        }
+        let record_size = word(buffer, at) as usize;
+        if record_size < 32 || record_size > limit - at || record_size % 8 != 0 {
+            return Result::Err(-22);
+        }
+        if word(buffer, at + 4) != 0x80000001 ||
+           word(buffer, at + 8) != 0 || word(buffer, at + 12) != 0 ||
+           word(buffer, at + 16) != 0 || word(buffer, at + 20) != 0 {
+            return Result::Err(-22);
+        }
+        // attrreference offset is signed relative to its own address.
+        // The valid name must begin after the fixed 8-byte reference.
+        let relative = word(buffer, at + 24) as usize;
+        let length = word(buffer, at + 28) as usize;
+        if relative < 8 || relative > record_size - 24 ||
+           length < 2 || length > record_size - 24 - relative {
+            return Result::Err(-22);
+        }
+        let start = at + 24 + relative;
+        if byte(buffer, start + length - 1) != 0 { return Result::Err(-22); }
+        let mut pos = 0usize;
+        while pos < length - 1 {
+            let b = byte(buffer, start + pos);
+            if b == 0 || b == 47 { return Result::Err(-22); }
+            pos = pos + 1;
+        }
+        Result::Ok(NameRange { start, length: length - 1, next: at + record_size })
+    }
+
+    /// Read one byte of a parsed name; no pointer escapes the buffer.
+    pub fn name_byte(buffer: &[u64; 512], name: &NameRange, index: usize) -> Option<u8> {
+        if index >= name.length || name.start >= 4096 || index >= 4096 - name.start {
+            return Option::None;
+        }
+        Option::Some(byte(buffer, name.start + index))
     }
 }

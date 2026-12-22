@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: Apache-2.0
+use core::{darwin, directory};
+
+fn read_all(d: i32, capacity: usize) -> u8 {
+    let mut buf = [0u64; 512];
+    let mut seen = 0u8;
+    let mut total = 0usize;
+    let mut batches = 0usize;
+    while batches < 8 {
+        let n = directory::read_names(d, &mut buf, capacity);
+        if n < 0 || n as usize > capacity / 32 { return 1; }
+        if n == 0 {
+            if total != 3 || seen != 7 { return 2; }
+            if capacity == 64 && batches != 3 { return 3; }
+            if directory::read_names(d, &mut buf, capacity) != 0 { return 4; }
+            return 0;
+        }
+        let mut index = 0usize;
+        let mut offset = 0usize;
+        while index < n as usize {
+            let name = match directory::parse_name(&buf, capacity, offset) {
+                Ok(x) => x, Err(_) => return 5,
+            };
+            let first = match directory::name_byte(&buf, &name, 0) {
+                Some(x) => x, None => return 6,
+            };
+            // The fixture contains three unique initials and exact lengths.
+            let bit = if first == 97 && name.length == 5 { 1u8 }
+                      else if first == 98 && name.length == 4 { 2u8 }
+                      else if first == 115 && name.length == 6 { 4u8 }
+                      else { return 7; };
+            if seen & bit != 0 { return 8; }
+            match directory::name_byte(&buf, &name, name.length) {
+                None => {}, _ => return 9,
+            }
+            seen = seen | bit;
+            total = total + 1;
+            offset = name.next;
+            index = index + 1;
+        }
+        batches = batches + 1;
+    }
+    10
+}
+
+fn main() -> u8 {
+    let dir = b"fixture\0";
+    let alpha = b"alpha\0";
+    let beta = b"beta\0";
+    let sub = b"subdir\0";
+    if unsafe { darwin::mkdir(&raw const dir[0], 0x1c0, 8) } != 0 { return 1; }
+    let fd = unsafe { darwin::open(&raw const dir[0], 0x00100000, 0, 8) };
+    if fd < 0 { return 2; }
+    let d = fd as i32;
+    let a = unsafe { darwin::openat(d, &raw const alpha[0], 0xa02, 0x180, 6) };
+    if a < 0 { return 3; }
+    let b = unsafe { darwin::openat(d, &raw const beta[0], 0xa02, 0x180, 5) };
+    if b < 0 { return 4; }
+    if unsafe { darwin::mkdirat(d, &raw const sub[0], 0x1c0, 7) } != 0 { return 5; }
+    let mut buf = [0u64; 512];
+    if directory::read_names(a as i32, &mut buf, 64) != -20 { return 6; }
+    if directory::read_names(d, &mut buf, 4097) != -22 { return 7; }
+    if unsafe { darwin::close(a as i32) } != 0 || unsafe { darwin::close(b as i32) } != 0 { return 8; }
+    let checked_small = read_all(d, 64);
+    if checked_small != 0 { return 40 + checked_small; }
+    if unsafe { darwin::lseek(d, 0, 0) } != 0 { return 9; }
+    let checked_large = read_all(d, 4096);
+    if checked_large != 0 { return 60 + checked_large; }
+
+    // Bounded parser rejects zero record size, impossible lengths, negative
+    // data offsets, missing terminator and a submitted-buffer edge.
+    match directory::parse_name(&buf, 64, 0) { Err(_) => {}, _ => return 11 }
+    buf[0] = 0x8000000100000028;
+    buf[1] = 0; buf[2] = 0;
+    buf[3] = 0x0000000600000008; buf[4] = 0x0000006168706c61;
+    // Construct a valid five-byte ASCII name (alpha plus terminator).
+    match directory::parse_name(&buf, 64, 0) { Ok(_) => {}, _ => return 12 }
+    buf[3] = 0x00000006ffffffff;
+    match directory::parse_name(&buf, 64, 0) { Err(_) => {}, _ => return 13 }
+    buf[3] = 0x0000001000000008;
+    match directory::parse_name(&buf, 64, 0) { Err(_) => {}, _ => return 14 }
+    buf[3] = 0x0000000600000008; buf[4] = 0xffffffffffffffff;
+    match directory::parse_name(&buf, 64, 0) { Err(_) => {}, _ => return 15 }
+    match directory::parse_name(&buf, 64, 40) { Err(_) => {}, _ => return 16 }
+    if unsafe { darwin::unlinkat(d, &raw const alpha[0], 0, 6) } != 0 { return 17; }
+    if unsafe { darwin::unlinkat(d, &raw const beta[0], 0, 5) } != 0 { return 18; }
+    if unsafe { darwin::unlinkat(d, &raw const sub[0], 0x80, 7) } != 0 { return 19; }
+    if unsafe { darwin::close(d) } != 0 { return 20; }
+    if directory::read_names(d, &mut buf, 64) != -9 { return 21; }
+    if unsafe { darwin::rmdir(&raw const dir[0], 8) } != 0 { return 22; }
+    37
+}

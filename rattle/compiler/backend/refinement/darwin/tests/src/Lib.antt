@@ -2070,3 +2070,34 @@ pub offset_not_anonymous : (before : Registers)
     → 0 < before.x 5
     → anonymous_mmap_shape before ≡ false
 offset_not_anonymous before nonzero = grind_qf only nonzero
+
+-- getattrlistbulk returns record count, not byte count. The actual bytes
+-- still must stay in the requested output extent; unreturned tail stays intact.
+abbrev directory_spec : DarwinRow
+directory_spec = get (darwin_row "getattrlistbulk") tt
+
+abbrev directory_exchange : ℕ → List ℕ → Exchange
+directory_exchange n bytes = record {
+  request = record { name = "getattrlistbulk"; arguments = [ 7, data_base, data_base, 3, 0 ]; sent = [] };
+  result = pos n;
+  received = [ bytes ];
+}
+
+abbrev directory_reply : ℕ → List ℕ → Option Arm64Memory
+directory_reply n bytes =
+    reply_memory directory_spec io_rights io_process.mem test_launch.errno_addr [ read_buffer ]
+      (directory_exchange n bytes)
+
+pub directory_record_count_is_not_byte_count :
+    std.Option.map (λ m. read_le 3 m.ram data_base) (directory_reply 1 [ 90, 91 ])
+    ≡ some 0x435b5a
+unfolding test_table
+directory_record_count_is_not_byte_count = refl
+
+pub directory_rejects_output_overrun :
+    directory_reply 1 [ 1, 2, 3, 4 ] ≡ none
+directory_rejects_output_overrun = refl
+
+pub directory_eof_preserves_buffer :
+    directory_reply 0 [] ≡ some io_process.mem
+directory_eof_preserves_buffer = refl
