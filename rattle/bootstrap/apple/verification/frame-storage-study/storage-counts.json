@@ -1,0 +1,20 @@
+{
+  "baseline": {
+    "start": "0x1000045b0",
+    "end": "0x100004fac",
+    "instructions": 640,
+    "memory_ops": 461,
+    "negative_unscaled": 0,
+    "fp_subtractions": 137,
+    "casts": 4
+  },
+  "candidate": {
+    "start": "0x100004594",
+    "end": "0x100004eb4",
+    "instructions": 585,
+    "memory_ops": 461,
+    "negative_unscaled": 0,
+    "fp_subtractions": 82,
+    "casts": 4
+  }
+}
