@@ -376,3 +376,27 @@ time. Its final signed test also covers an aligned nonzero file offset and the
 last five bytes of the final partial page, followed by recovery and reuse of
 the owning request. Native pread copy semantics and reserved tag refusal are
 unchanged; no zero-copy file mapping is introduced.
+
+### Bounded reusable anonymous copy arena and missing vectored I/O
+
+`ReadArena` is now a source-level owned reusable anonymous scratch option,
+with a checked contiguous pread adapter and complete-prefix publication.
+Its exact signed fixture covers a 16 MiB anonymous capacity, changing offsets,
+shape refusal retaining old bytes, private fixture-only real EBADF hiding old
+publication, reset and final release. This is a bounded copied-reader API,
+not a complete general heap, file mmap or 64-GiB tensor mapping implementation.
+See `reference/stage0/tests/macos-frozen-arena-source` for the matched
+reusable batch versus per-tile source/Rust controls and formal range proofs.
+
+The Darwin `preadv/readv` rows are **not** sufficient for safe source use:
+`logic/darwin/calls/src/SystemCalls.antt`'s `out_iov` records the descriptor
+array but no referenced output buffers, and `compiler/backend/refinement/darwin/src/LibSystem.antt`
+explicitly refuses `in_iov` and `out_iov`. Linux's existing verified
+`logic/linux/calls/src/Vectored.antt` supplies the reusable 16-byte descriptor
+parser (`buffers_in`, preserving pointer provenance), staged list footprint,
+validated count and sequential partial-result (`has_used`) semantics.
+A Darwin port needs narrowed actual count ABI, descriptor/list rights,
+validated non-overlapping pointed buffer ranges, exact aggregate/prefix
+reply lengths and corresponding source/host list equivalence. Do not just
+expose the row or remove refusal while those indirect memory effects
+remain unmodeled.

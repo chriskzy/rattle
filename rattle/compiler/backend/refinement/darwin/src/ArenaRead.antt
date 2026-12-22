@@ -1,0 +1,147 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Publication and range obligations for reusable anonymous caller-owned
+-- arena reads. Physical ownership, exclusive mutable access and the actual
+-- pread effect remain prerequisites; no file-backed mmap provenance.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌, ◌^◌
+use RattleDarwinProcess.ScratchRead as S
+use RattleDarwinProcess.FileBacked as F
+from native.Bool use eqb, leb, ltb
+from std.Bool use Bool, cond, true, false, ◌&&◌
+from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
+
+pub record Arena : Type 0 where
+  pub capacity : ℕ
+  pub length : ℕ
+  pub live : Bool
+
+abbrev pub live_shape : Arena → Bool
+live_shape a = a.live && ltb 0 a.capacity && leb a.capacity 67108864 && leb a.length a.capacity
+
+abbrev pub allocate : (capacity : ℕ) → Option Arena
+allocate capacity = cond (ltb 0 capacity && leb capacity 67108864)
+    (some (record { capacity = capacity; length = 0; live = true })) none
+
+abbrev pub readable : Arena → ℕ → Bool
+readable a i = a.live && ltb i a.length
+
+pub allocated_empty : (capacity : ℕ) (a : Arena) → allocate capacity ≡ some a
+  → (a.length ≡ 0) × (live_shape a ≡ true)
+allocated_empty capacity a accepted = grind_qf only accepted
+
+pub allocation_refuses_zero : allocate 0 ≡ none
+allocation_refuses_zero = refl
+pub allocation_refuses_above_limit : allocate 67108865 ≡ none
+allocation_refuses_above_limit = refl
+
+abbrev pub reset : Arena → Arena
+reset a = record a {length = 0}
+
+abbrev pub retire : Arena → Arena
+retire a = record a {length = 0; live = false}
+
+pub reset_hides : (a : Arena) (i : ℕ) → readable (reset a) i ≡ false
+reset_hides a i = grind_qf
+
+pub retired_hides : (a : Arena) (i : ℕ) → readable (retire a) i ≡ false
+retired_hides a i = refl
+
+abbrev pub valid_transfer : Arena → (extent offset size at n : ℕ) → Bool
+valid_transfer a extent offset size at n = live_shape a && leb n a.capacity && S.accepts extent offset size at n
+
+abbrev pub begin : Arena → (extent offset size at n : ℕ) → Option Arena
+begin a extent offset size at n = cond (valid_transfer a extent offset size at n) (some (reset a)) none
+
+abbrev pub use_or_old : Arena → Option Arena → Arena
+use_or_old old none = old
+use_or_old _ (some next) = next
+
+pub invalid_shape_preserves : (a : Arena) (extent offset size at n : ℕ)
+  → valid_transfer a extent offset size at n ≡ false
+  → use_or_old a (begin a extent offset size at n) ≡ a
+invalid_shape_preserves a extent offset size at n invalid = rw invalid refl
+
+pub begin_clears_before_io : (a next : Arena) (extent offset size at n : ℕ)
+  → begin a extent offset size at n ≡ some next
+  → (next.length ≡ 0) × (next.capacity ≡ a.capacity) × (live_shape next ≡ true)
+begin_clears_before_io a next extent offset size at n admitted = grind_qf only admitted
+
+pub admitted_bounds : (a next : Arena) (extent offset size at n : ℕ)
+  → begin a extent offset size at n ≡ some next
+  → (0 < n) × (n ≤ a.capacity) × (n ≤ 67108864) ×
+    (at + n ≤ size) × (offset + at + n ≤ extent) × (extent < 2 ^ 63)
+admitted_bounds a next extent offset size at n admitted = grind_qf only admitted
+
+pub retired_refuses_transfer : (a : Arena) (extent offset size at n : ℕ)
+  → begin (retire a) extent offset size at n ≡ none
+retired_refuses_transfer a extent offset size at n = refl
+
+-- On failure no successful length is exposed. Caller has consumed the
+-- exclusive read operation; there is no concurrently borrowed old view.
+abbrev pub fail : Arena → Arena
+fail a = reset a
+
+pub failed_transfer_hides : (a : Arena) (i : ℕ) → readable (fail a) i ≡ false
+failed_transfer_hides a i = reset_hides a i
+
+-- Only exactly complete, live and capacity-compatible transfers publish.
+abbrev pub finish : Arena → (requested done : ℕ) → Option Arena
+finish a requested done = cond (live_shape a && eqb a.length 0 && ltb 0 requested && leb requested a.capacity && eqb done requested)
+    (some (record a {length = requested})) none
+
+
+pub cannot_republish_without_begin : (a : Arena) (n done : ℕ)
+  → 0 < a.length → finish a n done ≡ none
+cannot_republish_without_begin a n done published = grind_qf only published
+
+pub incomplete_not_published : (a : Arena) (n done : ℕ) → done < n
+  → finish a n done ≡ none
+incomplete_not_published a n done short = grind_qf only short
+
+pub finish_exact_length : (a next : Arena) (n done : ℕ)
+  → finish a n done ≡ some next
+  → (done ≡ n) × (next.length ≡ n) × (live_shape next ≡ true)
+finish_exact_length a next n done complete = grind_qf only complete
+
+pub readable_is_published : (a : Arena) (i : ℕ)
+  → live_shape a ≡ true → readable a i ≡ true → (i < a.length) × (i < a.capacity)
+readable_is_published a i owned visible = grind_qf only (owned, visible)
+
+pub old_tail_hidden : (a next : Arena) (n done i : ℕ)
+  → finish a n done ≡ some next → n ≤ i → readable next i ≡ false
+old_tail_hidden a next n done i complete tail = grind_qf only (complete, tail)
+
+-- A full-range read uses one uncapped pread because the admitted size is
+-- already no more than the 64-MiB ordinary Darwin buffer bound.
+pub admitted_chunk : (a next : Arena) (extent offset size at n done : ℕ)
+  → begin a extent offset size at n ≡ some next → done < n
+  → (n - done ≡ S.count n done) × (offset + at + done < 2 ^ 63) ×
+    (offset + at + done + (n - done) ≤ extent)
+admitted_chunk a next extent offset size at n done accepted progress =
+  grind_qf only (admitted_bounds a next extent offset size at n accepted, progress)
+
+-- Prefix correctness is from the exact ordinary pread success contract;
+-- after each valid reply `S.advance_exact_prefix` extends the known prefix.
+-- At finish, all and only indices below the new logical length have it.
+pub complete_visible_bytes : (a next : Arena) (n done start : ℕ) (buffer source : ℕ → ℕ)
+  → finish a n done ≡ some next
+  → ((i : ℕ) → i < done → buffer i ≡ source (start + i))
+  → (i : ℕ) → readable next i ≡ true → buffer i ≡ source (start + i)
+complete_visible_bytes a next n done start buffer source complete prefix i visible =
+  prefix i (grind_qf only (complete, visible))
+
+pub typed_arena_accepts : (backing : F.PinnedBacking) (req : F.MapRequest)
+  (a : Arena) (at n : ℕ)
+  → F.request_shape backing req ≡ true → live_shape a ≡ true
+  → 0 < n → at + n ≤ req.length → n ≤ a.capacity
+  → valid_transfer a backing.extent req.offset req.length at n ≡ true
+typed_arena_accepts backing req a at n typed arena_valid positive within capacity =
+  grind_qf only (arena_valid, capacity, S.typed_subrange_accepted backing req at n typed positive within)
+
+pub typed_arena_begin : (backing : F.PinnedBacking) (req : F.MapRequest)
+  (a : Arena) (at n : ℕ)
+  → F.request_shape backing req ≡ true → live_shape a ≡ true
+  → 0 < n → at + n ≤ req.length → n ≤ a.capacity
+  → begin a backing.extent req.offset req.length at n ≡ some (reset a)
+typed_arena_begin backing req a at n typed arena_valid positive within capacity =
+  rw (typed_arena_accepts backing req a at n typed arena_valid positive within capacity) refl

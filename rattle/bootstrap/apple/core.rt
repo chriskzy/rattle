@@ -308,7 +308,63 @@ pub mod snapshot {
 /// This source API deliberately uses the existing copy-snapshot reader;
 /// it does not alias the anonymous map intrinsic to file-backed memory.
 pub mod frozen_file {
-    use crate::{darwin, descriptors, intrinsics, snapshot, Result};
+    use crate::{darwin, descriptors, intrinsics, operations, snapshot, Option, Result};
+
+    /// Reusable owned anonymous scratch for exact copied file reads. The
+    /// published prefix is empty on allocation, reset or failed transfer.
+    /// No raw pointer or unrestricted slice escapes this owner.
+    pub struct ReadArena {
+        data: *mut u8,
+        capacity: usize,
+        completed: usize,
+    }
+
+    impl ReadArena {
+        pub fn allocate(capacity: usize) -> Result<ReadArena, isize> {
+            if capacity == 0 || capacity > 67108864 { return Result::Err(-22); }
+            let data = unsafe { operations::map_pages(capacity) };
+            if intrinsics::addr(data as *const u8) == 0 { return Result::Err(-12); }
+            Result::Ok(ReadArena { data, capacity, completed: 0 })
+        }
+
+        pub fn capacity(&self) -> usize { self.capacity }
+        pub fn len(&self) -> usize { self.completed }
+
+        pub fn byte(&self, index: usize) -> Option<u8> {
+            if index >= self.completed { return Option::None; }
+            let at = intrinsics::with_addr(self.data, intrinsics::addr(self.data) + index);
+            Option::Some(unsafe { *at })
+        }
+
+        /// Hide the entire previous prefix; no VM operation is needed.
+        pub fn reset(&mut self) { self.completed = 0; }
+
+        // Called only with an already validated private backing range and
+        // capacity-compatible length. No raw descriptor is exposed by this API.
+        fn transfer(&mut self, fd: i32, start: u64, size: usize) -> isize {
+            self.completed = 0;
+            let first = unsafe { darwin::pread(fd, self.data, size, start as i64) };
+            if first == size as isize {
+                self.completed = size;
+                return 0;
+            }
+            if first <= 0 || first as usize > size { return if first < 0 { first } else { -5 }; }
+            let address = intrinsics::addr(self.data);
+            let mut done = first as usize;
+            while done < size {
+                let count = size - done;
+                let dst = intrinsics::with_addr(self.data, address + done);
+                let got = unsafe { darwin::pread(fd, dst, count, (start + done as u64) as i64) };
+                if got <= 0 || got as usize > count { return if got < 0 { got } else { -5 }; }
+                done = done + got as usize;
+            }
+            self.completed = size;
+            0
+        }
+
+        /// Consume ownership and release the original anonymous range.
+        pub fn release(self) { unsafe { operations::unmap_pages(self.data, self.capacity); } }
+    }
 
     pub struct FrozenFile {
         fd: i32,
@@ -417,6 +473,21 @@ pub mod frozen_file {
             }
             let start = self.offset + at as u64;
             Result::Ok(ReadOnlyTile { request: self, start })
+        }
+
+        /// Read a positive contiguous subrange into reusable heap scratch.
+        /// Invalid shape leaves the previous published prefix unchanged.
+        /// Once I/O starts, failure hides every byte (including partial
+        /// writes); only exact completion publishes the new logical length.
+        /// This is ordinary pread into anonymous pages, not file mmap.
+        pub fn copy_into_arena(&self, at: usize, size: usize, arena: &mut ReadArena) -> isize {
+            if size == 0 || size > arena.capacity || at > self.size || size > self.size - at ||
+               self.offset > self.owner.length || self.size as u64 > self.owner.length - self.offset ||
+               self.owner.length > 0x7fffffffffffffff {
+                return -22;
+            }
+            let start = self.offset + at as u64;
+            arena.transfer(self.owner.fd, start, size)
         }
 
         pub fn into_file(self) -> FrozenFile { self.owner }

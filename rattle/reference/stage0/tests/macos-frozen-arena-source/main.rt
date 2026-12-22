@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: Apache-2.0
+// 262144-byte immutable private file, changing 65536-byte block offsets.
+use core::{darwin, frozen_file, process_inputs, time};
+
+fn value(i: usize) -> u8 {
+    ((i * 17 + (i / 256) * 13 + (i / 65536) * 71 + 3) % 256) as u8
+}
+
+fn main() -> u8 {
+    let mode = match process_inputs::argument(1) { Some(m) => m, _ => return 1 };
+    let arena_mode = match mode.byte(0) { Some(97) => true, Some(115) => false, _ => return 2 };
+    let directory = b"arena-fixture\0";
+    if unsafe { darwin::mkdir(&raw const directory[0], 0x1c0, 14) } != 0 { return 3; }
+    let d = unsafe { darwin::open(&raw const directory[0], 0x01100000, 0, 14) };
+    if d < 0 { return 4; }
+    let dir = d as i32;
+    let mut data = [0u8; 262144];
+    let mut i = 0usize;
+    while i < 262144 { data[i] = value(i); i = i + 1; }
+    let frozen = match unsafe { frozen_file::create(dir, &data) } { Ok(f) => f, _ => return 5 };
+    let plan = match frozen.prepare_map(0, 262144) { Ok(r) => r, _ => return 6 };
+    match frozen_file::ReadArena::allocate(0) { Err(-22) => {}, _ => return 7 }
+    match frozen_file::ReadArena::allocate(67108865) { Err(-22) => {}, _ => return 8 }
+    // Heap mapping larger than Stage 0's entire 8 MiB stack.
+    let mut arena = match frozen_file::ReadArena::allocate(16777216) { Ok(a) => a, _ => return 9 };
+    if arena.capacity() != 16777216 || arena.len() != 0 { return 10; }
+    match arena.byte(0) { None => {}, _ => return 11 }
+    // Real aligned/nonzero file end, shape refusal retains old valid view.
+    if plan.copy_into_arena(262138, 6, &mut arena) != 0 || arena.len() != 6 { return 12; }
+    match arena.byte(0) { Some(b) => { if b != value(262138) { return 13; } }, _ => return 14 }
+    match arena.byte(5) { Some(b) => { if b != value(262143) { return 15; } }, _ => return 16 }
+    match arena.byte(6) { None => {}, _ => return 17 }
+    if plan.copy_into_arena(262139, 6, &mut arena) != -22 || arena.len() != 6 { return 18; }
+    match arena.byte(5) { Some(b) => { if b != value(262143) { return 19; } }, _ => return 20 }
+    // The fixture-only shim invokes the production transfer helper with an
+    // invalid fd, inducing actual kernel EBADF. Previous publication hides.
+    if arena.fixture_bad_fd() != -9 || arena.len() != 0 { return 21; }
+    match arena.byte(0) { None => {}, _ => return 22 }
+    if plan.copy_into_arena(65536, 3, &mut arena) != 0 || arena.len() != 3 { return 23; }
+    match arena.byte(2) { Some(b) => { if b != value(65538) { return 24; } }, _ => return 25 }
+    match arena.byte(3) { None => {}, _ => return 26 }
+    match arena.byte(18446744073709551615usize) { None => {}, _ => return 27 }
+    arena.reset();
+    if arena.len() != 0 { return 28; }
+    let mut small = match frozen_file::ReadArena::allocate(4) { Ok(a) => a, _ => return 29 };
+    if plan.copy_into_arena(0, 5, &mut small) != -22 || small.len() != 0 { return 30; }
+    small.release();
+
+    let mut scratch = [0u8; 256];
+    let mut sum = 0u64;
+    let mut round = 0usize;
+    let wall_start = match time::now(time::MONOTONIC) { Ok(t) => t, _ => return 31 };
+    let cpu_start = match time::now(time::PROCESS_CPU) { Ok(t) => t, _ => return 32 };
+    while round < 64 {
+        let offset = ((round * 3 + 1) % 4) * 65536;
+        if arena_mode {
+            if plan.copy_into_arena(offset, 65536, &mut arena) != 0 || arena.len() != 65536 { return 33; }
+        }
+        let mut tile = 0usize;
+        while tile < 256 {
+            let local = (tile * 29 + round * 11 + 7) % 256;
+            let relative = tile * 256 + local;
+            let sample = if arena_mode {
+                match arena.byte(relative) { Some(b) => b, _ => return 34 }
+            } else {
+                match plan.copy_into(offset + tile * 256, &mut scratch) { Ok(()) => {}, _ => return 35 }
+                scratch[local]
+            };
+            if sample != data[offset + relative] { return 36; }
+            sum = sum + sample as u64;
+            tile = tile + 1;
+        }
+        round = round + 1;
+    }
+    let cpu_end = match time::now(time::PROCESS_CPU) { Ok(t) => t, _ => return 38 };
+    let wall_end = match time::now(time::MONOTONIC) { Ok(t) => t, _ => return 39 };
+    let cpu = match cpu_end.elapsed_since(&cpu_start) { Ok(t) => t, _ => return 40 };
+    let wall = match wall_end.elapsed_since(&wall_start) { Ok(t) => t, _ => return 41 };
+    let result = [cpu, wall, sum];
+    arena.release();
+    if plan.into_file().release() != 0 { return 42; }
+    if unsafe { darwin::close(dir) } != 0 { return 43; }
+    if unsafe { darwin::rmdir(&raw const directory[0], 14) } != 0 { return 44; }
+    if unsafe { darwin::write(1, &raw const result[0] as *const u8, 24) } != 24 { return 45; }
+    37
+}

@@ -1,0 +1,813 @@
+{
+  "logical_bytes_per_variant": 4194304,
+  "logical_tiles_per_variant": 16384,
+  "scratch_calls": 16384,
+  "arena_calls": 64,
+  "scratch_block_bytes": 256,
+  "arena_block_bytes": 65536,
+  "seed": 20261228,
+  "warmup_rounds": 4,
+  "rows": [
+    {
+      "round": 0,
+      "order": [
+        "rattle_arena",
+        "rust_scratch",
+        "rattle_scratch",
+        "rust_arena"
+      ],
+      "values": {
+        "rattle_arena": {
+          "cpu_ns": 1981000,
+          "wall_ns": 1982000,
+          "checksum": 2097152
+        },
+        "rust_scratch": {
+          "cpu_ns": 4700000,
+          "wall_ns": 4743000,
+          "checksum": 2097152
+        },
+        "rattle_scratch": {
+          "cpu_ns": 7231000,
+          "wall_ns": 7248000,
+          "checksum": 2097152
+        },
+        "rust_arena": {
+          "cpu_ns": 139000,
+          "wall_ns": 176000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 1,
+      "order": [
+        "rust_arena",
+        "rust_scratch",
+        "rattle_arena",
+        "rattle_scratch"
+      ],
+      "values": {
+        "rust_arena": {
+          "cpu_ns": 172000,
+          "wall_ns": 215000,
+          "checksum": 2097152
+        },
+        "rust_scratch": {
+          "cpu_ns": 4758000,
+          "wall_ns": 4823000,
+          "checksum": 2097152
+        },
+        "rattle_arena": {
+          "cpu_ns": 1999000,
+          "wall_ns": 2001000,
+          "checksum": 2097152
+        },
+        "rattle_scratch": {
+          "cpu_ns": 7312000,
+          "wall_ns": 7400000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 2,
+      "order": [
+        "rust_arena",
+        "rattle_scratch",
+        "rust_scratch",
+        "rattle_arena"
+      ],
+      "values": {
+        "rust_arena": {
+          "cpu_ns": 139000,
+          "wall_ns": 186000,
+          "checksum": 2097152
+        },
+        "rattle_scratch": {
+          "cpu_ns": 7117000,
+          "wall_ns": 7144000,
+          "checksum": 2097152
+        },
+        "rust_scratch": {
+          "cpu_ns": 5102000,
+          "wall_ns": 6177000,
+          "checksum": 2097152
+        },
+        "rattle_arena": {
+          "cpu_ns": 1983000,
+          "wall_ns": 1985000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 3,
+      "order": [
+        "rattle_arena",
+        "rust_scratch",
+        "rust_arena",
+        "rattle_scratch"
+      ],
+      "values": {
+        "rattle_arena": {
+          "cpu_ns": 2029000,
+          "wall_ns": 2036000,
+          "checksum": 2097152
+        },
+        "rust_scratch": {
+          "cpu_ns": 4716000,
+          "wall_ns": 4800000,
+          "checksum": 2097152
+        },
+        "rust_arena": {
+          "cpu_ns": 151000,
+          "wall_ns": 186000,
+          "checksum": 2097152
+        },
+        "rattle_scratch": {
+          "cpu_ns": 7253000,
+          "wall_ns": 7272000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 4,
+      "order": [
+        "rust_scratch",
+        "rust_arena",
+        "rattle_scratch",
+        "rattle_arena"
+      ],
+      "values": {
+        "rust_scratch": {
+          "cpu_ns": 4630000,
+          "wall_ns": 4695000,
+          "checksum": 2097152
+        },
+        "rust_arena": {
+          "cpu_ns": 134000,
+          "wall_ns": 165000,
+          "checksum": 2097152
+        },
+        "rattle_scratch": {
+          "cpu_ns": 7123000,
+          "wall_ns": 7187000,
+          "checksum": 2097152
+        },
+        "rattle_arena": {
+          "cpu_ns": 2007000,
+          "wall_ns": 2009000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 5,
+      "order": [
+        "rust_scratch",
+        "rust_arena",
+        "rattle_arena",
+        "rattle_scratch"
+      ],
+      "values": {
+        "rust_scratch": {
+          "cpu_ns": 4724000,
+          "wall_ns": 5025000,
+          "checksum": 2097152
+        },
+        "rust_arena": {
+          "cpu_ns": 157000,
+          "wall_ns": 210000,
+          "checksum": 2097152
+        },
+        "rattle_arena": {
+          "cpu_ns": 2104000,
+          "wall_ns": 2139000,
+          "checksum": 2097152
+        },
+        "rattle_scratch": {
+          "cpu_ns": 7076000,
+          "wall_ns": 7102000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 6,
+      "order": [
+        "rattle_arena",
+        "rust_scratch",
+        "rust_arena",
+        "rattle_scratch"
+      ],
+      "values": {
+        "rattle_arena": {
+          "cpu_ns": 2003000,
+          "wall_ns": 2004000,
+          "checksum": 2097152
+        },
+        "rust_scratch": {
+          "cpu_ns": 4712000,
+          "wall_ns": 4777000,
+          "checksum": 2097152
+        },
+        "rust_arena": {
+          "cpu_ns": 149000,
+          "wall_ns": 201000,
+          "checksum": 2097152
+        },
+        "rattle_scratch": {
+          "cpu_ns": 7105000,
+          "wall_ns": 7159000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 7,
+      "order": [
+        "rust_arena",
+        "rattle_scratch",
+        "rust_scratch",
+        "rattle_arena"
+      ],
+      "values": {
+        "rust_arena": {
+          "cpu_ns": 148000,
+          "wall_ns": 190000,
+          "checksum": 2097152
+        },
+        "rattle_scratch": {
+          "cpu_ns": 7133000,
+          "wall_ns": 7160000,
+          "checksum": 2097152
+        },
+        "rust_scratch": {
+          "cpu_ns": 4798000,
+          "wall_ns": 4876000,
+          "checksum": 2097152
+        },
+        "rattle_arena": {
+          "cpu_ns": 2017000,
+          "wall_ns": 2022000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 8,
+      "order": [
+        "rattle_arena",
+        "rust_scratch",
+        "rust_arena",
+        "rattle_scratch"
+      ],
+      "values": {
+        "rattle_arena": {
+          "cpu_ns": 2055000,
+          "wall_ns": 2079000,
+          "checksum": 2097152
+        },
+        "rust_scratch": {
+          "cpu_ns": 4772000,
+          "wall_ns": 4861000,
+          "checksum": 2097152
+        },
+        "rust_arena": {
+          "cpu_ns": 152000,
+          "wall_ns": 205000,
+          "checksum": 2097152
+        },
+        "rattle_scratch": {
+          "cpu_ns": 7182000,
+          "wall_ns": 7207000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 9,
+      "order": [
+        "rattle_arena",
+        "rattle_scratch",
+        "rust_arena",
+        "rust_scratch"
+      ],
+      "values": {
+        "rattle_arena": {
+          "cpu_ns": 2000000,
+          "wall_ns": 2002000,
+          "checksum": 2097152
+        },
+        "rattle_scratch": {
+          "cpu_ns": 7424000,
+          "wall_ns": 7645000,
+          "checksum": 2097152
+        },
+        "rust_arena": {
+          "cpu_ns": 138000,
+          "wall_ns": 178000,
+          "checksum": 2097152
+        },
+        "rust_scratch": {
+          "cpu_ns": 4843000,
+          "wall_ns": 4917000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 10,
+      "order": [
+        "rattle_scratch",
+        "rust_arena",
+        "rattle_arena",
+        "rust_scratch"
+      ],
+      "values": {
+        "rattle_scratch": {
+          "cpu_ns": 7299000,
+          "wall_ns": 7332000,
+          "checksum": 2097152
+        },
+        "rust_arena": {
+          "cpu_ns": 144000,
+          "wall_ns": 178000,
+          "checksum": 2097152
+        },
+        "rattle_arena": {
+          "cpu_ns": 2009000,
+          "wall_ns": 2016000,
+          "checksum": 2097152
+        },
+        "rust_scratch": {
+          "cpu_ns": 4879000,
+          "wall_ns": 5189000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 11,
+      "order": [
+        "rust_arena",
+        "rattle_scratch",
+        "rust_scratch",
+        "rattle_arena"
+      ],
+      "values": {
+        "rust_arena": {
+          "cpu_ns": 143000,
+          "wall_ns": 182000,
+          "checksum": 2097152
+        },
+        "rattle_scratch": {
+          "cpu_ns": 7165000,
+          "wall_ns": 7199000,
+          "checksum": 2097152
+        },
+        "rust_scratch": {
+          "cpu_ns": 4590000,
+          "wall_ns": 4650000,
+          "checksum": 2097152
+        },
+        "rattle_arena": {
+          "cpu_ns": 1993000,
+          "wall_ns": 1995000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 12,
+      "order": [
+        "rattle_scratch",
+        "rust_arena",
+        "rattle_arena",
+        "rust_scratch"
+      ],
+      "values": {
+        "rattle_scratch": {
+          "cpu_ns": 7000000,
+          "wall_ns": 7062000,
+          "checksum": 2097152
+        },
+        "rust_arena": {
+          "cpu_ns": 168000,
+          "wall_ns": 232000,
+          "checksum": 2097152
+        },
+        "rattle_arena": {
+          "cpu_ns": 2016000,
+          "wall_ns": 2022000,
+          "checksum": 2097152
+        },
+        "rust_scratch": {
+          "cpu_ns": 4713000,
+          "wall_ns": 4758000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 13,
+      "order": [
+        "rattle_arena",
+        "rattle_scratch",
+        "rust_scratch",
+        "rust_arena"
+      ],
+      "values": {
+        "rattle_arena": {
+          "cpu_ns": 1996000,
+          "wall_ns": 1997000,
+          "checksum": 2097152
+        },
+        "rattle_scratch": {
+          "cpu_ns": 7043000,
+          "wall_ns": 7046000,
+          "checksum": 2097152
+        },
+        "rust_scratch": {
+          "cpu_ns": 4585000,
+          "wall_ns": 4631000,
+          "checksum": 2097152
+        },
+        "rust_arena": {
+          "cpu_ns": 136000,
+          "wall_ns": 174000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 14,
+      "order": [
+        "rust_arena",
+        "rattle_scratch",
+        "rust_scratch",
+        "rattle_arena"
+      ],
+      "values": {
+        "rust_arena": {
+          "cpu_ns": 144000,
+          "wall_ns": 183000,
+          "checksum": 2097152
+        },
+        "rattle_scratch": {
+          "cpu_ns": 7023000,
+          "wall_ns": 7063000,
+          "checksum": 2097152
+        },
+        "rust_scratch": {
+          "cpu_ns": 4696000,
+          "wall_ns": 4859000,
+          "checksum": 2097152
+        },
+        "rattle_arena": {
+          "cpu_ns": 2069000,
+          "wall_ns": 2072000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 15,
+      "order": [
+        "rust_arena",
+        "rattle_scratch",
+        "rattle_arena",
+        "rust_scratch"
+      ],
+      "values": {
+        "rust_arena": {
+          "cpu_ns": 139000,
+          "wall_ns": 175000,
+          "checksum": 2097152
+        },
+        "rattle_scratch": {
+          "cpu_ns": 7050000,
+          "wall_ns": 7076000,
+          "checksum": 2097152
+        },
+        "rattle_arena": {
+          "cpu_ns": 2007000,
+          "wall_ns": 2016000,
+          "checksum": 2097152
+        },
+        "rust_scratch": {
+          "cpu_ns": 4681000,
+          "wall_ns": 4738000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 16,
+      "order": [
+        "rust_arena",
+        "rattle_scratch",
+        "rattle_arena",
+        "rust_scratch"
+      ],
+      "values": {
+        "rust_arena": {
+          "cpu_ns": 189000,
+          "wall_ns": 283000,
+          "checksum": 2097152
+        },
+        "rattle_scratch": {
+          "cpu_ns": 7012000,
+          "wall_ns": 7024000,
+          "checksum": 2097152
+        },
+        "rattle_arena": {
+          "cpu_ns": 2050000,
+          "wall_ns": 2061000,
+          "checksum": 2097152
+        },
+        "rust_scratch": {
+          "cpu_ns": 5025000,
+          "wall_ns": 5129000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 17,
+      "order": [
+        "rattle_scratch",
+        "rust_scratch",
+        "rust_arena",
+        "rattle_arena"
+      ],
+      "values": {
+        "rattle_scratch": {
+          "cpu_ns": 7067000,
+          "wall_ns": 7151000,
+          "checksum": 2097152
+        },
+        "rust_scratch": {
+          "cpu_ns": 4757000,
+          "wall_ns": 4866000,
+          "checksum": 2097152
+        },
+        "rust_arena": {
+          "cpu_ns": 139000,
+          "wall_ns": 181000,
+          "checksum": 2097152
+        },
+        "rattle_arena": {
+          "cpu_ns": 2043000,
+          "wall_ns": 2053000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 18,
+      "order": [
+        "rust_scratch",
+        "rattle_scratch",
+        "rust_arena",
+        "rattle_arena"
+      ],
+      "values": {
+        "rust_scratch": {
+          "cpu_ns": 4778000,
+          "wall_ns": 4846000,
+          "checksum": 2097152
+        },
+        "rattle_scratch": {
+          "cpu_ns": 7250000,
+          "wall_ns": 7269000,
+          "checksum": 2097152
+        },
+        "rust_arena": {
+          "cpu_ns": 152000,
+          "wall_ns": 194000,
+          "checksum": 2097152
+        },
+        "rattle_arena": {
+          "cpu_ns": 2151000,
+          "wall_ns": 2217000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 19,
+      "order": [
+        "rattle_scratch",
+        "rust_scratch",
+        "rust_arena",
+        "rattle_arena"
+      ],
+      "values": {
+        "rattle_scratch": {
+          "cpu_ns": 7262000,
+          "wall_ns": 7407000,
+          "checksum": 2097152
+        },
+        "rust_scratch": {
+          "cpu_ns": 4611000,
+          "wall_ns": 4636000,
+          "checksum": 2097152
+        },
+        "rust_arena": {
+          "cpu_ns": 171000,
+          "wall_ns": 212000,
+          "checksum": 2097152
+        },
+        "rattle_arena": {
+          "cpu_ns": 2041000,
+          "wall_ns": 2049000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 20,
+      "order": [
+        "rust_scratch",
+        "rust_arena",
+        "rattle_scratch",
+        "rattle_arena"
+      ],
+      "values": {
+        "rust_scratch": {
+          "cpu_ns": 5071000,
+          "wall_ns": 5380000,
+          "checksum": 2097152
+        },
+        "rust_arena": {
+          "cpu_ns": 157000,
+          "wall_ns": 193000,
+          "checksum": 2097152
+        },
+        "rattle_scratch": {
+          "cpu_ns": 7333000,
+          "wall_ns": 7463000,
+          "checksum": 2097152
+        },
+        "rattle_arena": {
+          "cpu_ns": 2226000,
+          "wall_ns": 2296000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 21,
+      "order": [
+        "rattle_arena",
+        "rust_scratch",
+        "rattle_scratch",
+        "rust_arena"
+      ],
+      "values": {
+        "rattle_arena": {
+          "cpu_ns": 2016000,
+          "wall_ns": 2197000,
+          "checksum": 2097152
+        },
+        "rust_scratch": {
+          "cpu_ns": 4709000,
+          "wall_ns": 4761000,
+          "checksum": 2097152
+        },
+        "rattle_scratch": {
+          "cpu_ns": 7027000,
+          "wall_ns": 7047000,
+          "checksum": 2097152
+        },
+        "rust_arena": {
+          "cpu_ns": 138000,
+          "wall_ns": 182000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 22,
+      "order": [
+        "rust_scratch",
+        "rattle_scratch",
+        "rattle_arena",
+        "rust_arena"
+      ],
+      "values": {
+        "rust_scratch": {
+          "cpu_ns": 4671000,
+          "wall_ns": 4750000,
+          "checksum": 2097152
+        },
+        "rattle_scratch": {
+          "cpu_ns": 7038000,
+          "wall_ns": 7047000,
+          "checksum": 2097152
+        },
+        "rattle_arena": {
+          "cpu_ns": 2118000,
+          "wall_ns": 2512000,
+          "checksum": 2097152
+        },
+        "rust_arena": {
+          "cpu_ns": 137000,
+          "wall_ns": 176000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 23,
+      "order": [
+        "rust_arena",
+        "rattle_arena",
+        "rattle_scratch",
+        "rust_scratch"
+      ],
+      "values": {
+        "rust_arena": {
+          "cpu_ns": 137000,
+          "wall_ns": 172000,
+          "checksum": 2097152
+        },
+        "rattle_arena": {
+          "cpu_ns": 2093000,
+          "wall_ns": 2100000,
+          "checksum": 2097152
+        },
+        "rattle_scratch": {
+          "cpu_ns": 7043000,
+          "wall_ns": 7055000,
+          "checksum": 2097152
+        },
+        "rust_scratch": {
+          "cpu_ns": 4910000,
+          "wall_ns": 5170000,
+          "checksum": 2097152
+        }
+      }
+    },
+    {
+      "round": 24,
+      "order": [
+        "rust_arena",
+        "rattle_scratch",
+        "rust_scratch",
+        "rattle_arena"
+      ],
+      "values": {
+        "rust_arena": {
+          "cpu_ns": 141000,
+          "wall_ns": 182000,
+          "checksum": 2097152
+        },
+        "rattle_scratch": {
+          "cpu_ns": 7515000,
+          "wall_ns": 7581000,
+          "checksum": 2097152
+        },
+        "rust_scratch": {
+          "cpu_ns": 4748000,
+          "wall_ns": 4812000,
+          "checksum": 2097152
+        },
+        "rattle_arena": {
+          "cpu_ns": 2037000,
+          "wall_ns": 2039000,
+          "checksum": 2097152
+        }
+      }
+    }
+  ],
+  "medians": {
+    "cpu_ns": {
+      "rattle_scratch": 7123000,
+      "rattle_arena": 2017000,
+      "rust_scratch": 4724000,
+      "rust_arena": 144000
+    },
+    "wall_ns": {
+      "rattle_scratch": 7160000,
+      "rattle_arena": 2036000,
+      "rust_scratch": 4823000,
+      "rust_arena": 183000
+    }
+  },
+  "rattle_arena_wins": {
+    "cpu_ns": {
+      "rattle_scratch": 25,
+      "rust_arena": 0,
+      "rust_scratch": 25
+    },
+    "wall_ns": {
+      "rattle_scratch": 25,
+      "rust_arena": 0,
+      "rust_scratch": 25
+    }
+  }
+}
