@@ -16,4 +16,17 @@ The mathematical proof Adler.lean uses only Lean 4.24.0 Std tactics, no modified
 
 Run on macOS ARM64 with existing Stage0 toolchain and built checker: ANTT=/path/to/antt LEAN=/path/to/lean ./run.sh. Timing logs include launch and rotating order, and should be regenerated on a quiet device rather than interpreted as pure kernel latency.
 
-The combined timing sweep is deferred while system load exceeds 100; no measured five-mode ranking is claimed in this commit.
+## Combined full-program comparison
+
+After the initial high pressure subsided, lightweight Mach CPU ticks measured 35.6–46.4% idle before the first sweep and 62.3% idle after the repeat. System load averages still reflected earlier queued work. Two runs, 12 rounds each, first two discarded, every launch verifies checksum exit37. All eleven variants run in the same process-launch-inclusive measurement harness; first sweep balanced rotating order, repeat independently shuffled each round with fixed seed 20261222. No renewed compilation. Rattled executable SHA above; Rust combined executable SHA d1dcd1db54ded1abcd2233bd8672c52b195e75e86c605b73d45939c26b01f434.
+
+| Full workload | Rattled rotated ms | Rattled shuffled ms | Rust rotated ms | Rust shuffled ms |
+|---|---:|---:|---:|---:|
+| Per-byte modulo |84.000|84.711|6.414|6.835|
+| Modulo/256 |46.498|46.971|4.482|4.716|
+| Modulo/5552 |46.112|46.754|4.375|4.581|
+| Unroll4 |52.335|52.446|4.426|4.686|
+| Weighted4 |59.177|59.399|4.549|4.598|
+| Conditional subtraction |—|—|4.536|4.913|
+
+The bounded block reduces Rattled elapsed time by 45.1%/44.8% (1.82x/1.81x operations/s for this workload). The 256-byte block is close. Four-way unroll and weighted grouping are negative refinements because the backend spills more intermediate state: retain their evidence, not their use as the preferred algorithm. Best Rust is the same 5552-byte block, approximately 10.54x/10.21x faster. The mathematical optimization benefits both implementations but does not close native compiler parity. The raw CSVs retain every measured observation. Rust launch overhead is not subtracted; this is end-to-end program time, not time per arithmetic operation.
