@@ -208,3 +208,45 @@ These results apply only to the exact generated source fixture. The
 offline checked rewrite is not a compiler default or a generic selector.
 No change to allocation/free semantics, FP rounding, NaN handling or
 sticky exception behavior is implied.
+
+## Automatic closed-source qualification
+
+discover_generic.py now discovers eligible private scalar FP homes
+automatically from the actual generated typed MIR, with no fixed source
+hash, local count, pointer IDs or function ID. It admits only closed
+parameterless function bodies composed of supported structural statements.
+Every promoted pointer must have one lexical storage binding, a matching
+non-null pointer type, direct typed load/store accesses in its scope, and
+no overwritten binding or escape. Unsupported bodies or no candidate
+return a refusal/fallback without a generated transformation. The
+generated layout, source pass, exact original function identity and
+whole-program Darwin safety bridge remain independent AnTT gates.
+
+discover_pipeline_generic.py extends a fresh candidate with automatically
+generated copy joins, FMA operand propagation, dead-copy sweep and
+injective live-home compaction. It never alters the primary candidate.
+Its optional full pipeline reproduces the measured FMA compact body
+exactly (SHA256 db348c879c358c43d82e1346ac432d82fa5db1eb28be4fe9b0bc5ddff43b15d2).
+On independent actual Stage0 FP narrowing and sqrt sources, the full
+automatic candidate discovers 88/104 private homes, joins 113/131
+single-use copies, and compacts 861→717 / 966→800 homes. All three
+complete actual-source Darwin safety transfer certificates passed cold
+3/0/0 (10,175 / 10,198 / 10,206 kernel items). These are not claims
+about arbitrary source functions, or production compiler defaults.
+
+Qualification controls in test_discover_generic.py reject escapes,
+out-of-scope reads, duplicate bindings, overwritten pointers, unsupported
+control and absent candidates. A stronger negative modified a constant
+in a detected candidate's original typed source; the actual-source
+identity proof rejected the mismatch 1065353217 versus 1065353216.
+No transformed native image was built for that mutant.
+
+replay_generic.sh accepts a preserved generated WORK/macos directory
+and a closed function ID (or main, resolved from the generated Whole).
+It can replay baseline, automatic promotion, or the optional auto-full
+pipeline in a new isolated output folder, requiring cold actual source
+safety and native linked-image proof gates before any candidate is
+executed. For this source test qualification an expected exit code is
+required (default37). This is an offline optional optimizer replay, not
+a production compiler selection or an independent proof of Stage0's
+unproved high-level source-to-MIR translation.

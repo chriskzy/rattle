@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+"""Extend a fresh generic source promotion certificate with checked pass plans.
+
+This only generates a separate project. The caller must check the complete
+actual source identity and program composition bridge cold before using it.
+On generator failure, remove no original modules: the primary promotion
+candidate remains untouched and can be verified as a fallback.
+"""
+from pathlib import Path
+import argparse,json,shutil,subprocess,sys
+
+HERE=Path(__file__).resolve().parent
+
+def main():
+    ap=argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("candidate",type=Path)
+    ap.add_argument("output",type=Path)
+    args=ap.parse_args()
+    primary=args.candidate.resolve();out=args.output.resolve()
+    if out.exists():raise SystemExit("output must be fresh")
+    if json.loads((primary/"receipt.json").read_text()).get("status")!="candidate":
+        raise SystemExit("primary candidate was not selected")
+    shutil.copytree(primary,out)
+    src=out/"src"
+    helpers=HERE/"src/PropagationHelpers.antt"
+    shutil.copyfile(helpers,src/"PropagationHelpers.antt")
+    modules={"discover_join_generic.py":"Joined",
+        "discover_propagation_generic.py":"Propagated",
+        "discover_sweep_generic.py":"Swept",
+        "discover_compact_layout_generic.py":"CompactLayout",
+        "discover_compact_generic.py":"Compact"}
+    try:
+        with (src/"Lib.antt").open("a") as f:f.write("pub mod PropagationHelpers\n")
+        for script,module in modules.items():
+            run=subprocess.run([sys.executable,str(HERE/script),str(out)],capture_output=True,text=True)
+            (out/(script+".log")).write_text(run.stdout+run.stderr)
+            if run.returncode:raise ValueError(f"{script} failed; see stage log")
+            with (src/"Lib.antt").open("a") as f:f.write(f"pub mod {module}\n")
+        stages={name:json.loads((out/(name+"-receipt.json")).read_text())
+                for name in ("join","propagation","sweep","compact")}
+        report={"status":"candidate","stages":stages}
+    except (ValueError, OSError, KeyError) as error:
+        report={"status":"refused","reason":str(error)}
+        # Prevent accidental use of an incomplete pipeline.
+        (out/"antt-project.json").unlink(missing_ok=True)
+    (out/"pipeline-receipt.json").write_text(json.dumps(report,indent=2)+"\n")
+    print(report["status"],"full pipeline")
+    return 0
+
+if __name__=="__main__":raise SystemExit(main())
