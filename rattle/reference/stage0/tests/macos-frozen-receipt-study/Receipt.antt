@@ -1,0 +1,652 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Qualification boundary for exclusive frozen-file creation. No system call
+-- is trusted to reconstruct immutable data solely from a descriptor/stat.
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌%◌, ◌*◌, ◌^◌, ◌<◌, ◌≤◌
+use RattleDarwinProcess.FileBacked as F
+from native.Bool use eqb, leb, ltb
+from native.List use length, get_elem?
+from std.Bool use Bool, cond, true, false, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Option use none, some, Option
+from RattleDarwin.SystemCalls use same_name
+from RattleDenotation.Platform use Exchange
+from RattleIntegers.Integer use pos
+from RattleLanguage.Bytes use Bytes, from_offset, read_digits, digits, overwrite, range, byte_number
+from RattleLanguage.Value use byte, no_provenance, uninit
+from RattleLanguage.Options use all, only_if, ◌>>=◌
+from std.Path use refl, ◌≡◌
+
+pub record Description : Type 0 where
+  pub directory_fd : ℕ
+  pub extent : ℕ
+  pub contents : ℕ → ℕ
+  pub valid_byte : (i : ℕ) → i < extent → contents i < 256
+
+pub record Stat : Type 0 where
+  pub device : ℕ
+  pub inode : ℕ
+  pub mode : ℕ
+  pub links : ℕ
+  pub extent : ℕ
+
+abbrev pub same_identity : Stat → Stat → Bool
+same_identity a b = eqb a.device b.device && eqb a.inode b.inode
+
+abbrev pub shape : (d : Description) → (st : Stat) → (links : ℕ) → Bool
+shape d st links = ltb st.device (2 ^ 32) && ltb st.inode (2 ^ 64)
+    && eqb st.mode 0x8100 && eqb st.links links && eqb st.extent d.extent
+
+abbrev pub identity : Stat → ℕ
+identity st = st.device * (2 ^ 64) + st.inode
+
+pub record OpenWriter : Type 0 where
+  pub fd : ℕ
+  pub done : ℕ
+
+pub record Reader : Type 0 where
+  pub writer : ℕ
+  pub fd : ℕ
+  pub st : Stat
+
+pub data Phase : Type 0 where
+  empty failed : Phase
+  writing : OpenWriter → Phase
+  sealed : OpenWriter → Stat → Phase
+  two_fds unlinked writer_closed pinned : Reader → Phase
+
+pub record Receipt : Type 0 where
+  pub generation : ℕ
+  pub phase : Phase
+
+abbrev pub start : ℕ → Receipt
+start generation = record { generation = generation; phase = empty }
+
+-- The caller/host must establish exclusive directory identity and successful
+-- creation of a fresh regular file with a unique writable descriptor.
+abbrev pub create : Description → Receipt → (writer : ℕ) → (exclusive fresh : Bool) → Option Receipt
+create d r writer exclusive fresh = elim r.phase [
+  | empty ↦ cond (exclusive && fresh && ltb d.directory_fd (2 ^ 31) && ltb writer (2 ^ 31)
+      && ltb 0 d.extent && leb d.extent 67108864)
+      (some (record r { phase = writing (record { fd = writer; done = 0 }) })) none
+  | _ ↦ none
+]
+
+-- A successful write receipt advances by exactly the acknowledged prefix;
+-- actual byte preservation by the kernel is an explicit host obligation.
+abbrev pub write_prefix : Description → Receipt → (fd count : ℕ) → (matches_prefix : Bool) → Option Receipt
+write_prefix d r fd count matches_prefix = elim r.phase [
+  | writing w ↦ cond (eqb fd w.fd && matches_prefix && ltb 0 count &&
+      leb (w.done + count) d.extent)
+      (some (record r {phase = writing (record w {done = w.done + count})})) none
+  | _ ↦ none
+]
+
+abbrev pub seal : Description → Receipt → (fd : ℕ) → Stat → (chmod_ok : Bool) → Option Receipt
+seal d r fd st chmod_ok = elim r.phase [
+  | writing w ↦ cond (eqb w.fd fd && eqb w.done d.extent && chmod_ok && shape d st 1)
+      (some (record r {phase = sealed w st})) none
+  | _ ↦ none
+]
+
+-- Both metadata identity and real descriptor flags must match. A read-only
+-- descriptor alone doesn't prove any content, freshness, or writer closure.
+abbrev pub open_reader : Description → Receipt → (reader : ℕ) → Stat → (read_only cloexec distinct : Bool) → Option Receipt
+open_reader d r reader st read_only cloexec distinct = elim r.phase [
+  | sealed writer first ↦ cond (ltb reader (2 ^ 31) && not_eq reader writer.fd &&
+      same_identity first st && shape d st 1 && read_only && cloexec && distinct)
+      (some (record r {phase = two_fds (record {writer = writer.fd; fd = reader; st = st})})) none
+  | _ ↦ none
+]
+  where
+    not_eq : ℕ → ℕ → Bool
+    not_eq a b = cond (eqb a b) false true
+
+abbrev pub unlink_name : Receipt → Bool → Option Receipt
+unlink_name r ok = elim r.phase [
+  | two_fds f ↦ cond ok (some (record r {phase = unlinked f})) none
+  | _ ↦ none
+]
+
+abbrev pub close_writer : Receipt → Bool → Option Receipt
+close_writer r ok = elim r.phase [
+  | unlinked f ↦ cond ok (some (record r {phase = writer_closed f})) none
+  | _ ↦ none
+]
+
+abbrev pub pin : Description → Receipt → Stat → (exclusive_still : Bool) → Option Receipt
+pin d r last exclusive_still = elim r.phase [
+  | writer_closed f ↦ cond (exclusive_still && same_identity f.st last && shape d last 0)
+      (some (record r {phase = pinned (record f {st = last})})) none
+  | _ ↦ none
+]
+
+abbrev pub fail : Receipt → Receipt
+fail r = record r {phase = failed}
+
+abbrev backing : Description → Receipt → Option F.PinnedBacking
+backing d r = elim r.phase [
+  | pinned f ↦ some (record {identity = identity f.st; generation = r.generation;
+      fd = f.fd; extent = d.extent; bytes = d.contents; byte_values = d.valid_byte})
+  | _ ↦ none
+]
+
+pub failed_no_pin : (d : Description) (r : Receipt) → backing d (fail r) ≡ none
+failed_no_pin d r = refl
+
+pub writing_no_pin : (d : Description) (r : Receipt) (w : OpenWriter)
+  → backing d (record r {phase = writing w}) ≡ none
+writing_no_pin d r w = refl
+
+pub writer_open_no_pin : (d : Description) (r : Receipt) (f : Reader)
+  → backing d (record r {phase = unlinked f}) ≡ none
+writer_open_no_pin d r f = refl
+
+pub writer_close_failed : (r : Receipt) (f : Reader)
+  → close_writer (record r {phase = unlinked f}) false ≡ none
+writer_close_failed r f = refl
+
+pub writer_cannot_reappear : (d : Description) (r : Receipt) (f : Reader)
+    → write_prefix d (record r {phase = pinned f}) f.writer 1 true ≡ none
+writer_cannot_reappear d r f = refl
+
+pub pin_extent_matches : (d : Description) (r : Receipt) (f : Reader) (st : Stat) (next : Receipt)
+    → pin d (record r {phase = writer_closed f}) st true ≡ some next
+    → shape d st 0 ≡ true
+pin_extent_matches d r f st next admitted = grind_qf only admitted
+
+-- Existing Darwin write exchange records the concrete bytes offered by the
+-- caller, not an invented "matches prefix" flag. Validate exactly the part
+-- acknowledged by the return count against the fixed description.
+abbrev pub offered_prefix : Description → (start count : ℕ) → List ℕ → Bool
+offered_prefix d start zero _ = true
+offered_prefix d start (suc n) [] = false
+offered_prefix d start (suc n) (x ∷ xs) =
+  eqb x (d.contents start) && ltb x 256 && offered_prefix d (suc start) n xs
+
+abbrev pub exchange_ok : Description → OpenWriter → Exchange → Bool
+exchange_ok d w ex =
+  same_name ex.request.name "write" && eqb (length ex.received) 0 &&
+  elim ex.request.arguments [
+    | [ fd, addr, offered ] ↦ elim ex.result [
+      | pos count ↦ elim ex.request.sent [
+        | [ xs ] ↦ eqb fd w.fd && ltb 0 addr && eqb offered (d.extent - w.done)
+            && eqb (length xs) offered && leb count offered && ltb 0 count &&
+              offered_prefix d w.done count xs
+        | _ ↦ false
+      ]
+      | _ ↦ false
+    ]
+    | _ ↦ false
+  ]
+
+abbrev pub advance_exchange : Description → Receipt → Exchange → Option Receipt
+advance_exchange d r ex = elim r.phase [
+  | writing w ↦ elim ex.result [
+      | pos count ↦ cond (exchange_ok d w ex) (write_prefix d r w.fd count true) none
+      | _ ↦ none
+    ]
+  | _ ↦ none
+]
+
+abbrev pub stat_bytes : List ℕ → Bytes
+stat_bytes xs i = elim (get_elem? xs i) [ some b ↦ byte b no_provenance | none ↦ uninit ]
+
+-- Public Darwin arm64 stat's 144-byte layout. These field offsets match the
+-- checked source fixture's concrete arrays: dev 0, mode 4, nlink 6, inode 8,
+-- size 96. Never decode a short reply as a valid stat.
+abbrev pub decode_stat : List ℕ → Option Stat
+decode_stat xs = do
+  _ ← only_if (eqb (length xs) 144 && all (λ x. ltb x 256) xs) tt
+  let bytes = stat_bytes xs
+  device ← read_digits 4 bytes
+  mode ← read_digits 2 (from_offset 4 bytes)
+  links ← read_digits 2 (from_offset 6 bytes)
+  inode ← read_digits 8 (from_offset 8 bytes)
+  extent ← read_digits 8 (from_offset 96 bytes)
+  some (record { device = device; mode = mode; links = links; inode = inode; extent = extent })
+
+abbrev pub stat_exchange : (fd : ℕ) → Exchange → Option Stat
+stat_exchange fd ex = elim ex.request.arguments [
+  | [ actual, addr ] ↦ elim ex.result [
+    | pos z ↦ elim ex.received [
+      | [ xs ] ↦ do
+        _ ← only_if (same_name ex.request.name "fstat" && eqb actual fd && ltb 0 addr &&
+            eqb z 0 && eqb (length ex.request.sent) 0) tt
+        decode_stat xs
+      | _ ↦ none
+    ]
+    | _ ↦ none
+  ]
+  | _ ↦ none
+]
+
+abbrev pub pin_from_stat_exchange : Description → Receipt → Exchange → Bool → Option Receipt
+pin_from_stat_exchange d r ex exclusive = elim r.phase [
+  | writer_closed f ↦ do
+    st ← stat_exchange f.fd ex
+    pin d r st exclusive
+  | _ ↦ none
+]
+
+
+abbrev pub private_name : List ℕ
+private_name = [ 46, 114, 97, 116, 116, 108, 101, 100, 45, 102, 114, 111, 122, 101, 110, 0 ]
+
+abbrev pub same_bytes : List ℕ → List ℕ → Bool
+same_bytes [] [] = true
+same_bytes (a ∷ as_) (b ∷ bs) = eqb a b && same_bytes as_ bs
+same_bytes _ _ = false
+
+-- Recognize the *same private path* and directory, not merely an arbitrary
+-- successful unlink or fd returned by a different open call.
+abbrev pub exact_name_args : Description → Exchange → (flags mode : ℕ) → Bool
+exact_name_args d ex flags mode =
+  same_name ex.request.name "openat" && eqb (length ex.received) 0 &&
+  elim ex.request.arguments [
+    | [ dir, addr, actual_flags, actual_mode ] ↦
+      eqb dir d.directory_fd && ltb 0 addr && eqb flags actual_flags && eqb mode actual_mode &&
+      elim ex.request.sent [ [ xs ] ↦ same_bytes xs private_name | _ ↦ false ]
+    | _ ↦ false
+  ]
+
+abbrev pub create_from_exchange : Description → Receipt → Exchange → Exchange → (exclusive fresh : Bool) → Option Receipt
+create_from_exchange d r parent ex exclusive fresh = do
+  checked ← stat_exchange d.directory_fd parent
+  _ ← only_if (eqb checked.mode 0x41c0) tt
+  elim ex.result [
+    | pos fd ↦ cond (exact_name_args d ex 0x01000b01 0x180)
+        (create d r fd exclusive fresh) none
+    | _ ↦ none
+  ]
+
+abbrev pub unlink_from_exchange : Description → Receipt → Exchange → Option Receipt
+unlink_from_exchange d r ex = elim ex.result [
+  | pos z ↦ cond (same_name ex.request.name "unlinkat" && eqb z 0 && eqb (length ex.received) 0 &&
+      elim ex.request.arguments [
+        | [ dir, addr, flags ] ↦ eqb dir d.directory_fd && ltb 0 addr && eqb flags 0 &&
+          elim ex.request.sent [ [ xs ] ↦ same_bytes xs private_name | _ ↦ false ]
+        | _ ↦ false
+      ]) (unlink_name r true) none
+  | _ ↦ none
+]
+
+abbrev pub close_from_exchange : Receipt → Exchange → Option Receipt
+close_from_exchange r ex = elim r.phase [
+ | unlinked f ↦ elim ex.result [
+    | pos z ↦ cond (same_name ex.request.name "close" && eqb z 0 &&
+      eqb (length ex.received) 0 && eqb (length ex.request.sent) 0 &&
+      elim ex.request.arguments [ [ fd ] ↦ eqb fd f.writer | _ ↦ false ]) (close_writer r true) none
+    | _ ↦ none
+ ]
+ | _ ↦ none
+]
+
+abbrev pub seal_from_exchange : Description → Receipt → Exchange → Exchange → Option Receipt
+seal_from_exchange d r chmod stat = elim r.phase [
+  | writing w ↦ do
+    st ← stat_exchange w.fd stat
+    _ ← only_if (same_name chmod.request.name "fchmod" &&
+        eqb (length chmod.received) 0 && eqb (length chmod.request.sent) 0 &&
+        elim chmod.result [ pos z ↦ eqb z 0 | _ ↦ false ] &&
+        elim chmod.request.arguments [ [ fd, mode ] ↦ eqb fd w.fd && eqb mode 0x100 | _ ↦ false ]) tt
+    seal d r w.fd st true
+  | _ ↦ none
+]
+
+abbrev pub fcntl_result : (fd command : ℕ) → Exchange → Option ℕ
+fcntl_result fd command ex = do
+  _ ← only_if (same_name ex.request.name "fcntl" && eqb (length ex.received) 0 &&
+      eqb (length ex.request.sent) 0 &&
+      elim ex.request.arguments [ [ actual, cmd, arg ] ↦
+          eqb fd actual && eqb command cmd && eqb arg 0 | _ ↦ false ]) tt
+  elim ex.result [ pos z ↦ some z | _ ↦ none ]
+
+abbrev pub reopen_from_exchanges : Description → Receipt → Exchange → Exchange → Exchange → Exchange → Option Receipt
+reopen_from_exchanges d r opened stat status descriptor = do
+  _ ← only_if (exact_name_args d opened 0x01000100 0) tt
+  reader ← elim opened.result [ pos fd ↦ some fd | _ ↦ none ]
+  st ← stat_exchange reader stat
+  flags ← fcntl_result reader 3 status
+  fdflags ← fcntl_result reader 1 descriptor
+  open_reader d r reader st (eqb (flags % 4) 0) (eqb (fdflags % 2) 1) true
+
+-- Only a trace built by these constructors can provide a pin. An arbitrary
+-- record with phase=pinned is not an authority or capability.
+pub data Trace (d : Description) (generation : ℕ) : Receipt → Type 0 where
+  initial : Trace d generation (start generation)
+  created : (r next : Receipt) (parent ex : Exchange) → Trace d generation r
+    → create_from_exchange d r parent ex true true ≡ some next → Trace d generation next
+  advanced : (r next : Receipt) (ex : Exchange) → Trace d generation r
+    → advance_exchange d r ex ≡ some next → Trace d generation next
+  sealed_after : (r next : Receipt) (chmod stat : Exchange) → Trace d generation r
+    → seal_from_exchange d r chmod stat ≡ some next → Trace d generation next
+  reopened : (r next : Receipt) (opened stat status descriptor : Exchange) → Trace d generation r
+    → reopen_from_exchanges d r opened stat status descriptor ≡ some next → Trace d generation next
+  unlinked_after : (r next : Receipt) (ex : Exchange) → Trace d generation r
+    → unlink_from_exchange d r ex ≡ some next → Trace d generation next
+  closed_after : (r next : Receipt) (ex : Exchange) → Trace d generation r
+    → close_from_exchange r ex ≡ some next → Trace d generation next
+  pinned_after : (r next : Receipt) (ex : Exchange) → Trace d generation r
+    → pin_from_stat_exchange d r ex true ≡ some next → Trace d generation next
+  failed_after : (r : Receipt) → Trace d generation r → Trace d generation (fail r)
+
+-- All pinned receipts on the well-formed trace arose only through actual
+-- final-stat success; closure, unlink and open/write premises are nested in
+-- the prior trace, not accepted as booleans on a fabricated final record.
+pub data PinWitness (d : Description) (generation : ℕ) (r : Receipt) : Type 0 where
+  admitted : (prior : Receipt) (ex : Exchange)
+    → Trace d generation prior → pin_from_stat_exchange d prior ex true ≡ some r → PinWitness d generation r
+
+pub pinned_witness : (d : Description) (generation : ℕ) (r : Receipt) (f : Reader)
+    → Trace d generation r → r.phase ≡ pinned f → PinWitness d generation r
+pinned_witness d generation r f initial wrong = absurd (grind_qf only wrong)
+pinned_witness d generation r f (created prior _ parent ex past step) wrong = absurd (grind_qf only (step, wrong))
+pinned_witness d generation r f (advanced prior _ ex past step) wrong = absurd (grind_qf only (step, wrong))
+pinned_witness d generation r f (sealed_after prior _ writer st past step) wrong = absurd (grind_qf only (step, wrong))
+pinned_witness d generation r f (reopened prior _ opened stat status descriptor past step) wrong = absurd (grind_qf only (step, wrong))
+pinned_witness d generation r f (unlinked_after prior _ ex past step) wrong = absurd (grind_qf only (step, wrong))
+pinned_witness d generation r f (closed_after prior _ ex past step) wrong = absurd (grind_qf only (step, wrong))
+pinned_witness d generation r f (pinned_after prior _ ex past step) wrong = admitted prior ex past step
+pinned_witness d generation r f (failed_after prior past) wrong = absurd (grind_qf only wrong)
+
+-- The host filesystem/pinning layer must independently attest these
+-- properties. This makes the trust boundary explicit: matching fstat,
+-- permissions and a source write count cannot by themselves establish
+-- kernel file bytes or rule out a hidden outstanding writable descriptor.
+pub record HostPinned (d : Description) (generation : ℕ) (f : Reader) : Type 0 where
+  pub actual : ℕ → ℕ
+  pub actual_identity : ℕ
+  pub actual_fd : ℕ
+  pub actual_extent : ℕ
+  pub same_inode : actual_identity ≡ identity f.st
+  pub same_fd : actual_fd ≡ f.fd
+  pub same_extent : actual_extent ≡ d.extent
+  pub bytes_of_file : (i : ℕ) → i < d.extent → actual i ≡ d.contents i
+  pub no_writable_alias : Bool
+  pub never_rebind_while_pinned : Bool
+  pub generation_matches : ℕ
+  pub true_no_writer : no_writable_alias ≡ true
+  pub true_never_rebind : never_rebind_while_pinned ≡ true
+  pub current_generation : generation_matches ≡ generation
+
+pub admitted_backing : (d : Description) (generation : ℕ) (r : Receipt) (f : Reader)
+    → Trace d generation r → r.phase ≡ pinned f → r.generation ≡ generation
+    → HostPinned d generation f → F.PinnedBacking
+admitted_backing d generation r f trace phase gen host =
+  record {identity = identity f.st; generation = generation; fd = f.fd; extent = d.extent;
+    bytes = host.actual; byte_values = λ i below.
+      grind_qf only (host.bytes_of_file i below, d.valid_byte i below)}
+
+pub admitted_actual_bytes : (d : Description) (g : ℕ) (r : Receipt) (f : Reader) (t : Trace d g r)
+    (phase : r.phase ≡ pinned f) (gen : r.generation ≡ g) (host : HostPinned d g f)
+    (i : ℕ) → i < d.extent
+    → (admitted_backing d g r f t phase gen host).bytes i ≡ d.contents i
+unfolding admitted_backing
+admitted_actual_bytes d g r f t phase gen host i below = host.bytes_of_file i below
+
+pub trace_generation : (d : Description) (generation : ℕ) (r : Receipt)
+    → Trace d generation r → r.generation ≡ generation
+trace_generation d g r initial = refl
+trace_generation d g r (created prior _ parent ex trace step) = grind_qf only (trace_generation d g prior trace, step)
+trace_generation d g r (advanced prior _ ex trace step) = grind_qf only (trace_generation d g prior trace, step)
+trace_generation d g r (sealed_after prior _ fd st trace step) = grind_qf only (trace_generation d g prior trace, step)
+trace_generation d g r (reopened prior _ opened stat status descriptor trace step) = grind_qf only (trace_generation d g prior trace, step)
+trace_generation d g r (unlinked_after prior _ ex trace step) = grind_qf only (trace_generation d g prior trace, step)
+trace_generation d g r (closed_after prior _ ex trace step) = grind_qf only (trace_generation d g prior trace, step)
+trace_generation d g r (pinned_after prior _ ex trace step) = grind_qf only (trace_generation d g prior trace, step)
+trace_generation d g r (failed_after prior trace) = trace_generation d g prior trace
+
+pub pin_shape_from_trace : (d : Description) (g : ℕ) (r : Receipt) (f : Reader)
+    → Trace d g r → r.phase ≡ pinned f → shape d f.st 0 ≡ true
+pin_shape_from_trace d g r f t phase =
+  go (pinned_witness d g r f t phase)
+  where
+    go : PinWitness d g r → shape d f.st 0 ≡ true
+    go (admitted prior ex trace step) = grind_qf only (step, phase)
+
+abbrev pub fixture : Description
+fixture = record { directory_fd = 10; extent = 5; contents = λ i. i + 100; valid_byte = λ i bounded. omega only bounded }
+
+abbrev pub first_stat : Stat
+first_stat = record {device = 7; inode = 9; mode = 0x8100; links = 1; extent = 5}
+abbrev pub final_stat : Stat
+final_stat = record first_stat {links = 0}
+abbrev pub first_writer : OpenWriter
+first_writer = record {fd = 11; done = 0}
+abbrev pub complete_writer : OpenWriter
+complete_writer = record {fd = 11; done = 5}
+abbrev pub staged_reader : Reader
+staged_reader = record {writer = 11; fd = 12; st = first_stat}
+abbrev pub final_reader : Reader
+final_reader = record staged_reader {st = final_stat}
+
+abbrev pub r0 : Receipt
+r0 = start 2
+abbrev pub r1 : Receipt
+r1 = record r0 {phase = writing first_writer}
+abbrev pub r2 : Receipt
+r2 = record r1 {phase = writing (record first_writer {done = 2})}
+abbrev pub r3 : Receipt
+r3 = record r2 {phase = writing complete_writer}
+abbrev pub r4 : Receipt
+r4 = record r3 {phase = sealed complete_writer first_stat}
+abbrev pub r5 : Receipt
+r5 = record r4 {phase = two_fds staged_reader}
+abbrev pub r6 : Receipt
+r6 = record r5 {phase = unlinked staged_reader}
+abbrev pub r7 : Receipt
+r7 = record r6 {phase = writer_closed staged_reader}
+abbrev pub r8 : Receipt
+r8 = record r7 {phase = pinned final_reader}
+
+abbrev pub first_exchange : Exchange
+first_exchange = record {
+  request = record {name = "write"; arguments = [ 11, 1000, 5 ]; sent = [ [ 100, 101, 102, 103, 104 ] ]};
+  result = pos 2; received = []
+}
+
+abbrev pub second_exchange : Exchange
+second_exchange = record {
+  request = record {name = "write"; arguments = [ 11, 1002, 3 ]; sent = [ [ 102, 103, 104 ] ]};
+  result = pos 3; received = []
+}
+
+abbrev pub stat_shape_bytes : Stat → Bytes
+stat_shape_bytes st =
+  overwrite (range 0 4) (digits st.device no_provenance)
+    (overwrite (range 4 2) (digits st.mode no_provenance)
+      (overwrite (range 6 2) (digits st.links no_provenance)
+        (overwrite (range 8 8) (digits st.inode no_provenance)
+          (overwrite (range 96 8) (digits st.extent no_provenance) (λ _. byte 0 no_provenance)))))
+
+abbrev pub stat_number : Bytes → ℕ → ℕ
+stat_number bytes i = elim (byte_number (bytes i)) [ some n ↦ n | none ↦ 0 ]
+
+abbrev pub numbers : (n start : ℕ) → (ℕ → ℕ) → List ℕ
+numbers zero _ _ = []
+numbers (suc n) start get = get start ∷ numbers n (suc start) get
+
+abbrev pub fixture_stat_exchange : Exchange
+fixture_stat_exchange = record {
+    request = record {name = "fstat"; arguments = [ 12, 8192 ]; sent = []};
+    result = pos 0; received = [ numbers 144 0 (stat_number (stat_shape_bytes final_stat)) ]
+}
+
+
+abbrev pub fixture_create_exchange : Exchange
+fixture_create_exchange = record {
+  request = record {name = "openat"; arguments = [ 10, 4000, 0x01000b01, 0x180 ]; sent = [ private_name ]};
+  result = pos 11; received = []
+}
+abbrev pub fixture_chmod_exchange : Exchange
+fixture_chmod_exchange = record {
+  request = record {name = "fchmod"; arguments = [ 11, 0x100 ]; sent = []};
+  result = pos 0; received = []
+}
+abbrev pub stat_for : (fd : ℕ) → Stat → Exchange
+stat_for fd st = record {
+    request = record {name = "fstat"; arguments = [ fd, 8192 ]; sent = []};
+    result = pos 0; received = [ numbers 144 0 (stat_number (stat_shape_bytes st)) ]
+}
+abbrev pub fixture_reader_exchange : Exchange
+fixture_reader_exchange = record {
+    request = record {name = "openat"; arguments = [ 10, 4000, 0x01000100, 0 ]; sent = [ private_name ]};
+    result = pos 12; received = []
+}
+abbrev pub fcntl_for : (fd cmd result : ℕ) → Exchange
+fcntl_for fd cmd result = record {
+    request = record {name = "fcntl"; arguments = [ fd, cmd, 0 ]; sent = []};
+    result = pos result; received = []
+}
+abbrev pub fixture_unlink_exchange : Exchange
+fixture_unlink_exchange = record {
+    request = record {name = "unlinkat"; arguments = [ 10, 4000, 0 ]; sent = [ private_name ]};
+    result = pos 0; received = []
+}
+abbrev pub fixture_close_exchange : Exchange
+fixture_close_exchange = record {
+    request = record {name = "close"; arguments = [ 11 ]; sent = []};
+    result = pos 0; received = []
+}
+
+pub valid_trace : Trace fixture 2 r8
+valid_trace =
+  pinned_after r7 r8 fixture_stat_exchange
+    (closed_after r6 r7 fixture_close_exchange
+      (unlinked_after r5 r6 fixture_unlink_exchange
+        (reopened r4 r5 fixture_reader_exchange (stat_for 12 first_stat) (fcntl_for 12 3 0) (fcntl_for 12 1 1)
+          (sealed_after r3 r4 fixture_chmod_exchange (stat_for 11 first_stat)
+            (advanced r2 r3 second_exchange
+              (advanced r1 r2 first_exchange
+                (created r0 r1 (stat_for 10 (record first_stat {mode = 0x41c0})) fixture_create_exchange initial refl) refl) refl) refl) refl) refl) refl) refl
+
+pub unprivate_create_refused : create fixture r0 11 false true ≡ none
+unprivate_create_refused = refl
+pub stale_file_create_refused : create fixture r0 11 true false ≡ none
+stale_file_create_refused = refl
+pub short_write_seal_refused : seal fixture r2 11 first_stat true ≡ none
+short_write_seal_refused = refl
+pub excess_write_refused : write_prefix fixture r2 11 4 true ≡ none
+excess_write_refused = refl
+pub prefix_mismatch_refused : write_prefix fixture r2 11 3 false ≡ none
+prefix_mismatch_refused = refl
+pub reopen_writer_alias_refused : open_reader fixture r4 11 first_stat true true true ≡ none
+reopen_writer_alias_refused = refl
+pub reopen_wrong_inode_refused : open_reader fixture r4 12 (record first_stat {inode = 10}) true true true ≡ none
+reopen_wrong_inode_refused = refl
+pub reopen_writable_refused : open_reader fixture r4 12 first_stat false true true ≡ none
+reopen_writable_refused = refl
+pub early_pin_refused : pin fixture r6 final_stat true ≡ none
+early_pin_refused = refl
+pub named_file_pin_refused : pin fixture r7 first_stat true ≡ none
+named_file_pin_refused = refl
+pub changed_identity_pin_refused : pin fixture r7 (record final_stat {inode = 10}) true ≡ none
+changed_identity_pin_refused = refl
+pub lost_exclusivity_pin_refused : pin fixture r7 final_stat false ≡ none
+lost_exclusivity_pin_refused = refl
+
+abbrev pub fixture_host : HostPinned fixture 2 final_reader
+fixture_host = record {
+  actual = fixture.contents; actual_identity = identity final_stat; actual_fd = 12; actual_extent = 5;
+  same_inode = refl; same_fd = refl; same_extent = refl; bytes_of_file = λ _ _. refl;
+  no_writable_alias = true; never_rebind_while_pinned = true; generation_matches = 2;
+  true_no_writer = refl; true_never_rebind = refl; current_generation = refl;
+}
+
+abbrev pub fixture_backing : F.PinnedBacking
+fixture_backing = admitted_backing fixture 2 r8 final_reader valid_trace refl refl fixture_host
+
+abbrev pub fixture_request : F.MapRequest
+fixture_request = record {identity = identity final_stat; generation = 2; fd = 12; offset = 0; length = 5}
+
+pub exact_fixture_request : F.request_shape fixture_backing fixture_request ≡ true
+unfolding admitted_backing
+exact_fixture_request = refl
+
+pub stale_generation_request_refused : F.request_shape fixture_backing (record fixture_request {generation = 1}) ≡ false
+unfolding admitted_backing
+stale_generation_request_refused = refl
+
+pub extra_bytes_request_refused : F.request_shape fixture_backing (record fixture_request {length = 6}) ≡ false
+unfolding admitted_backing
+extra_bytes_request_refused = refl
+
+pub fixture_model_byte : fixture_backing.bytes 4 ≡ 104
+unfolding admitted_backing
+fixture_model_byte = refl
+
+pub exchange_preserves_bound : (d : Description) (r : Receipt) (w : OpenWriter) (ex : Exchange) (next : Receipt)
+    → r.phase ≡ writing w → advance_exchange d r ex ≡ some next
+    → (nw : OpenWriter) × (next.phase ≡ writing nw) × (nw.done ≤ d.extent)
+exchange_preserves_bound d r w ex next phase accepted =
+  go ex.result refl
+  where
+    go : (result : RattleIntegers.Integer.ℤ) → ex.result ≡ result
+      → (nw : OpenWriter) × (next.phase ≡ writing nw) × (nw.done ≤ d.extent)
+    go (RattleIntegers.Integer.negsuc _) z = absurd (grind_qf only (phase, accepted, z))
+    go (pos count) z = (record w {done = w.done + count}, grind_qf only (phase, accepted, z), grind_qf only (phase, accepted, z))
+
+pub exact_exchange_first : advance_exchange fixture r1 first_exchange ≡ some r2
+exact_exchange_first = refl
+pub exact_exchange_second : advance_exchange fixture r2 second_exchange ≡ some r3
+exact_exchange_second = refl
+pub wrong_exchange_byte : advance_exchange fixture r2
+    (record second_exchange {request = record second_exchange.request {sent = [ [ 102, 17, 104 ] ]}}) ≡ none
+wrong_exchange_byte = refl
+pub wrong_exchange_fd : advance_exchange fixture r2
+    (record second_exchange {request = record second_exchange.request {arguments = [ 12, 1002, 3 ]}}) ≡ none
+wrong_exchange_fd = refl
+pub wrong_exchange_count : advance_exchange fixture r2 (record second_exchange {result = pos 4}) ≡ none
+wrong_exchange_count = refl
+
+pub final_stat_needs_full_reply : (xs : List ℕ) → length xs < 144 → decode_stat xs ≡ none
+final_stat_needs_full_reply xs short = grind_qf only short
+
+pub decoded_final_stat : stat_exchange 12 fixture_stat_exchange ≡ some final_stat
+decoded_final_stat = refl
+pub actual_stat_pin : pin_from_stat_exchange fixture r7 fixture_stat_exchange true ≡ some r8
+actual_stat_pin = refl
+pub wrong_stat_fd_refused : stat_exchange 11 fixture_stat_exchange ≡ none
+wrong_stat_fd_refused = refl
+pub truncated_stat_refused : stat_exchange 12 (record fixture_stat_exchange {received = [ [ 7, 0, 0, 0 ] ]}) ≡ none
+truncated_stat_refused = refl
+
+abbrev pub parent_fixture : Exchange
+parent_fixture = stat_for 10 (record first_stat {mode = 0x41c0})
+
+pub wrong_parent_mode_refused : create_from_exchange fixture r0 (stat_for 10 first_stat)
+    fixture_create_exchange true true ≡ none
+wrong_parent_mode_refused = refl
+
+pub wrong_open_directory_refused : create_from_exchange fixture r0 parent_fixture
+    (record fixture_create_exchange {request = record fixture_create_exchange.request {arguments = [ 11, 4000, 0x01000b01, 0x180 ]}}) true true ≡ none
+wrong_open_directory_refused = refl
+
+pub wrong_open_flags_refused : create_from_exchange fixture r0 parent_fixture
+    (record fixture_create_exchange {request = record fixture_create_exchange.request {arguments = [ 10, 4000, 1, 0x180 ]}}) true true ≡ none
+wrong_open_flags_refused = refl
+
+pub wrong_open_path_refused : create_from_exchange fixture r0 parent_fixture
+    (record fixture_create_exchange {request = record fixture_create_exchange.request {sent = [ [ 120, 0 ] ]}}) true true ≡ none
+wrong_open_path_refused = refl
+
+pub wrong_close_fd_refused : close_from_exchange r6
+    (record fixture_close_exchange {request = record fixture_close_exchange.request {arguments = [ 12 ]}}) ≡ none
+wrong_close_fd_refused = refl
+
+pub wrong_unlink_path_refused : unlink_from_exchange fixture r5
+    (record fixture_unlink_exchange {request = record fixture_unlink_exchange.request {sent = [ [ 120, 0 ] ]}}) ≡ none
+wrong_unlink_path_refused = refl
+
+pub bad_reader_access_refused : reopen_from_exchanges fixture r4 fixture_reader_exchange
+    (stat_for 12 first_stat) (fcntl_for 12 3 2) (fcntl_for 12 1 1) ≡ none
+bad_reader_access_refused = refl
+
+pub bad_reader_cloexec_refused : reopen_from_exchanges fixture r4 fixture_reader_exchange
+    (stat_for 12 first_stat) (fcntl_for 12 3 0) (fcntl_for 12 1 0) ≡ none
+bad_reader_cloexec_refused = refl
+
+pub wrong_chmod_mode_refused : seal_from_exchange fixture r3
+    (record fixture_chmod_exchange {request = record fixture_chmod_exchange.request {arguments = [ 11, 0x180 ]}})
+    (stat_for 11 first_stat) ≡ none
+wrong_chmod_mode_refused = refl
