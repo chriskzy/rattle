@@ -37,3 +37,33 @@ No production compiler or library source changes were needed for this subset.
 The production functions retain their original contracts; Stage 0 is not
 a caller-side proof of those contracts. 128-bit and other widths are present
 as source, but only u32, usize and i32 actually called in this fixture.
+
+### Previously refused original signed helper closure: accepted
+
+After the absent-Drop sentinel correction, the unchanged broader candidate
+from `attempts/01-within` compiled at `d3594c48b116cfb16acf5b59839f81ecb038f0d5`.
+It selects the original signed `within` module and its parent macro as well as
+the integer-limit prefix and unchecked arithmetic modules. The earlier
+`an unknown derive` and `drop is named` refusals are gone. The original
+source checks exercise safe/unsafe divisor detection, the two saturation
+ends, unchecked arithmetic and pointer-width values. No source contract
+or skip allowance was changed. Strict signed executable returned 37, all
+four skip/stub receipts empty, 11 MIR batches, backend 64/0/0 (validated
+unchanged signed cache); native executable SHA256
+`b15a0a719f8f1ad4e7ae040a562c40ad716eb494fda17bd1d498c8ca3dc335bd`.
+
+To repeat the exact original candidate, with Bash 5 and Apple build tools,
+from the Rattle directory:
+
+```sh
+d=$(mktemp -d)
+python3 reference/stage0/tests/macos-portable-core-arithmetic/attempts/01-within/prepare.py --rattle-root . --out "$d"
+WORK="$d/work" JOBS=1 JOB_MEMORY=3 SKIPPED="$d/skipped.allow" UNCOMPILED="$d/uncompiled.allow" \
+  bash reference/stage0/stage0.sh --unproved --target macos "$d/crates" "$d/program"
+for f in skipped skipped.paths stubs uncompiled; do test -f "$d/work/macos/$f" && test ! -s "$d/work/macos/$f" || exit 1; done
+codesign --verify --strict "$d/program"
+rc=0; "$d/program" || rc=$?; test "$rc" = 37
+```
+
+This is native Stage 0 source compatibility and compiled-code verification,
+not a proof of every original source contract or complete core support.
