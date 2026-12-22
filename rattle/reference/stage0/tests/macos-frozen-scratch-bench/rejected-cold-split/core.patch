@@ -1,0 +1,23 @@
+--- a/rattle/bootstrap/apple/core.rt
++++ b/rattle/bootstrap/apple/core.rt
+@@ -338,12 +338,19 @@
+     impl<const N: usize> ReadOnlyTile<N> {
+         /// Zero means exactly N bytes read. Failure may modify a prefix.
+         pub fn read_into_status(&self, out: &mut [u8; N]) -> isize {
+-            let base = &raw mut (*out)[0];
++            let base = &raw mut *out as *mut u8;
+             let first = unsafe { darwin::pread(self.request.owner.fd, base, N, self.start as i64) };
+             if first == N as isize { return 0; }
++            self.continue_read(out, first)
++        }
++
++        // The kernel-error and short-read path uses its own frame; the
++        // common exact reply need not materialize cold loop temporaries.
++        fn continue_read(&self, out: &mut [u8; N], first: isize) -> isize {
+             if first <= 0 || first as usize > N {
+                 return if first < 0 { first } else { -5 };
+             }
++            let base = &raw mut *out as *mut u8;
+             let address = intrinsics::addr(base);
+             let mut done = first as usize;
+             while done < N {
