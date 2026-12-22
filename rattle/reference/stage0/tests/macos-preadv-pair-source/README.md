@@ -71,3 +71,7 @@ The raw rows in results.json and repeat.json preserve randomized order and
 each exact checksum; build the Rust reference with `rustc -O reference.rs`.
 Run `python3 compare.py --rattle /path/to/pair-program --rust /path/to/reference
 --out results.json` for a new comparison.
+
+### Current integrated requalification, 22 Dec 22:20 UTC
+
+Exact signed image SHA256 `5cf90e1ee777ecd134a3c7df2ad6b56e9fe19775f2f29d3b4a6fc1dccea39dfc` passed normal backend 64/0/0, image 9/0/0, zero skips/stubs, both signed modes and cleanup. Actual MIR has exactly one bounded preadv entry. The third 25-pair comparison with current compiler and Rust `--edition=2024 -C opt-level=3 -C target-cpu=native` measured CPU 14.498 → 10.249 ms (−29.3%, 25/25 wins), Rust scratch 9.800 and vectored 6.076 ms (69% more CPU than matched Rust). Wall 14.875 → 10.367 ms, Rust 10.154/6.213 ms; 24/25 wins vs own scratch, 0/25 vs matched Rust. This qualifies the narrow source/native path, not general FFI, mmap, or compiler-wide parity. Raw randomized results in integrated-current.json.

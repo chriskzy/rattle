@@ -1,0 +1,812 @@
+{
+  "rows": [
+    {
+      "round": 0,
+      "order": [
+        "rattle_vectored",
+        "rust_scratch",
+        "rattle_scratch",
+        "rust_vectored"
+      ],
+      "values": {
+        "rattle_vectored": {
+          "cpu_ns": 13216000,
+          "wall_ns": 14975000,
+          "checksum": 4177920
+        },
+        "rust_scratch": {
+          "cpu_ns": 12017000,
+          "wall_ns": 13986000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 14514000,
+          "wall_ns": 15434000,
+          "checksum": 4177920
+        },
+        "rust_vectored": {
+          "cpu_ns": 6422000,
+          "wall_ns": 6994000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 1,
+      "order": [
+        "rust_scratch",
+        "rust_vectored",
+        "rattle_vectored",
+        "rattle_scratch"
+      ],
+      "values": {
+        "rust_scratch": {
+          "cpu_ns": 10747000,
+          "wall_ns": 11693000,
+          "checksum": 4177920
+        },
+        "rust_vectored": {
+          "cpu_ns": 7157000,
+          "wall_ns": 8393000,
+          "checksum": 4177920
+        },
+        "rattle_vectored": {
+          "cpu_ns": 10660000,
+          "wall_ns": 13280000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 16655000,
+          "wall_ns": 17735000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 2,
+      "order": [
+        "rust_vectored",
+        "rattle_scratch",
+        "rust_scratch",
+        "rattle_vectored"
+      ],
+      "values": {
+        "rust_vectored": {
+          "cpu_ns": 6680000,
+          "wall_ns": 7396000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 14951000,
+          "wall_ns": 15565000,
+          "checksum": 4177920
+        },
+        "rust_scratch": {
+          "cpu_ns": 9798000,
+          "wall_ns": 10002000,
+          "checksum": 4177920
+        },
+        "rattle_vectored": {
+          "cpu_ns": 10969000,
+          "wall_ns": 11449000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 3,
+      "order": [
+        "rattle_vectored",
+        "rust_vectored",
+        "rust_scratch",
+        "rattle_scratch"
+      ],
+      "values": {
+        "rattle_vectored": {
+          "cpu_ns": 10447000,
+          "wall_ns": 10637000,
+          "checksum": 4177920
+        },
+        "rust_vectored": {
+          "cpu_ns": 6122000,
+          "wall_ns": 6310000,
+          "checksum": 4177920
+        },
+        "rust_scratch": {
+          "cpu_ns": 9681000,
+          "wall_ns": 10045000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 14364000,
+          "wall_ns": 14549000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 4,
+      "order": [
+        "rattle_scratch",
+        "rattle_vectored",
+        "rust_scratch",
+        "rust_vectored"
+      ],
+      "values": {
+        "rattle_scratch": {
+          "cpu_ns": 14865000,
+          "wall_ns": 15303000,
+          "checksum": 4177920
+        },
+        "rattle_vectored": {
+          "cpu_ns": 10059000,
+          "wall_ns": 10095000,
+          "checksum": 4177920
+        },
+        "rust_scratch": {
+          "cpu_ns": 9800000,
+          "wall_ns": 10154000,
+          "checksum": 4177920
+        },
+        "rust_vectored": {
+          "cpu_ns": 6058000,
+          "wall_ns": 7044000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 5,
+      "order": [
+        "rattle_vectored",
+        "rattle_scratch",
+        "rust_vectored",
+        "rust_scratch"
+      ],
+      "values": {
+        "rattle_vectored": {
+          "cpu_ns": 10079000,
+          "wall_ns": 10344000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 14399000,
+          "wall_ns": 14875000,
+          "checksum": 4177920
+        },
+        "rust_vectored": {
+          "cpu_ns": 6076000,
+          "wall_ns": 6158000,
+          "checksum": 4177920
+        },
+        "rust_scratch": {
+          "cpu_ns": 10009000,
+          "wall_ns": 10173000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 6,
+      "order": [
+        "rattle_vectored",
+        "rust_vectored",
+        "rust_scratch",
+        "rattle_scratch"
+      ],
+      "values": {
+        "rattle_vectored": {
+          "cpu_ns": 12894000,
+          "wall_ns": 14208000,
+          "checksum": 4177920
+        },
+        "rust_vectored": {
+          "cpu_ns": 6088000,
+          "wall_ns": 6397000,
+          "checksum": 4177920
+        },
+        "rust_scratch": {
+          "cpu_ns": 10544000,
+          "wall_ns": 10803000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 14031000,
+          "wall_ns": 14072000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 7,
+      "order": [
+        "rattle_vectored",
+        "rust_scratch",
+        "rust_vectored",
+        "rattle_scratch"
+      ],
+      "values": {
+        "rattle_vectored": {
+          "cpu_ns": 10057000,
+          "wall_ns": 10438000,
+          "checksum": 4177920
+        },
+        "rust_scratch": {
+          "cpu_ns": 10128000,
+          "wall_ns": 10992000,
+          "checksum": 4177920
+        },
+        "rust_vectored": {
+          "cpu_ns": 5996000,
+          "wall_ns": 6213000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 14527000,
+          "wall_ns": 14920000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 8,
+      "order": [
+        "rattle_vectored",
+        "rust_vectored",
+        "rust_scratch",
+        "rattle_scratch"
+      ],
+      "values": {
+        "rattle_vectored": {
+          "cpu_ns": 10271000,
+          "wall_ns": 10367000,
+          "checksum": 4177920
+        },
+        "rust_vectored": {
+          "cpu_ns": 6012000,
+          "wall_ns": 6071000,
+          "checksum": 4177920
+        },
+        "rust_scratch": {
+          "cpu_ns": 9764000,
+          "wall_ns": 10264000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 14173000,
+          "wall_ns": 14239000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 9,
+      "order": [
+        "rust_vectored",
+        "rattle_vectored",
+        "rust_scratch",
+        "rattle_scratch"
+      ],
+      "values": {
+        "rust_vectored": {
+          "cpu_ns": 5840000,
+          "wall_ns": 5883000,
+          "checksum": 4177920
+        },
+        "rattle_vectored": {
+          "cpu_ns": 10034000,
+          "wall_ns": 10065000,
+          "checksum": 4177920
+        },
+        "rust_scratch": {
+          "cpu_ns": 9856000,
+          "wall_ns": 10066000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 14306000,
+          "wall_ns": 14556000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 10,
+      "order": [
+        "rattle_vectored",
+        "rattle_scratch",
+        "rust_scratch",
+        "rust_vectored"
+      ],
+      "values": {
+        "rattle_vectored": {
+          "cpu_ns": 10517000,
+          "wall_ns": 10766000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 16252000,
+          "wall_ns": 31169000,
+          "checksum": 4177920
+        },
+        "rust_scratch": {
+          "cpu_ns": 10277000,
+          "wall_ns": 14695000,
+          "checksum": 4177920
+        },
+        "rust_vectored": {
+          "cpu_ns": 6075000,
+          "wall_ns": 9442000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 11,
+      "order": [
+        "rust_scratch",
+        "rattle_vectored",
+        "rattle_scratch",
+        "rust_vectored"
+      ],
+      "values": {
+        "rust_scratch": {
+          "cpu_ns": 10017000,
+          "wall_ns": 11495000,
+          "checksum": 4177920
+        },
+        "rattle_vectored": {
+          "cpu_ns": 10314000,
+          "wall_ns": 10394000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 17528000,
+          "wall_ns": 39944000,
+          "checksum": 4177920
+        },
+        "rust_vectored": {
+          "cpu_ns": 6860000,
+          "wall_ns": 7959000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 12,
+      "order": [
+        "rattle_vectored",
+        "rust_scratch",
+        "rust_vectored",
+        "rattle_scratch"
+      ],
+      "values": {
+        "rattle_vectored": {
+          "cpu_ns": 10128000,
+          "wall_ns": 10132000,
+          "checksum": 4177920
+        },
+        "rust_scratch": {
+          "cpu_ns": 10176000,
+          "wall_ns": 10336000,
+          "checksum": 4177920
+        },
+        "rust_vectored": {
+          "cpu_ns": 6069000,
+          "wall_ns": 6133000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 15220000,
+          "wall_ns": 15315000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 13,
+      "order": [
+        "rust_vectored",
+        "rust_scratch",
+        "rattle_scratch",
+        "rattle_vectored"
+      ],
+      "values": {
+        "rust_vectored": {
+          "cpu_ns": 6142000,
+          "wall_ns": 6281000,
+          "checksum": 4177920
+        },
+        "rust_scratch": {
+          "cpu_ns": 9523000,
+          "wall_ns": 9571000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 14701000,
+          "wall_ns": 14980000,
+          "checksum": 4177920
+        },
+        "rattle_vectored": {
+          "cpu_ns": 10391000,
+          "wall_ns": 10756000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 14,
+      "order": [
+        "rust_vectored",
+        "rattle_vectored",
+        "rattle_scratch",
+        "rust_scratch"
+      ],
+      "values": {
+        "rust_vectored": {
+          "cpu_ns": 5883000,
+          "wall_ns": 5922000,
+          "checksum": 4177920
+        },
+        "rattle_vectored": {
+          "cpu_ns": 10105000,
+          "wall_ns": 10141000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 14318000,
+          "wall_ns": 14793000,
+          "checksum": 4177920
+        },
+        "rust_scratch": {
+          "cpu_ns": 9781000,
+          "wall_ns": 9917000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 15,
+      "order": [
+        "rattle_vectored",
+        "rust_scratch",
+        "rattle_scratch",
+        "rust_vectored"
+      ],
+      "values": {
+        "rattle_vectored": {
+          "cpu_ns": 10599000,
+          "wall_ns": 10913000,
+          "checksum": 4177920
+        },
+        "rust_scratch": {
+          "cpu_ns": 9917000,
+          "wall_ns": 10346000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 15169000,
+          "wall_ns": 16547000,
+          "checksum": 4177920
+        },
+        "rust_vectored": {
+          "cpu_ns": 5998000,
+          "wall_ns": 6064000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 16,
+      "order": [
+        "rattle_vectored",
+        "rust_vectored",
+        "rust_scratch",
+        "rattle_scratch"
+      ],
+      "values": {
+        "rattle_vectored": {
+          "cpu_ns": 10066000,
+          "wall_ns": 10071000,
+          "checksum": 4177920
+        },
+        "rust_vectored": {
+          "cpu_ns": 6168000,
+          "wall_ns": 6252000,
+          "checksum": 4177920
+        },
+        "rust_scratch": {
+          "cpu_ns": 10871000,
+          "wall_ns": 15929000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 14853000,
+          "wall_ns": 17566000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 17,
+      "order": [
+        "rust_scratch",
+        "rattle_vectored",
+        "rattle_scratch",
+        "rust_vectored"
+      ],
+      "values": {
+        "rust_scratch": {
+          "cpu_ns": 9790000,
+          "wall_ns": 9857000,
+          "checksum": 4177920
+        },
+        "rattle_vectored": {
+          "cpu_ns": 10249000,
+          "wall_ns": 10277000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 14229000,
+          "wall_ns": 14329000,
+          "checksum": 4177920
+        },
+        "rust_vectored": {
+          "cpu_ns": 5844000,
+          "wall_ns": 5882000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 18,
+      "order": [
+        "rust_scratch",
+        "rattle_scratch",
+        "rattle_vectored",
+        "rust_vectored"
+      ],
+      "values": {
+        "rust_scratch": {
+          "cpu_ns": 9577000,
+          "wall_ns": 9633000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 13990000,
+          "wall_ns": 13998000,
+          "checksum": 4177920
+        },
+        "rattle_vectored": {
+          "cpu_ns": 10238000,
+          "wall_ns": 10245000,
+          "checksum": 4177920
+        },
+        "rust_vectored": {
+          "cpu_ns": 6083000,
+          "wall_ns": 6137000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 19,
+      "order": [
+        "rust_vectored",
+        "rust_scratch",
+        "rattle_vectored",
+        "rattle_scratch"
+      ],
+      "values": {
+        "rust_vectored": {
+          "cpu_ns": 6853000,
+          "wall_ns": 6873000,
+          "checksum": 4177920
+        },
+        "rust_scratch": {
+          "cpu_ns": 9727000,
+          "wall_ns": 10012000,
+          "checksum": 4177920
+        },
+        "rattle_vectored": {
+          "cpu_ns": 11012000,
+          "wall_ns": 12785000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 16905000,
+          "wall_ns": 18300000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 20,
+      "order": [
+        "rattle_vectored",
+        "rust_scratch",
+        "rattle_scratch",
+        "rust_vectored"
+      ],
+      "values": {
+        "rattle_vectored": {
+          "cpu_ns": 10055000,
+          "wall_ns": 10128000,
+          "checksum": 4177920
+        },
+        "rust_scratch": {
+          "cpu_ns": 9756000,
+          "wall_ns": 10010000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 14104000,
+          "wall_ns": 14450000,
+          "checksum": 4177920
+        },
+        "rust_vectored": {
+          "cpu_ns": 5932000,
+          "wall_ns": 5983000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 21,
+      "order": [
+        "rust_scratch",
+        "rust_vectored",
+        "rattle_vectored",
+        "rattle_scratch"
+      ],
+      "values": {
+        "rust_scratch": {
+          "cpu_ns": 9555000,
+          "wall_ns": 9595000,
+          "checksum": 4177920
+        },
+        "rust_vectored": {
+          "cpu_ns": 5993000,
+          "wall_ns": 6055000,
+          "checksum": 4177920
+        },
+        "rattle_vectored": {
+          "cpu_ns": 10218000,
+          "wall_ns": 10235000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 14104000,
+          "wall_ns": 14610000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 22,
+      "order": [
+        "rust_scratch",
+        "rattle_scratch",
+        "rust_vectored",
+        "rattle_vectored"
+      ],
+      "values": {
+        "rust_scratch": {
+          "cpu_ns": 9623000,
+          "wall_ns": 9683000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 14181000,
+          "wall_ns": 14241000,
+          "checksum": 4177920
+        },
+        "rust_vectored": {
+          "cpu_ns": 6082000,
+          "wall_ns": 6122000,
+          "checksum": 4177920
+        },
+        "rattle_vectored": {
+          "cpu_ns": 10107000,
+          "wall_ns": 10132000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 23,
+      "order": [
+        "rust_scratch",
+        "rust_vectored",
+        "rattle_vectored",
+        "rattle_scratch"
+      ],
+      "values": {
+        "rust_scratch": {
+          "cpu_ns": 9559000,
+          "wall_ns": 9629000,
+          "checksum": 4177920
+        },
+        "rust_vectored": {
+          "cpu_ns": 5919000,
+          "wall_ns": 6003000,
+          "checksum": 4177920
+        },
+        "rattle_vectored": {
+          "cpu_ns": 9926000,
+          "wall_ns": 9933000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 14183000,
+          "wall_ns": 14216000,
+          "checksum": 4177920
+        }
+      }
+    },
+    {
+      "round": 24,
+      "order": [
+        "rattle_vectored",
+        "rattle_scratch",
+        "rust_vectored",
+        "rust_scratch"
+      ],
+      "values": {
+        "rattle_vectored": {
+          "cpu_ns": 10951000,
+          "wall_ns": 11503000,
+          "checksum": 4177920
+        },
+        "rattle_scratch": {
+          "cpu_ns": 14498000,
+          "wall_ns": 14572000,
+          "checksum": 4177920
+        },
+        "rust_vectored": {
+          "cpu_ns": 6402000,
+          "wall_ns": 6582000,
+          "checksum": 4177920
+        },
+        "rust_scratch": {
+          "cpu_ns": 9914000,
+          "wall_ns": 10209000,
+          "checksum": 4177920
+        }
+      }
+    }
+  ],
+  "medians": {
+    "cpu_ns": {
+      "rattle_scratch": 14498000,
+      "rattle_vectored": 10249000,
+      "rust_scratch": 9800000,
+      "rust_vectored": 6076000
+    },
+    "wall_ns": {
+      "rattle_scratch": 14875000,
+      "rattle_vectored": 10367000,
+      "rust_scratch": 10154000,
+      "rust_vectored": 6213000
+    }
+  },
+  "rattle_vectored_wins": {
+    "cpu_ns": {
+      "rattle_scratch": 25,
+      "rust_scratch": 4,
+      "rust_vectored": 0
+    },
+    "wall_ns": {
+      "rattle_scratch": 24,
+      "rust_scratch": 7,
+      "rust_vectored": 0
+    }
+  },
+  "seed": 20261222,
+  "warmup": 4,
+  "logical_bytes": 4194304,
+  "logical_pairs": 16384,
+  "logical_reads_scratch": 32768,
+  "logical_reads_vectored": 16384,
+  "array_bytes_each": 128
+}
