@@ -5,7 +5,7 @@
 # are changed. Build only into a fresh isolated output directory.
 set -euo pipefail
 if [[ $# != 5 ]]; then
-  echo 'usage: replay_generic.sh <generated WORK/macos> <fresh output> <closed function id|main> <baseline|auto|auto-full|auto-scalar|auto-all-storage|auto-all-scalars|auto-const-scalars> <antt checker>' >&2
+  echo 'usage: replay_generic.sh <generated WORK/macos> <fresh output> <closed function id|main> <baseline|auto|auto-full|auto-scalar|auto-all-storage|auto-all-scalars|auto-const-scalars|auto-control-scalars> <antt checker>' >&2
   exit 2
 fi
 here=$(cd "$(dirname "$0")" && pwd -P)
@@ -26,7 +26,7 @@ PYMAIN
 )
 fi
 [[ "$id" =~ ^[0-9]+$ ]]
-case "$variant" in baseline|auto|auto-full|auto-scalar|auto-all-storage|auto-all-scalars|auto-const-scalars) ;; *) exit 2 ;; esac
+case "$variant" in baseline|auto|auto-full|auto-scalar|auto-all-storage|auto-all-scalars|auto-const-scalars|auto-control-scalars) ;; *) exit 2 ;; esac
 test ! -e "$out"
 mkdir -p "$out/src"
 out=$(cd "$out" && pwd -P)
@@ -73,7 +73,7 @@ assert len(found)==1, "missing/ambiguous generated function"
 Path(sys.argv[3]).write_text(str(found[0]))
 PYGEN
   storage_args=()
-  if [[ "$variant" == auto-all-storage || "$variant" == auto-all-scalars || "$variant" == auto-const-scalars ]]; then storage_args+=(--all-scalars); fi
+  if [[ "$variant" == auto-all-storage || "$variant" == auto-all-scalars || "$variant" == auto-const-scalars || "$variant" == auto-control-scalars ]]; then storage_args+=(--all-scalars); fi
   python3 "$here/discover_generic.py" "$(cat "$out/mir-path")" "$id" "$out/discovery" "${storage_args[@]}"
   state=$(python3 - "$out/discovery/receipt.json" <<'PYGEN'
 import json,sys
@@ -84,11 +84,12 @@ PYGEN
     project="$out/discovery"
     template="$here/bridge/AllBridge.antt"
     stage=promotion
-    if [[ "$variant" == auto-full || "$variant" == auto-scalar || "$variant" == auto-all-scalars || "$variant" == auto-const-scalars ]]; then
+    if [[ "$variant" == auto-full || "$variant" == auto-scalar || "$variant" == auto-all-scalars || "$variant" == auto-const-scalars || "$variant" == auto-control-scalars ]]; then
       args=()
       if [[ "$variant" == auto-scalar ]]; then args+=(--scalar); fi
-      if [[ "$variant" == auto-all-scalars || "$variant" == auto-const-scalars ]]; then args+=(--all-scalar-ops); fi
-      if [[ "$variant" == auto-const-scalars ]]; then args+=(--constant-ops); fi
+      if [[ "$variant" == auto-all-scalars || "$variant" == auto-const-scalars || "$variant" == auto-control-scalars ]]; then args+=(--all-scalar-ops); fi
+      if [[ "$variant" == auto-const-scalars || "$variant" == auto-control-scalars ]]; then args+=(--constant-ops); fi
+      if [[ "$variant" == auto-control-scalars ]]; then args+=(--control-facts); fi
       python3 "$here/discover_pipeline_generic.py" "$project" "$out/pipeline" "${args[@]}"
       pipe_state=$(python3 - "$out/pipeline/pipeline-receipt.json" <<'PYGEN'
 import json,sys
@@ -100,8 +101,9 @@ PYGEN
         template="$here/bridge/CompactBridge.antt"
         stage=full
         if [[ "$variant" == auto-scalar ]]; then stage=scalar; fi
-        if [[ "$variant" == auto-all-scalars || "$variant" == auto-const-scalars ]]; then stage=all-scalar; fi
-        if [[ "$variant" == auto-const-scalars ]]; then stage=const-scalar; fi
+        if [[ "$variant" == auto-all-scalars || "$variant" == auto-const-scalars || "$variant" == auto-control-scalars ]]; then stage=all-scalar; fi
+        if [[ "$variant" == auto-const-scalars || "$variant" == auto-control-scalars ]]; then stage=const-scalar; fi
+        if [[ "$variant" == auto-control-scalars ]]; then stage=control-scalar; fi
       else
         stage=promotion-fallback
       fi

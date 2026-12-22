@@ -39,3 +39,50 @@ add_copy ctx x a before own other = record {each = λ y fact known. check y fact
 
 pub exit_covers : (wanted : Ending) → some [] ≡ wanted → Covers (some []) wanted
 exit_covers wanted same = rw (← same) (empty_implies [])
+
+-- Retain an exact subset of previously established facts when a local is
+-- overwritten. The generator supplies explicit previous list positions;
+-- the checker proves both key distinction and operand stability.
+abbrev pub Retained : Local → Facts → (Local × Fact) → Type 0
+Retained x before entry =
+    (ignores x entry.1 ≡ true) × ((entry.0 ≢ x) × Knows before entry.0 entry.1)
+
+pub retain_assignment : (x : Local) (New : Fact → Type 0) (before after : Facts)
+    → All (Retained x before) after
+    → Assigned x New before after
+retain_assignment x New before after retained = record {
+    each = λ y fact known.
+      let (safe, same) = all_at (Retained x before) after known.position (y,fact) retained known.found in
+      (safe, inl same);
+}
+
+pub add_copy_filtered : (ctx : Context) (x : Local) (a : Operand) (before kept : Facts)
+    → ignores x (equals a) ≡ true
+    → All (Retained x before) kept
+    → Assigned x (Yields ctx before (operand a)) before ((x,equals a) ∷ kept)
+add_copy_filtered ctx x a before kept own other = record {each = λ y fact known. check y fact known.position known.found}
+  where
+    check : (y : Local) (fact : Fact) (i : ℕ)
+      → get_elem? ((x,equals a) ∷ kept) i ≡ some (y,fact)
+      → (ignores x fact ≡ true) × (((y ≢ x) × Knows before y fact) ⊎ ((y ≡ x) × Yields ctx before (operand a) fact))
+    check y fact zero found =
+      let same : (x,equals a) ≡ (y,fact) = some-injective _ _ found in
+      subst (λ p. (ignores x p.1 ≡ true) × (((p.0 ≢ x) × Knows before p.0 p.1) ⊎ ((p.0 ≡ x) × Yields ctx before (operand a) p.1))) same
+        (own, inr (refl,yields_equal a))
+    check y fact (suc i) found =
+      let (safe, same) = all_at (Retained x before) kept i (y,fact) other found in
+      (safe, inl same)
+
+pub same_implies : (facts : Facts) → Implies facts facts
+same_implies _ = record {has = λ _ _ known. known}
+
+-- Join/exit fact set is a concrete subset of an earlier fact list.
+abbrev pub PreviouslyKnown : Facts → (Local × Fact) → Type 0
+PreviouslyKnown before entry = Knows before entry.0 entry.1
+
+pub subset_implies : (before after : Facts)
+    → All (PreviouslyKnown before) after
+    → Implies before after
+subset_implies before after subset = record {
+    has = λ x fact known. all_at (PreviouslyKnown before) after known.position (x,fact) subset known.found;
+}

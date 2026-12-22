@@ -19,7 +19,9 @@ def main():
     ap.add_argument("--scalar",action="store_true",help="also propagate guarded strict scalar floating operations")
     ap.add_argument("--all-scalar-ops",action="store_true",help="extend proved propagation to integer arithmetic and typed casts")
     ap.add_argument("--constant-ops",action="store_true",help="also fold stable integral immediate operands and sweep proved pure literal homes")
+    ap.add_argument("--control-facts",action="store_true",help="intersect stable source facts at control joins and preserve exact exit witnesses")
     args=ap.parse_args()
+    if args.control_facts and not args.constant_ops:ap.error("--control-facts requires --constant-ops")
     if args.constant_ops and not args.all_scalar_ops:ap.error("--constant-ops requires --all-scalar-ops")
     primary=args.candidate.resolve();out=args.output.resolve()
     if out.exists():raise SystemExit("output must be fresh")
@@ -30,7 +32,7 @@ def main():
     helpers=HERE/"src/PropagationHelpers.antt"
     shutil.copyfile(helpers,src/"PropagationHelpers.antt")
     modules={"discover_join_generic.py":"Joined",
-        ("discover_scalar_propagation_generic.py" if args.all_scalar_ops or args.scalar else "discover_propagation_generic.py"):"Propagated",
+        ("discover_control_propagation_generic.py" if args.control_facts else ("discover_scalar_propagation_generic.py" if args.all_scalar_ops or args.scalar else "discover_propagation_generic.py")):"Propagated",
         "discover_sweep_generic.py":"Swept",
         "discover_compact_layout_generic.py":"CompactLayout",
         "discover_compact_generic.py":"Compact"}
@@ -45,7 +47,7 @@ def main():
             with (src/"Lib.antt").open("a") as f:f.write(f"pub mod {module}\n")
         stages={name:json.loads((out/(name+"-receipt.json")).read_text())
                 for name in ("join","propagation","sweep","compact")}
-        report={"status":"candidate","scalar":args.scalar or args.all_scalar_ops,"all_scalar_ops":args.all_scalar_ops,"constant_ops":args.constant_ops,"stages":stages}
+        report={"status":"candidate","scalar":args.scalar or args.all_scalar_ops,"all_scalar_ops":args.all_scalar_ops,"constant_ops":args.constant_ops,"control_facts":args.control_facts,"stages":stages}
     except (ValueError, OSError, KeyError) as error:
         report={"status":"refused","reason":str(error)}
         # Prevent accidental use of an incomplete pipeline.
