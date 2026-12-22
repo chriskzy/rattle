@@ -10,7 +10,7 @@ from pathlib import Path
 import argparse,hashlib,json,shutil,subprocess
 
 HERE=Path(__file__).resolve().parent
-EXPECTED="a66e5b9644f8ca8708a2301a49376a2c9489f34735a50e5c6b656e44af89a878"
+EXPECTED="5b233d57b63ee7a7d8dc7f125adb7f8ffadee1ba818ef525e324f2e8a1f0b544"
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)

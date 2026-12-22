@@ -7,7 +7,7 @@ mod _ {base : ℕ} (this : Activation base) (scope : Scope this) (goal : GoalArm
   -- continuation respects its projection. No source selection is assumed.
   pub begin_dead_whole :
       (target : Local) (ty : Ty) (body : Body) (ignored_code : Code) (depth : ℕ) (rest : Flow → Computation)
-      → begin_storage (command_code this.host.places) this.prepared.context this.prepared.plan target ty scope.top
+      → begin_storage (frame_command_code this.host.places this.prepared.plan.size) this.prepared.context this.prepared.plan target ty scope.top
           ≡ some (ignored_code,depth)
       → BodyProjection this.prepared.context (local_types this.prepared.f) target body
       → ((flow : Flow) → rest flow ≡ rest (project_flow target flow))
@@ -27,8 +27,8 @@ mod _ {base : ℕ} (this : Activation base) (scope : Scope this) (goal : GoalArm
       let types = local_types this.prepared.f in
       let plan = this.prepared.plan in
       let order = is_ordered this in
-      let (home, word, layout, listed, is_code, typed, action, fits, place) =
-        storage_found (command_code this.host.places) context plan (the_frame this) target ty
+      let (home, word, layout, listed, is_code, typed, action, fits, place, shape) =
+        storage_found (frame_command_code this.host.places this.prepared.plan.size) context plan (the_frame this) target ty
           scope.top depth ignored_code compiled
           (omega only (order.has_frame, order.stack_aligned, this.prepared.is_planned.is_ordered))
           (omega only order.is_low) (omega only (order.has_frame, order.has_plan)) in

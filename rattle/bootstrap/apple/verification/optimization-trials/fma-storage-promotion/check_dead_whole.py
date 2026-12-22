@@ -10,8 +10,8 @@ from pathlib import Path
 import argparse,hashlib,json,shutil,subprocess,sys
 
 HERE=Path(__file__).resolve().parent
-STORAGE="a66e5b9644f8ca8708a2301a49376a2c9489f34735a50e5c6b656e44af89a878"
-CONTROL="a1c338251168bd4cbb4270317b9fbcac7f44170a2329e05c89d49d8c4a742f19"
+STORAGE="5b233d57b63ee7a7d8dc7f125adb7f8ffadee1ba818ef525e324f2e8a1f0b544"
+CONTROL="4a3ef4ec678e9c33e43b1f3fbf3395468c1d630fe23e1caff7b7061110ffb98d"
 
 def exact(path,sha):
     if hashlib.sha256(path.read_bytes()).hexdigest()!=sha:
@@ -57,7 +57,7 @@ def main():
     generator=[sys.executable,str(HERE/"generate_dead_whole.py"),str(HERE/"src/CompactWhole.antt")]
     subprocess.run(generator+[str(src/"Actual.antt")],check=True)
     subprocess.run(generator+[str(src/"Rejected.antt"),"388","--negative"],check=True)
-    modules={"Actual":68,"StorageDeadWholeTrial":4,"ReadyDead":3,"ControlDeadTailTrial":82}
+    modules={"Actual":68,"StorageDeadWholeTrial":4,"ReadyDead":3,"ControlDeadTailTrial":85}
     (src/"Lib.antt").write_text("".join("pub mod "+m+"\n" for m in modules)+"pub mod Rejected\n")
     checker=str(args.checker.resolve())
     for module,count in modules.items():

@@ -70,7 +70,7 @@
       → ((nested : Scope this) → CorrectBody nested body)
       → BodyProjection this.prepared.context (local_types this.prepared.f) target body
       → (ignored_code : Code) (depth : ℕ)
-      → begin_storage (command_code this.host.places) this.prepared.context this.prepared.plan target ty scope.top
+      → begin_storage (frame_command_code this.host.places this.prepared.plan.size) this.prepared.context this.prepared.plan target ty scope.top
           ≡ some (ignored_code,depth)
       → (exits : List ℕ) (position : ℕ) (rest : Flow → Computation) (locals : Locals)
       → RespectsProjection target rest
@@ -95,7 +95,7 @@
       → ((nested : Scope this) → CorrectBody nested body)
       → BodyProjection this.prepared.context (local_types this.prepared.f) target body
       → (ignored_code : Code) (depth : ℕ)
-      → begin_storage (command_code this.host.places) this.prepared.context this.prepared.plan target ty scope.top
+      → begin_storage (frame_command_code this.host.places this.prepared.plan.size) this.prepared.context this.prepared.plan target ty scope.top
           ≡ some (ignored_code,depth)
       → (exits : List ℕ) (position : ℕ) (rest : Flow → Computation) (locals : Locals)
       → let code = compile_body this.host.places this.prepared.context this.prepared.plan

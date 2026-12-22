@@ -377,3 +377,16 @@ benchmark qualification. These theorem receipts make no speed claim.
 The final copied Control proof, including the real Tail adapter, passed
 cold82/0/0 (14,531 kernel items). The complete 68-source candidate cold
 gate admitted 68/0/0 (1,537 kernel items). No proof limits were changed.
+
+#### Current frame/alias backend requalification
+
+Rebased the proof study on exact c99c3e99c6f1a20ff83e9650bdbff8598171ad03.
+The existing storage_found result carries alias shape metadata and the
+frame-aware command encoder. The selected dead route explicitly retains
+ordinary nested body compilation; it never assumes the omitted pointer
+home still exists for alias forwarding. Updated pinned source hashes.
+Fresh portable replay: actual source68/0/0 cold (1,537 kernel items),
+Storage4/0/0 cold (12,409), Ready3/0/0 cold (9,637), Control85/0/0 cold
+(14,625). The active-read negative remains rejected. Previous 82-count
+receipt refers to the earlier Control module; current three new original
+alias declarations account for the count change, not proof weakening.
