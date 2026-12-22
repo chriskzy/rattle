@@ -108,3 +108,9 @@ all exact integrated signed bytes matching measured candidates. 2–10%
 less paired CPU across fixtures, 360/360 paired wins, cold Control79/0/0.
 General register residency, multiple aliases, control joins and full O3
 remain distinct proof work; no full Mac/Linux feature parity claim.
+
+22:11 UTC: exact opt-in source-selected counted Adler kernel now uses
+existing Mach-O verifier, explicit independently checked full lowered MIR
+and register-resident scalar/grouped machine proof. Grouped kernel 3.13×
+prior verified scalar and close to same four-step Rust, but substantially
+slower than new delayed-lane Rust. Not general register allocation or default.

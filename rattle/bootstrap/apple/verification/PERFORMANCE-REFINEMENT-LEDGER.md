@@ -183,3 +183,22 @@ root cold Control79/0/0, all final images9/0/0, no skips/stubs, exit37.
 Broader multiple-home and branch candidates not enabled. Still no whole
 compiler parity claim; strongest Rust remains faster on complete source
 workloads. See [matched evidence](frame-alias-current-study/README.md).
+
+## 22:11 UTC checkpoint: verified source-selected grouped Adler kernel
+
+Exact opt-in source `adler_block(state,a,b,remaining)` has a concrete
+Mac relocatable object path guarded by the original frontend's complete
+MIR equality and existing Mach-O verifier. At 5,552 iterations the
+verified four-step grouped path changes 5795.94→1853.63ns (68% less time,
+3.13× throughput), vs unchanged Rust scalar5784.27 and equivalent grouped
+Rust1831.73ns (Rust 1.2% lower time). 1,075,936 independent matched checks
+on exact measured bytes and independently repeated on root rebuilt
+object SHA93bd48b7…: all matched, including remainder, zero and wrapping.
+Root actual source lowering entry151, exact independent function and whole
+MIR check; Match2/Mir48/Small67/Direct3/ABI29/GroupMath20/GroupMachine163/
+GroupDirect3/Object2 all admitted without holes or rejections. Default path
+unchanged, only explicit study opt-in after original compiler refusal.
+This is a kernel, not the complete Adler program. **New stronger** equivalent
+Rust delayed-lane experiment (~297ns at width40) is much faster still;
+not at overall strongest parity. Work on exact SIMD lane algebra/codegen
+continues. See [source and machine study](adler-mir-study/README.md).
