@@ -1,0 +1,51 @@
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ℕ
+use RattleApple.Arm64 as A64
+use RattleApple.Scalar as S
+from RattleApple.Word use k_int
+from RattleLanguage.Syntax use u16, u32, u64
+from std.Bool use false, true
+from std.Option use some, none
+from std.List use List, [], ◌++◌
+from std.Path use ◌≡◌, refl
+
+abbrev left : List ℕ
+left = A64.constant false 1 7 ++ A64.lsl_immediate false 2 0 7 ++ A64.move false 0 2 ++ A64.ret
+
+pub direct_left32 : S.retarget_literal_shift_return (some (k_int u32)) left
+  ≡ some (A64.lsl_immediate false 0 0 7 ++ A64.ret)
+direct_left32 = refl
+
+pub direct_right64 : S.retarget_literal_shift_return (some (k_int u64))
+  (A64.constant false 3 63 ++ A64.lsr_immediate true 4 2 63 ++ A64.move true 0 4 ++ A64.ret)
+  ≡ some (A64.lsr_immediate true 0 2 63 ++ A64.ret)
+direct_right64 = refl
+
+pub count_is_source_kept : S.retarget_literal_shift_return (some (k_int u32))
+  (A64.constant false 1 7 ++ A64.lsl_immediate false 2 1 7 ++ A64.move false 0 2 ++ A64.ret) ≡ none
+count_is_source_kept = refl
+
+pub mismatch_count_kept : S.retarget_literal_shift_return (some (k_int u32))
+  (A64.constant false 1 8 ++ A64.lsl_immediate false 2 0 7 ++ A64.move false 0 2 ++ A64.ret) ≡ none
+mismatch_count_kept = refl
+
+pub wrong_return_move_kept : S.retarget_literal_shift_return (some (k_int u32))
+  (A64.constant false 1 7 ++ A64.lsl_immediate false 2 0 7 ++ A64.move false 0 3 ++ A64.ret) ≡ none
+wrong_return_move_kept = refl
+
+pub wrong_width_kept : S.retarget_literal_shift_return (some (k_int u64)) left ≡ none
+wrong_width_kept = refl
+
+pub narrow_kept : S.retarget_literal_shift_return (some (k_int u16)) left ≡ none
+narrow_kept = refl
+
+pub extended_leaf_kept : S.retarget_literal_shift_return (some (k_int u32))
+    (A64.move false 0 0 ++ left) ≡ none
+extended_leaf_kept = refl
+
+pub no_result_kept : S.retarget_literal_shift_return none left ≡ none
+no_result_kept = refl
+
+pub register_count_kept : S.retarget_literal_shift_return (some (k_int u32))
+    (A64.constant false 1 7 ++ A64.lsr_op false 2 0 1 ++ A64.move false 0 2 ++ A64.ret) ≡ none
+register_count_kept = refl

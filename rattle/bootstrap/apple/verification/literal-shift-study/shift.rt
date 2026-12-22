@@ -1,0 +1,6 @@
+#[unsafe(no_mangle)] pub extern "C" fn l32(x:u32)->u32 { x << 7i32 }
+#[unsafe(no_mangle)] pub extern "C" fn r32(x:u32)->u32 { x >> 13i32 }
+#[unsafe(no_mangle)] pub extern "C" fn l64(x:u64)->u64 { x << 17i32 }
+#[unsafe(no_mangle)] pub extern "C" fn r64(x:u64)->u64 { x >> 27i32 }
+#[unsafe(no_mangle)] pub extern "C" fn wrapped32(x:u32)->u32 { core::intrinsics::wrapping_shl(x,37) }
+#[unsafe(no_mangle)] pub extern "C" fn wrapped64(x:u64)->u64 { core::intrinsics::wrapping_shr(x,99) }
