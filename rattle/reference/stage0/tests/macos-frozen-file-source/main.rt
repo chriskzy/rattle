@@ -45,6 +45,17 @@ fn main() -> u8 {
     };
     match view.byte(14) { Some(115) => {}, _ => return 29 }
     view.release();
+
+    // Same owner, repeatedly reused caller buffer, no anonymous mapping.
+    let mut scratch = [221u8; 5];
+    match plan.copy_into(10, &mut scratch) { Ok(()) => {}, _ => return 30 }
+    if scratch[0] != 98 || scratch[1] != 121 || scratch[2] != 116 || scratch[3] != 101 || scratch[4] != 115 { return 31; }
+    match plan.copy_into(12, &mut scratch) { Err(-22) => {}, _ => return 32 }
+    if scratch[0] != 98 || scratch[4] != 115 { return 33; }
+    match plan.copy_into(0, &mut scratch) { Ok(()) => {}, _ => return 34 }
+    if scratch[0] != 105 || scratch[1] != 109 || scratch[2] != 109 || scratch[3] != 117 || scratch[4] != 116 { return 35; }
+    match plan.copy_into(18446744073709551615usize, &mut scratch) { Err(-22) => {}, _ => return 36 }
+    if scratch[0] != 105 || scratch[4] != 116 { return 38; }
     let frozen = plan.into_file();
     let mut stat = [0u64; 18];
     if unsafe { darwin::fstatat(dir, &raw const name[0], &raw mut stat, 0, 16) } != -2 { return 12; }

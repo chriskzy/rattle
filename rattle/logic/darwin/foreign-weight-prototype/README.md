@@ -352,3 +352,18 @@ with zero skips/stubs and the ordinary anonymous-copy fallback kept as a
 separate MIR function. The packed schema checks and native Stage 0 proofs
 are performed; the other production compiler source mirrors are updated
 but a full self-hosted production compiler build is not claimed.
+
+### Reusable caller scratch (a real `pread` bridge, not mmap)
+
+Apple `ReadOnlyRequest.copy_into` now copies a positive validated
+request-relative subrange directly into an exclusively borrowed fixed caller
+array. No anonymous map or file pointer escapes this path; the original
+snapshot fallback remains separate. Partial kernel replies advance only
+within the requested file range and buffer; a failure never claims exact
+completion. The matching `ScratchRead.antt` proves chunk bounds, signed
+file offsets, strict progress and prefix-preservation obligations conditional
+on the valid borrowed allocation and existing request/host semantics.
+The signed native fixture and exact MIR checks exercise reused buffers and
+invalid-range canaries. This is not native mmap or a source-level borrow
+proof in Stage 0. See `reference/stage0/tests/macos-frozen-scratch-bench` for
+matched native measurements and unchanged reserved-tag refusal scope.

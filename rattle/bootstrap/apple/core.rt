@@ -335,6 +335,36 @@ pub mod frozen_file {
             self.owner.read(self.offset, self.size)
         }
 
+        /// Read an exact positive-length subrange into caller-owned scratch.
+        /// No allocation, descriptor or file pointer is published. A rejected
+        /// range leaves `out` unchanged. A kernel failure may have modified a
+        /// prefix of `out`; only Ok certifies that all N bytes were copied.
+        /// This is a pread copy path, not a file-backed mmap.
+        pub fn copy_into<const N: usize>(
+            &self, at: usize, out: &mut [u8; N]
+        ) -> Result<(), isize> {
+            if N == 0 || at > self.size || N > self.size - at ||
+               self.offset > self.owner.length ||
+               self.size as u64 > self.owner.length - self.offset ||
+               self.owner.length > 0x7fffffffffffffff {
+                return Result::Err(-22);
+            }
+            let base = &raw mut (*out)[0];
+            let address = intrinsics::addr(base);
+            let start = self.offset + at as u64;
+            let mut done = 0usize;
+            while done < N {
+                let count = intrinsics::min(N - done, 67108864usize);
+                let dst = intrinsics::with_addr(base, address + done);
+                let got = unsafe { darwin::pread(self.owner.fd, dst, count, (start + done as u64) as i64) };
+                if got <= 0 || got as usize > count {
+                    return Result::Err(if got < 0 { got } else { -5 });
+                }
+                done = done + got as usize;
+            }
+            Result::Ok(())
+        }
+
         pub fn into_file(self) -> FrozenFile { self.owner }
     }
 
