@@ -9,11 +9,14 @@
 #include <string.h>
 #include <time.h>
 
+#ifndef CAST_KERNELS_ONLY
 static double now(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC_RAW, &t);
     return t.tv_sec + t.tv_nsec * 1e-9;
 }
+
+#endif
 
 __attribute__((noinline))
 void scalar(const int32_t *a, float *b, size_t n) {
@@ -30,6 +33,7 @@ void packed(const int32_t *a, float *b, size_t n) {
         b[i] = (float)a[i];
 }
 
+#ifndef CAST_KERNELS_ONLY
 static int compare_double(const void *a, const void *b) {
     double x = *(const double *)a, y = *(const double *)b;
     return (x > y) - (x < y);
@@ -104,3 +108,5 @@ int main(void) {
     }
     return 0;
 }
+
+#endif

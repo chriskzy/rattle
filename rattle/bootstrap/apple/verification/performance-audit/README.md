@@ -79,3 +79,58 @@ blocks promotion. Keep cold and warm compiler/proof timings separately.
 Not checked: all library math proofs, complete self-hosted ARM64 build,
 real model serving, full FFmpeg workload, or native Accelerate/Metal support.
 No global 2× runtime improvement is claimed.
+
+## Matched optimized Rust control and rounding guard
+
+Rust 1.91.1, native M4 target, ordinary auto-vectorized integer-to-float
+loop, compared in the same process against the C scalar and explicit
+NEON routines above. All three use separate preallocated buffers, the
+same data, identical default FPCR, and out-of-line calls. 12 observations
+per mode, rotating all three modes, three independent executions. All
+4,263,945 lane values are bit-equal per execution. This does not use
+Rattled-generated machine code yet.
+
+| Elements | Scalar ns/lane | C packed ns/lane | Rust auto ns/lane |
+|---:|---:|---:|---:|
+| 4,099 | .202–.231 | .099–.113 | .054–.075 |
+| 65,539 | .245–.252 | .097–.101 | .075–.113 |
+| 4,194,307 | .246–.248 | .106–.108 | .106–.108 |
+
+At the largest tested size, packed C and optimized Rust are practically
+equal. Rust's disassembly shows four SCVTF.4S operations per unrolled
+iteration, then a 4-lane vector tail and a scalar tail. At small sizes,
+there is room to improve even the explicit NEON loop by processing more
+independent registers; a four-lane primitive alone does not equal Rust.
+
+```sh
+build=$(mktemp -d)
+rustc --edition=2024 --crate-type lib --emit=obj -C opt-level=3 \
+  -C target-cpu=native -C panic=abort rust-cast.rs -o "$build/rust.o"
+xcrun clang -O3 -mcpu=apple-m4 -fno-vectorize -fno-slp-vectorize \
+  -ffp-contract=off -Wall -Wextra -Werror -DCAST_KERNELS_ONLY \
+  -c cast.c -o "$build/cast.o"
+xcrun clang -O3 -mcpu=apple-m4 -fno-vectorize -fno-slp-vectorize \
+  -ffp-contract=off -Wall -Wextra -Werror compare.c \
+  "$build/cast.o" "$build/rust.o" -o "$build/compare"
+"$build/compare"
+otool -tvV "$build/rust.o" | grep scvtf
+xcrun clang -O3 -mcpu=apple-m4 -ffp-contract=off -Wall -Wextra -Werror \
+  rounding.c -o "$build/rounding"
+"$build/rounding"
+```
+
+Strict matrix multiplication and explicit FMA need separate benchmark
+contracts even if the accumulation order is unchanged. The native
+`rounding.c` negative control verifies exactly:
+
+- `(1 + 2^-23) * (1 - 2^-23) - 1`, separate FP32 multiply and add:
+  +0 (0x00000000).
+- The same expression using one explicit fused operation:
+  −2^-46 (0xa8800000).
+
+Both bit patterns reproduced. Optimized Rust library matrixmultiply's
+fused AArch64 path is a throughput comparator under its own numerical
+contract, not a bit-identical oracle for strict separate-rounding MIR.
+Compare strict-to-strict and explicit-FMA-to-explicit-FMA, plus separate
+error bounds for any library/BLAS result. No FMA contraction of strict
+operations without proof of equivalence or distinct semantics.
