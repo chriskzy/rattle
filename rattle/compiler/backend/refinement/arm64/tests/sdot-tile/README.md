@@ -62,3 +62,39 @@ encode the exact zero idiom needed to match tuned Rust; source vector
 declaration, memory continuation/proof and register-resident longer-loop
 selection still missing. No whole-model, compiler or 20% beyond optimized
 Rust claim. No default rule or source integration.
+
+## Complete bounded callable machine proof (follow-up)
+
+The limitation above regarding composed native memory/ABI proof is now
+addressed for this MOVI leaf. `TileCall rights before` requires x0+64,
+x1+64 and x2+16 fit in 64-bit address space; every four 16-byte input
+chunk is authorized for reading and the 16-byte output for writing.
+All loads precede the write; aliasing input/output is permitted by the
+machine contract. `callable_exact` composes actual exec_instr through
+all four paired loads, MOVI, four SDOTs, store, and RET. It establishes
+exact little-endian packed output from the original inputs, return PC
+from X30, unchanged all GPRs/SP/NZCV/FPCR/FPSR/TPIDRRO/exclusive and saved
+full V8–V15. `callable_output` proves output readback; `callable_outside`
+proves every logical byte outside the 16-byte output unchanged. Output math
+is the existing four-lane signed-byte dot model; bounded signed range
+holds as above. This is single-CPU decoded instruction semantics plus
+whole-leaf encode/decode, not concurrent or source/MIR refinement.
+
+58 declarations /0/0. Offset mutation (32-byte→16-byte pair load) rejected
+by callable proof; original sign and native UDOT mutants still reject.
+Native added protected-page beginning/end tests on all seven variants,
+and actual overlapping output/input test for MOVI leaf. 3,670,328 exact
+lane comparisons. Fresh 21 rotating medians in native-callable-m4.csv:
+checked parallel 1.13000 ns/tile; Rust parallel 1.03000; C serial .78000;
+checked serial DUP .88333; Rust serial .79667; EOR self 3.61333;
+checked serial MOVI .79667. Rust tied, C slightly faster; no superiority.
+
+Source integration gap: language Syntax.VectorOp offers per-lane Rvalue,
+fold, shuffle and masked memory, but no grouped signed int8 dot/multiply-
+accumulate operation. Bootstrap ARM64 Control currently recognizes a strict
+packed cast in run_statement (vector ...). A genuine next source path needs
+a typed equivalent widening + multiply + grouping/reduction (or explicit
+new semantics with proof), exact lane-width/overflow and order
+correspondence, supported-body/continuation proof, and frame/home pointer
+provenance. This callable native contract does not bypass those obligations;
+no default/source selector was added.

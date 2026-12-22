@@ -5,6 +5,8 @@
 #include <assert.h>
 #include <string.h>
 #include <time.h>
+#include <sys/mman.h>
+#include <unistd.h>
 #include <arm_neon.h>
 extern void rattle_tile(const int8_t*,const int8_t*,int32_t*);
 extern void rattle_movi(const int8_t*,const int8_t*,int32_t*);
@@ -36,6 +38,40 @@ static void verify(const uint8_t*a,const uint8_t*b){
         assert(!memcmp(aa,a,64)&&!memcmp(bb,b,64));
     }
 }
+// Guard both ends of each independently allocated page; native tests
+// touch precisely the 64-byte input and 16-byte output contracts.
+static uint8_t* guarded(size_t n){
+    uint8_t *p=mmap(NULL,3*n,PROT_NONE,MAP_PRIVATE|MAP_ANON,-1,0);
+    assert(p!=MAP_FAILED && mprotect(p+n,n,PROT_READ|PROT_WRITE)==0);
+    return p;
+}
+static void check_guards(void){
+    size_t page=(size_t)sysconf(_SC_PAGESIZE);
+    assert(page>=64);
+    uint8_t *ap=guarded(page),*bp=guarded(page),*op=guarded(page);
+    for(unsigned side=0;side<2;side++){
+        uint8_t *a=ap+page+(side?page-64:0),*b=bp+page+(side?page-64:0);
+        int32_t *o=(int32_t*)(op+page+(side?page-16:0));
+        int32_t exp[4]={0};
+        for(int i=0;i<64;i++){a[i]=next();b[i]=next();exp[(i%16)/4]+=signed8(a[i])*signed8(b[i]);}
+        for(unsigned m=0;m<7;m++){
+            funcs[m]((const int8_t*)a,(const int8_t*)b,o);
+            assert(!memcmp(o,exp,16)); checks+=4;
+        }
+    }
+    assert(munmap(ap,3*page)==0 && munmap(bp,3*page)==0 && munmap(op,3*page)==0);
+}
+// All input words precede store: exact leaf supports output overlapping its
+// first input. No alias promise for other runtime layers.
+static void check_alias(void){
+    union {uint8_t bytes[64]; int32_t aligned[16];} a;
+    uint8_t b[64],old[64],actual[16];
+    int32_t exp[4]={0};
+    for(int i=0;i<64;i++){a.bytes[i]=next();b[i]=next();old[i]=a.bytes[i];exp[(i%16)/4]+=signed8(a.bytes[i])*signed8(b[i]);}
+    rattle_movi((const int8_t*)a.bytes,(const int8_t*)b,a.aligned+4);
+    memcpy(actual,a.bytes+16,16);assert(!memcmp(actual,exp,16));
+    assert(!memcmp(a.bytes,old,16)&&!memcmp(a.bytes+32,old+32,32));checks+=4;
+}
 static volatile int64_t sink;
 static double now(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec+t.tv_nsec*1e-9;}
 int main(void){
@@ -55,6 +91,7 @@ int main(void){
         const uint8_t edges[3]={0,127,128};
         memset(a,edges[x],80);memset(b,edges[y],80);verify(a,b);
     }
+    check_guards(); check_alias();
     printf("native_lane_checks,%llu\n",(unsigned long long)checks);
     printf("round,method,ns_per_tile\n");
     for(unsigned r=0;r<21;r++)for(unsigned m=0;m<7;m++){

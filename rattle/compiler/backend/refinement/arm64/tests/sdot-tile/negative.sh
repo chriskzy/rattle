@@ -18,6 +18,20 @@ rc=$?
 set -e
 test "$rc" -eq 1
 grep 'TypeMismatch: in `register_tile_exact`' "$out/proof-mutant.log"
+cp "$here/emit.antt" "$out/src/Lib.antt"
+python3 - "$out" <<'PY2'
+from pathlib import Path
+import sys
+p=Path(sys.argv[1])/"src/Lib.antt";s=p.read_text()
+pre,body=s.split("abbrev movi_leaf : List Instr",1)
+p.write_text(pre+"abbrev movi_leaf : List Instr"+body.replace("pair_offset 2 0 4 6","pair_offset 1 0 4 6",1))
+PY2
+set +e
+"$antt" check --no-cache "$out/src/Lib.antt" > "$out/range-mutant.log" 2>&1
+rc=$?
+set -e
+test "$rc" -eq 1
+grep -E 'in `callable_exact`' "$out/range-mutant.log" | cut -c1-240
 python3 - "$out" <<'PY'
 from pathlib import Path
 import sys

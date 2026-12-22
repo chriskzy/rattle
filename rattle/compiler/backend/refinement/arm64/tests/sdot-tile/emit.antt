@@ -1,17 +1,19 @@
 -- SPDX-License-Identifier: LicenseRef-MITNC-1.0
-from Prim.Native.Nat use ℕ, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌≤◌, ◌<◌, ◌+◌, ◌^◌, ◌*◌
 from RattleArm64.Decode use encode, decode
 from RattleArm64.Syntax use Instr, branch_reg, ret, load_store_simd, unsigned_off,
     vec_dot8, vec_int_bin, vadd, vec_dup_gpr, load_store_pair, pair_offset, vec_bit, veor, vec_zero128
-from RattleArm64.Step use Registers, exec_instr
+from RattleArm64.Step use Registers, exec_instr, all_read, all_write, ExclusiveMonitor
 from RattleFunction.Processor use Cpu, Rights
-from RattleArm64.Words use trunc
+from RattleArm64.Words use trunc, read_le, write_le, read_write_le_same, write_le_outside, Flags
 use RattleArm64.Simd as Sm
 from native.Bits use bit_xor_self
+from native.Nat use mod-eq_of_lt, mod-mod
+from std.Logic use ◌⊎◌
 from std.Bool use true, false
 from std.List use List, [], map, ◌∷◌
 from std.Option use Option, some, none
-from std.Path use refl, ◌≡◌
+from std.Path use refl, ap, ◌≡◌
 
 abbrev arithmetic : List Instr
 arithmetic = [
@@ -234,3 +236,98 @@ pub movi_all_registers : map roundtrip (map encode movis) ≡ map some movis
 movi_all_registers = refl
 pub movi_nonzero_refused : decode 0x6f00e420 ≡ none
 movi_nonzero_refused = refl
+
+-- Explicit single-CPU callable ABI memory contract. No read wraps around a
+-- 64-bit address. Input regions may alias each other; all loads precede store.
+pub record TileCall (rights : Rights) (before : Cpu Registers) : Type 0 where
+  pub a_bound : before.registers.x 0 + 64 ≤ 2 ^ 64
+  pub b_bound : before.registers.x 1 + 64 ≤ 2 ^ 64
+  pub out_bound : before.registers.x 2 + 16 ≤ 2 ^ 64
+  pub a0 : all_read rights (before.registers.x 0) 16 ≡ true
+  pub a1 : all_read rights (before.registers.x 0 + 16) 16 ≡ true
+  pub a2 : all_read rights (before.registers.x 0 + 32) 16 ≡ true
+  pub a3 : all_read rights (before.registers.x 0 + 48) 16 ≡ true
+  pub b0 : all_read rights (before.registers.x 1) 16 ≡ true
+  pub b1 : all_read rights (before.registers.x 1 + 16) 16 ≡ true
+  pub b2 : all_read rights (before.registers.x 1 + 32) 16 ≡ true
+  pub b3 : all_read rights (before.registers.x 1 + 48) 16 ≡ true
+  pub out : all_write rights (before.registers.x 2) 16 ≡ true
+
+abbrev pub memory_result : Cpu Registers → ℕ
+memory_result before =
+  let a = before.registers.x 0 in
+  let b = before.registers.x 1 in
+  let read : ℕ → ℕ = λ addr. trunc 128 (read_le 16 before.bytes addr) in
+  let p = trunc 128 (Sm.vec_dot8_acc true true (read a) (read b) 0) in
+  let q = trunc 128 (Sm.vec_dot8_acc true true (read (a + 16)) (read (b + 16)) p) in
+  let r = trunc 128 (Sm.vec_dot8_acc true true (read (a + 32)) (read (b + 32)) q) in
+  trunc 128 (Sm.vec_dot8_acc true true (read (a + 48)) (read (b + 48)) r)
+
+abbrev saved_registers : Registers → List ℕ
+saved_registers r = [ r.v 8, r.v 9, r.v 10, r.v 11, r.v 12, r.v 13, r.v 14, r.v 15 ]
+
+abbrev CallResult : Type 0
+CallResult = (ℕ → ℕ) × ℕ × (ℕ → ℕ) × ℕ × Flags × ℕ × ℕ × ℕ × Option ExclusiveMonitor × List ℕ
+
+abbrev call_result : Option (Cpu Registers) → Option CallResult
+call_result (some c) = let r = c.registers in some
+    (c.bytes, r.pc, r.x, r.sp, r.nzcv, r.fpcr, r.fpsr, r.tpidrro, r.exclusive, saved_registers r)
+call_result none = none
+
+pub callable_exact : (rights : Rights) (before : Cpu Registers)
+  → TileCall rights before
+  → call_result (run rights movi_leaf before)
+    ≡ some (write_le 16 (trunc 128 (memory_result before)) (before.registers.x 2) before.bytes,
+            trunc 64 (before.registers.x 30), before.registers.x,
+            before.registers.sp, before.registers.nzcv, before.registers.fpcr, before.registers.fpsr,
+            before.registers.tpidrro, before.registers.exclusive, saved_registers before.registers)
+callable_exact rights before valid =
+    let a0 : trunc 64 (before.registers.x 0) ≡ before.registers.x 0 =
+      mod-eq_of_lt (omega only valid.a_bound) in
+    let a1 : trunc 64 (before.registers.x 0 + 16) ≡ before.registers.x 0 + 16 =
+      mod-eq_of_lt (omega only valid.a_bound) in
+    let a2 : trunc 64 (before.registers.x 0 + 32) ≡ before.registers.x 0 + 32 =
+      mod-eq_of_lt (omega only valid.a_bound) in
+    let a3 : trunc 64 ((before.registers.x 0 + 32) + 16) ≡ before.registers.x 0 + 48 =
+      omega only valid.a_bound in
+    let b0 : trunc 64 (before.registers.x 1) ≡ before.registers.x 1 =
+      mod-eq_of_lt (omega only valid.b_bound) in
+    let b1 : trunc 64 (before.registers.x 1 + 16) ≡ before.registers.x 1 + 16 =
+      mod-eq_of_lt (omega only valid.b_bound) in
+    let b2 : trunc 64 (before.registers.x 1 + 32) ≡ before.registers.x 1 + 32 =
+      mod-eq_of_lt (omega only valid.b_bound) in
+    let b3 : trunc 64 ((before.registers.x 1 + 32) + 16) ≡ before.registers.x 1 + 48 =
+      omega only valid.b_bound in
+    let out : trunc 64 (before.registers.x 2) ≡ before.registers.x 2 =
+      mod-eq_of_lt (omega only valid.out_bound) in
+    let aa0 : trunc 64 (before.registers.x 0 + trunc 64 (0 * 16)) ≡ before.registers.x 0 = omega only valid.a_bound in
+    let bb0 : trunc 64 (before.registers.x 1 + trunc 64 (0 * 16)) ≡ before.registers.x 1 = omega only valid.b_bound in
+    let oo : trunc 64 (before.registers.x 2 + 0) ≡ before.registers.x 2 = omega only valid.out_bound in
+    rw (a0, aa0, a1, valid.a0, valid.a1, b0, bb0, b1, valid.b0, valid.b1,
+        a0, a2, a3, valid.a2, valid.a3, b0, b2, b3, valid.b2, valid.b3,
+        out, oo, valid.out) refl
+
+abbrev call_byte : ℕ → Option CallResult → Option ℕ
+call_byte a (some out) = some (out.0 a)
+call_byte _ none = none
+pub callable_outside : (rights : Rights) (before : Cpu Registers)
+  → TileCall rights before
+  → (address : ℕ)
+  → (address < before.registers.x 2) ⊎ (before.registers.x 2 + 16 ≤ address)
+  → call_byte address (call_result (run rights movi_leaf before)) ≡ some (before.bytes address)
+callable_outside rights before valid address outside =
+    rw (callable_exact rights before valid)
+      (ap some (write_le_outside 16 (trunc 128 (memory_result before))
+        (before.registers.x 2) address before.bytes outside))
+
+abbrev call_word : ℕ → Option CallResult → Option ℕ
+call_word address (some out) = some (read_le 16 out.0 address)
+call_word _ none = none
+pub callable_output : (rights : Rights) (before : Cpu Registers)
+  → TileCall rights before
+  → call_word (before.registers.x 2) (call_result (run rights movi_leaf before))
+    ≡ some (trunc 128 (memory_result before))
+callable_output rights before valid =
+  rw (callable_exact rights before valid,
+      read_write_le_same 16 (trunc 128 (memory_result before)) (before.registers.x 2) before.bytes,
+      mod-mod (memory_result before) (2 ^ 128)) refl
