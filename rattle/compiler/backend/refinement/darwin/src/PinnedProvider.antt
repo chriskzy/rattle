@@ -1,0 +1,152 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- The source-private acquisition protocol has an explicit trust boundary:
+-- normal POSIX stat/open success alone does not certify immutable data.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌^◌, ◌<◌, ◌%◌, ◌/◌, ◌≤◌
+use RattleDarwinProcess.FileBacked as F
+use RattleDarwinProcess.FileBackedProcess as FP
+from std.Option use Option, none
+from native.Bool use eqb, ltb, leb
+from std.Bool use Bool, false, not, true, ◌&&◌
+from std.Path use refl, ◌≡◌
+
+pub record Observation : Type 0 where
+  pub device : ℕ
+  pub inode : ℕ
+  pub mode : ℕ
+  pub links : ℕ
+  pub extent : ℕ
+
+abbrev pub same_file : Observation → Observation → Bool
+same_file a b = eqb a.device b.device && eqb a.inode b.inode
+
+-- Darwin st_mode 0x8100 = S_IFREG | 0400, st_nlink one before unlink,
+-- zero afterwards. Metadata is checked against the same opened inode.
+abbrev pub file_shape : Observation → (links extent : ℕ) → Bool
+file_shape o links extent = eqb o.mode 0x8100 && eqb o.links links &&
+    eqb o.extent extent && ltb o.device (2 ^ 32) && ltb o.inode (2 ^ 64)
+
+pub record Receipt : Type 0 where
+  pub parent_mode : ℕ
+  pub first : Observation
+  pub reader : Observation
+  pub last : Observation
+  pub extent : ℕ
+  pub writer : ℕ
+  pub reader_fd : ℕ
+  pub read_status_flags : ℕ
+  pub read_descriptor_flags : ℕ
+  pub created_exclusive : Bool
+  pub complete_write : Bool
+  pub chmod_succeeded : Bool
+  pub unlink_succeeded : Bool
+  pub writer_close_succeeded : Bool
+
+abbrev pub accepts : Receipt → Bool
+accepts r =
+    eqb r.parent_mode 0x41c0 && ltb 0 r.extent && leb r.extent 67108864 &&
+    ltb r.writer (2 ^ 31) && ltb r.reader_fd (2 ^ 31) &&
+    eqb r.read_status_flags (r.read_status_flags / 4 * 4) &&
+    eqb (r.read_descriptor_flags % 2) 1 &&
+    r.created_exclusive && r.complete_write && r.chmod_succeeded &&
+    file_shape r.first 1 r.extent && file_shape r.reader 1 r.extent &&
+    same_file r.first r.reader && r.unlink_succeeded && r.writer_close_succeeded &&
+    file_shape r.last 0 r.extent && same_file r.first r.last &&
+    -- Reopen precedes successful writer close, so same live numeric fd
+    -- cannot represent both independently opened descriptions.
+    not (eqb r.writer r.reader_fd)
+
+pub accepted_identity_stable : (r : Receipt) → accepts r ≡ true
+    → (r.first.device ≡ r.reader.device) × (r.first.inode ≡ r.reader.inode)
+      × (r.first.device ≡ r.last.device) × (r.first.inode ≡ r.last.inode)
+accepted_identity_stable r valid = grind_qf only valid
+
+pub accepted_unlinked_and_writer_closed : (r : Receipt) → accepts r ≡ true
+    → (r.last.links ≡ 0) × (r.writer_close_succeeded ≡ true) ×
+      (r.unlink_succeeded ≡ true) × (r.last.mode ≡ 0x8100) × (r.last.extent ≡ r.extent)
+accepted_unlinked_and_writer_closed r valid = grind_qf only valid
+
+pub accepted_reader_is_readonly_and_distinct : (r : Receipt) → accepts r ≡ true
+    → (r.read_status_flags % 4 ≡ 0) × (r.read_descriptor_flags % 2 ≡ 1) ×
+      (eqb r.writer r.reader_fd ≡ false)
+accepted_reader_is_readonly_and_distinct r valid = grind_qf only valid
+
+-- This witness is supplied by a host which controls directory access and
+-- descriptor duplication. It cannot be inferred by stat or from O_RDONLY.
+-- It names a complete byte view from the successful exclusive write and
+-- asserts the lifetime of that view for the scoped provider.
+pub record PrivateBacking (r : Receipt) : Type 0 where
+  pub accepted : accepts r ≡ true
+  pub bytes : ℕ → ℕ
+  pub byte_values : (i : ℕ) → i < r.extent → bytes i < 256
+  -- The provider must establish that no external writable descriptor or
+  -- path alias survives. This is not proved by the existing POSIX rows.
+  -- Model an explicit descriptor/alias registry for this identity, not a
+  -- Boolean substituted for a proof of the host's global state.
+  pub reader_refs : ℕ → Bool
+  pub writer_refs : ℕ → Bool
+  pub has_reader : reader_refs r.reader_fd ≡ true
+  pub no_writers : (fd : ℕ) → writer_refs fd ≡ false
+  pub named_aliases : ℕ
+  pub no_names : named_aliases ≡ 0
+
+abbrev pub identity : Observation → ℕ
+identity o = o.device * (2 ^ 64) + o.inode
+
+abbrev pub pinned : (r : Receipt) → PrivateBacking r → (generation : ℕ) → F.PinnedBacking
+pinned r evidence generation = record {
+    identity = identity r.last; generation = generation; fd = r.reader_fd;
+    extent = r.extent; bytes = evidence.bytes; byte_values = evidence.byte_values
+}
+
+pub pinned_matches_readonly_descriptor :
+    (r : Receipt) (evidence : PrivateBacking r) (generation : ℕ)
+    → ((pinned r evidence generation).fd ≡ r.reader_fd) ×
+      ((pinned r evidence generation).extent ≡ r.extent) ×
+      ((pinned r evidence generation).generation ≡ generation)
+pinned_matches_readonly_descriptor r evidence generation = (refl, refl, refl)
+
+pub identity_no_collision :
+    (a b : Observation) → a.inode < 2 ^ 64 → b.inode < 2 ^ 64
+    → identity a ≡ identity b
+    → (a.device ≡ b.device) × (a.inode ≡ b.inode)
+identity_no_collision a b a_bound b_bound equal = grind_qf only (a_bound, b_bound, equal)
+
+pub backing_requires_no_writer :
+    (r : Receipt) (evidence : PrivateBacking r) (fd : ℕ)
+    → evidence.writer_refs fd ≡ false
+backing_requires_no_writer r evidence fd = evidence.no_writers fd
+
+pub backing_requires_no_name :
+    (r : Receipt) (evidence : PrivateBacking r)
+    → evidence.named_aliases ≡ 0
+backing_requires_no_name r evidence = evidence.no_names
+
+-- A positive-length aligned request on the actual pinned reader only.
+abbrev pub request_allowed : (r : Receipt) → PrivateBacking r → (generation offset length : ℕ) → Bool
+request_allowed r evidence generation offset length =
+    let backing = pinned r evidence generation in
+    F.request_shape backing (record {
+      identity = backing.identity; generation = backing.generation; fd = backing.fd;
+      offset = offset; length = length
+    })
+
+pub request_uses_owned_reader :
+    (r : Receipt) (evidence : PrivateBacking r) (generation off len : ℕ)
+    → request_allowed r evidence generation off len ≡ true
+    → off + len ≤ r.extent
+request_uses_owned_reader r evidence generation off len valid = grind_qf only valid
+
+-- Bridge a witnessed private acquisition into the existing host registry.
+-- The required current descriptor-open fact is still checked by bind_backing;
+-- ordinary POSIX open does not yet update DarwinProcess's identity registry.
+abbrev pub register_acquired :
+    (state : FP.Extended) (r : Receipt) → PrivateBacking r → Option FP.Extended
+register_acquired state r evidence =
+    FP.bind_backing state (pinned r evidence (state.registry.generation + 1))
+
+pub cannot_register_acquired_while_mapping :
+    (state : FP.Extended) (m : F.Mapping) (r : Receipt) (evidence : PrivateBacking r)
+    → register_acquired (record state {
+        files = record state.files {phase = F.mapped m}
+      }) r evidence ≡ none
+cannot_register_acquired_while_mapping state m r evidence = refl

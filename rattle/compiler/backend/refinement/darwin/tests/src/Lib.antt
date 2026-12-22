@@ -9,6 +9,7 @@ pub mod TimeArithmetic
 pub mod InputArithmetic
 pub mod FileBackedTests
 pub mod FileBackedMemoryTests
+pub mod PinnedProviderTests
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from RattleArm64.Decode use decode
 from RattleArm64.Memory use Arm64Memory, empty_arm64_memory, flush_unordered, plain_store, seen_by
@@ -33,6 +34,8 @@ use RattleDarwinProcess.FileBacked as FB
 use RattleDarwinProcess.FileBackedProcess as FP
 use RattleDarwinProcess.FileBackedMemory as FM
 use RattleDarwinProcess.FileBackedWorld as FW
+use RattleDarwinProcess.PinnedProvider as PP
+use RattleDarwinProcessTests.PinnedProviderTests as PPT
 use RattleMemory.Result as RR
 from RattleMachine.History use History, empty_history, record_access
 from RattleMachine.World use World
@@ -2693,3 +2696,28 @@ complete_typed_file_execution =
             (FW.then (FW.quiet source_after_mov source_native_move)
               (FW.then (FW.quiet source_unmap source_native_branch)
                 (FW.then (FW.boundary source_retired source_unmap_records_retirement) FW.stays))))))
+
+-- Provider receipt is the only origin of this new typed ticket. The current
+-- host descriptor-open check still applies; no arbitrary numeric fd aliases.
+abbrev provider_pin : FB.PinnedBacking
+provider_pin = PP.pinned PPT.good PPT.evidence 1
+
+abbrev provider_state : FP.Extended
+provider_state = get (PP.register_acquired (FP.start file_process) PPT.good PPT.evidence) tt
+
+abbrev provider_request : FB.MapRequest
+provider_request = record {
+    identity = provider_pin.identity; generation = 1; fd = 7; offset = 16384; length = 128
+}
+
+pub provider_registration_is_current_and_owned :
+    FP.lookup provider_state.registry provider_request ≡ some provider_pin
+provider_registration_is_current_and_owned = refl
+
+pub provider_rejects_alias_fd :
+    FP.lookup provider_state.registry (record provider_request {fd = 6}) ≡ none
+provider_rejects_alias_fd = refl
+
+pub provider_registration_still_requires_open_descriptor :
+    PP.register_acquired (FP.start (record file_process {open_fds = λ _. false})) PPT.good PPT.evidence ≡ none
+provider_registration_still_requires_open_descriptor = refl

@@ -304,6 +304,167 @@ pub mod snapshot {
     }
 }
 
+/// Private frozen backing provider for a future typed file-map effect.
+/// This source API deliberately uses the existing copy-snapshot reader;
+/// it does not alias the anonymous map intrinsic to file-backed memory.
+pub mod frozen_file {
+    use crate::{darwin, descriptors, intrinsics, snapshot, Result};
+
+    pub struct FrozenFile {
+        fd: i32,
+        device: u32,
+        inode: u64,
+        length: u64,
+    }
+
+    /// Owned, shape-checked file-map request. The descriptor ownership is
+    /// moved into it, so no separate file owner can close the backing.
+    /// Until MIR lowering is implemented, its only reader is a copied
+    /// snapshot: no anonymous map is used as a file mapping.
+    pub struct ReadOnlyRequest {
+        owner: FrozenFile,
+        offset: u64,
+        size: usize,
+    }
+
+    impl ReadOnlyRequest {
+        pub fn len(&self) -> usize { self.size }
+        pub fn offset(&self) -> u64 { self.offset }
+
+        pub fn copy(&self) -> Result<snapshot::Snapshot, isize> {
+            self.owner.read(self.offset, self.size)
+        }
+
+        pub fn into_file(self) -> FrozenFile { self.owner }
+    }
+
+    impl FrozenFile {
+        pub fn len(&self) -> u64 { self.length }
+        pub fn device(&self) -> u32 { self.device }
+        pub fn inode(&self) -> u64 { self.inode }
+
+        /// Verified extent checks and ordinary pread-copy fallback.
+        /// No file pointer, descriptor or writable alias escapes this handle.
+        pub fn read(&self, offset: u64, size: usize) -> Result<snapshot::Snapshot, isize> {
+            snapshot::read_snapshot(self.fd, offset, size, self.length)
+        }
+
+        /// Positive logical extent and Darwin page-aligned file offset.
+        /// The failure path returns the intact descriptor owner.
+        pub fn prepare_map(self, offset: u64, size: usize) -> Result<ReadOnlyRequest, (FrozenFile, isize)> {
+            if size == 0 || offset % 16384 != 0 || offset > self.length ||
+               size as u64 > self.length - offset {
+                return Result::Err((self, -22));
+            }
+            Result::Ok(ReadOnlyRequest { owner: self, offset, size })
+        }
+
+        /// Consumes ownership; never retry an interrupted close.
+        pub fn release(self) -> isize {
+            unsafe { darwin::close(self.fd) }
+        }
+    }
+
+    fn mode(stat: &[u64; 18]) -> u64 { (stat[0] >> 32) & 0xffff }
+    fn links(stat: &[u64; 18]) -> u64 { stat[0] >> 48 }
+    fn device(stat: &[u64; 18]) -> u32 { stat[0] as u32 }
+    fn same_identity(a: &[u64; 18], b: &[u64; 18]) -> bool {
+        device(a) == device(b) && a[1] == b[1]
+    }
+
+    // Called only after exclusive creation inside the caller's private
+    // directory. A preexisting file is never removed. A failed close is
+    // never retried, because another thread might reuse the fd number.
+    fn cleanup(dir: i32, writer: i32, reader: i32) {
+        let name = b".rattled-frozen\0";
+        if reader >= 0 { unsafe { darwin::close(reader); } }
+        if writer >= 0 { unsafe { darwin::close(writer); } }
+        unsafe { darwin::unlinkat(dir, &raw const name[0], 0, 16); }
+    }
+
+    /// Create an unlinked read-only regular backing from exactly N bytes.
+    /// Contract: caller exclusively owns the 0700 directory and no agent,
+    /// process or thread may access it or duplicate the temporary descriptors
+    /// while this operation runs. This is not an immutability claim about an
+    /// arbitrary named file, concurrent writer, root or externally held fd.
+    /// O_EXCL and O_NOFOLLOW refuse existing paths/symlinks; identity, mode,
+    /// extent and link count are checked before publication. The writer is
+    /// closed successfully and the path unlinked before the owner is returned.
+    pub unsafe fn create<const N: usize>(
+        dir: i32, bytes: &[u8; N]
+    ) -> Result<FrozenFile, isize> {
+        if dir < 0 { return Result::Err(-9); }
+        if N == 0 || N > 67108864 { return Result::Err(-22); }
+        let mut parent = [0u64; 18];
+        let parent_status = unsafe { darwin::fstat(dir, &raw mut parent) };
+        if parent_status != 0 { return Result::Err(parent_status); }
+        if mode(&parent) != 0x41c0 { return Result::Err(-22); }
+
+        let name = b".rattled-frozen\0";
+        // O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC, private 0600.
+        let created = unsafe { darwin::openat(dir, &raw const name[0], 0x01000b01, 0x180, 16) };
+        if created < 0 { return Result::Err(created); }
+        let writer = created as i32;
+        let mut done = 0usize;
+        let data = &raw const (*bytes)[0];
+        let base = intrinsics::addr(data);
+        while done < N {
+            let at = intrinsics::with_addr(data, base + done);
+            let wrote = unsafe { darwin::write(writer, at, N - done) };
+            if wrote <= 0 || wrote as usize > N - done {
+                cleanup(dir, writer, -1);
+                return Result::Err(if wrote < 0 { wrote } else { -5 });
+            }
+            done = done + wrote as usize;
+        }
+        let chmod = unsafe { darwin::fchmod(writer, 0x100) }; // 0400
+        if chmod != 0 { cleanup(dir, writer, -1); return Result::Err(chmod); }
+        let mut first = [0u64; 18];
+        let first_status = unsafe { darwin::fstat(writer, &raw mut first) };
+        if first_status != 0 || mode(&first) != 0x8100 || links(&first) != 1 || first[12] != N as u64 {
+            cleanup(dir, writer, -1);
+            return Result::Err(if first_status != 0 { first_status } else { -22 });
+        }
+
+        // A new open-file description, O_RDONLY|O_NOFOLLOW|O_CLOEXEC.
+        let opened = unsafe { darwin::openat(dir, &raw const name[0], 0x01000100, 0, 16) };
+        if opened < 0 { cleanup(dir, writer, -1); return Result::Err(opened); }
+        let reader = opened as i32;
+        if reader == writer {
+            cleanup(dir, writer, -1);
+            return Result::Err(-5);
+        }
+        let mut second = [0u64; 18];
+        let second_status = unsafe { darwin::fstat(reader, &raw mut second) };
+        let status_flags = descriptors::status_flags(reader);
+        let fd_flags = descriptors::descriptor_flags(reader);
+        if second_status != 0 || !same_identity(&first, &second) ||
+           mode(&second) != 0x8100 || links(&second) != 1 || second[12] != N as u64 ||
+           status_flags < 0 || status_flags & 3 != 0 || fd_flags < 0 || fd_flags & 1 != 1 {
+            cleanup(dir, writer, reader);
+            return Result::Err(if second_status != 0 { second_status } else { -22 });
+        }
+
+        let unlinked = unsafe { darwin::unlinkat(dir, &raw const name[0], 0, 16) };
+        if unlinked != 0 { cleanup(dir, writer, reader); return Result::Err(unlinked); }
+        // No pathname remains. Closing the writer must succeed before the
+        // reader can be treated as exclusively owned immutable backing.
+        let closed = unsafe { darwin::close(writer) };
+        if closed != 0 {
+            unsafe { darwin::close(reader); }
+            return Result::Err(closed);
+        }
+        let mut last = [0u64; 18];
+        let last_status = unsafe { darwin::fstat(reader, &raw mut last) };
+        if last_status != 0 || !same_identity(&first, &last) ||
+           mode(&last) != 0x8100 || links(&last) != 0 || last[12] != N as u64 {
+            unsafe { darwin::close(reader); }
+            return Result::Err(if last_status != 0 { last_status } else { -22 });
+        }
+        Result::Ok(FrozenFile { fd: reader, device: device(&last), inode: last[1], length: last[12] })
+    }
+}
+
 /// Names-only directory iteration using public Darwin getattrlistbulk.
 pub mod directory {
     use crate::{darwin, Option, Result};

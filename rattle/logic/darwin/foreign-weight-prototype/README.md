@@ -235,3 +235,77 @@ pinned backing provider, general source/host interleaving invariant, and
 verified MIR/runtime lowering remain outstanding. The native physical host
 test is still a separate C fixture; the model's ARM64 continuation is a checked
 semantics example, not signed Rattle source execution or an mmap speedup.
+
+### Source-visible private backing and owned request (not mmap yet)
+
+The Apple bootstrap core now provides a real native `frozen_file` source
+module. In a caller-exclusive 0700 directory, `create` writes a positive
+bounded byte array (up to 64 MiB) to an O_EXCL/O_NOFOLLOW/O_CLOEXEC temporary
+file. It checks regular 0400 mode, exact byte extent, device/inode identity,
+and link count before reopening under O_RDONLY. The reader is a different
+descriptor with checked F_GETFL/F_GETFD; the name is unlinked, the writer
+successfully closed (never retried), and the same unlinked inode/extent
+checked again before a non-copy owning handle is returned. No fd escapes.
+A preexisting file is refused without deleting or changing it. This protocol
+is conditional on exclusive access and descriptor ownership; it is not
+protection against arbitrary same-UID or privileged actors.
+
+`prepare_map` consumes that owner into a distinct typed read-only request
+with positive logical extent and a 16 KiB-aligned offset. Shape failure
+returns the intact owner. A successful request can explicitly copy the
+slice or return its original owner. It cannot call or disguise the anonymous
+mapping intrinsic. The compiled source fixture checks this moved-owner
+request path, invalid alignment/extent, preexisting canary preservation,
+unlinked-name disappearance, two distinct simultaneously retained inodes,
+exact copied bytes, descriptor release and complete scratch cleanup.
+
+`PinnedProvider.antt` links matching acquisition receipts to the typed host
+registry, conditioned on an explicit no-live-writer/no-named-alias ownership
+witness. It proves exact read-only flags, successful writer close, identity
+and extent, and fd/generation preservation; a current open reader is still
+required. Tests reject wrong inode, wrong mode, missing cloexec, partial
+write, linked file, failed close, write descriptor, malformed range and
+other faults. The physical C fixture remains separate evidence for read-only
+kernel mappings. This source provider builds and runs as signed Apple Stage 0
+code, but its entire source contract is not proved by the bootstrap's
+`--unproved` flag; its backend and linked-image proof gates remain active.
+Run the source fixture with empty skip/stub allowlists and use
+`reference/stage0/tests/macos-frozen-file-source/check-built.sh` to inspect
+the actual acquisition MIR, check signature/proofs and run the native output.
+
+### Exact remaining compiler integration path
+
+Do not add a bare `mmap` POSIX row or route this request to `map_pages`.
+The existing path returns provenance for zero-filled anonymous pages only:
+
+1. Add a new typed, non-aliasing file-map acquisition/release intrinsic and
+   source owner type in `reference/src/Encoding/Lang.antt`, body intrinsic
+   elaboration, compiler MIR grammar/serialization (`compiler/mir/specs`,
+   `bootstrap/recheck/types/mir-types.antt`), and target support
+   (`logic/semantics/language/src/Syntax.antt`, `Target.antt`).
+2. Lower it to a distinct `MemoryOp`/`Request` via
+   `logic/semantics/denotation/src/Intrinsics.antt` and `Operations.antt`.
+   Carry the provider's owned identity/generation and file-relative offset
+   into the new `file_pages` allocation, rather than minting provenance from
+   a numeric pointer. Integrate the checked `FileBackedWorld` events, borrowing,
+   races, refusal and page-rounded slack into `RattleMachine.World`, progress,
+   effects/ownership and resource-use proofs. Old targets reject this kind.
+3. Extend backend runtime symbol enumeration, survey/Control lowering
+   (`bootstrap/backend/src/Control.antt`), ARM64 call code and linker
+   (`bootstrap/arm64/backend/src/Runtime.antt`,
+   `bootstrap/arm64/proof/src/{Linker,Local}.antt`) with a distinct read-only
+   private file mapping routine and exact actual ABI/errno. The existing
+   `map_pages_code` always emits RW anonymous mapping, never this.
+4. Replace the launch-time `DarwinProcess.open_fds` Boolean abstraction for
+   provider-backed descriptors with a current identity/generation registry
+   observing open/close/dup/rebind and preserving the no-write scope.
+   Existing stat/open contracts are insufficient to infer global ownership.
+   Integrate the explicit file host effects and source world into ordinary
+   `DarwinStep`/`DarwinRun`, fairness, behavior and `Claim` with file-aware
+   trace/resource accounting and matching MIR events. Recheck all affected
+   ordinary compiler/refinement paths before declaring native zero-copy.
+
+The current complete typed example proves real ARM64 byte load and retire
+through the separate file-world model. The source provider only prepares an
+owned request and uses bounded copied reads. There is intentionally no new
+ordinary MIR opcode or native source file-backed mapping yet.

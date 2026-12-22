@@ -141,3 +141,23 @@ if "$ANTT" check --no-cache "$world_mutant" > "$out/proof-mutant.log" 2>&1; then
 fi
 grep -q 'read_stays_inside_loan' "$out/proof-mutant.log" || { cat "$out/proof-mutant.log" >&2; exit 1; }
 echo 'Rejected proof mutation: out-of-loan read.'
+
+# Private-backing acquisition is conditional on a witnessed ownership
+# registry, never a claim inferred from a stat success alone.
+"$ANTT" check --no-cache "$root/rattle/compiler/backend/refinement/darwin/src/PinnedProvider.antt"
+"$ANTT" check --no-cache "$root/rattle/compiler/backend/refinement/darwin/tests/src/PinnedProviderTests.antt"
+cp "$root/rattle/compiler/backend/refinement/darwin/src/FileBackedWorld.antt" "$world_mutant"
+provider_src="$root/rattle/compiler/backend/refinement/darwin/src/PinnedProvider.antt"
+provider_mutant="$out/proof-mutant/src/PinnedProvider.antt"
+sed 's/r.unlink_succeeded \&\& r.writer_close_succeeded/r.unlink_succeeded \&\& true/' "$provider_src" > "$provider_mutant"
+if "$ANTT" check --no-cache "$provider_mutant" > "$out/proof-mutant.log" 2>&1; then
+  echo 'accepted live-writer provider mutation' >&2; exit 1
+fi
+grep -q 'accepted_unlinked_and_writer_closed' "$out/proof-mutant.log" || { cat "$out/proof-mutant.log" >&2; exit 1; }
+echo 'Rejected proof mutation: private backing published without writer close.'
+sed 's/same_file r.first r.reader/true/' "$provider_src" > "$provider_mutant"
+if "$ANTT" check --no-cache "$provider_mutant" > "$out/proof-mutant.log" 2>&1; then
+  echo 'accepted wrong-inode provider mutation' >&2; exit 1
+fi
+grep -q 'accepted_identity_stable' "$out/proof-mutant.log" || { cat "$out/proof-mutant.log" >&2; exit 1; }
+echo 'Rejected proof mutation: different reopened inode.'
