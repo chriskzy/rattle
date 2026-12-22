@@ -608,3 +608,16 @@ Still 2.56/2.50x slower than strongest matched Rust wall and 3.57/3.53x
 CPU; no Rust parity or compiler-wide default promotion claim.
 Raw timings (including randomized orders, load, hashes) in
 `fma-all-scalar-timings.json`.
+
+### Integrated all-scalar current fork requalification, 23:12 UTC
+
+Replayed actual frozen FMA source through the exact `auto-all-scalars`
+mode with the published Darwin provenance repair, integrated Adler mode6,
+and no other source changes. Both source-bridge proof runs 3/0/0, both
+signed native linked image runs 9/0/0; no stubs, expected exit37. Actual
+SHA256 matches the earlier independently timed objects exactly:
+default-off `ed97074f96539bb85451ba77d7021131bf58f9bd3ebf97e4909f539f4bdeb69e`,
+configured-on `d370fc4ba6a51efa7dc8f724eb07e1b89786ad9e90f0ec15d89c5304386af216`.
+The configured-on isolated wrapper changed only its gate; tracked default
+remains false. The exact source and object proofs do not relax full source
+contract or provide a compiler-wide speed claim.
