@@ -34,3 +34,31 @@ Loop third-pass exact-MIR fallback and certificate are integrated; source and by
 not 12 proven optimizations nor full production compiler feature parity.
 
 Integrated final source path includes range specialization, immediate/reciprocal policy, MADD/MSUB fusion, last ALU retarget. Matched integrated range rotation: affine 3.0942→2.8386ms vs Rust2.8389; narrowed3.0906→2.3213 vs Rust2.3211; widened2.8338→2.5814 vs Rust2.5823; widened_sub2.8327→2.5705 vs Rust2.5817. Independent throughput mostly unchanged. All six fixtures 1,311,325 oracle comparisons per mode, 7,867,950 per full mode. Generic reciprocal leaf and composed default/latency artifacts byte-identical to isolated measured objects. See `range-specialization-study/integrated-*.csv`; these are exact combined generated objects, not additive estimates.
+
+## 21:09 UTC native benchmark checkpoint
+The user's by-midnight 20–30% superiority target applies to **matched Rust
+workloads**, not selected instruction counts. Report the gap even if unmet.
+The first four lanes above remain measured and scoped; no percentages add.
+
+| Workload | Prior Rattled | Current candidate | Control and qualification |
+|---|---:|---:|---|
+| raw source loop, CPU | 81.59 ms | 59.10 ms | −27.62% paired; default integrated, exact bytes |
+| identity source loop, CPU | 130.76 ms | 106.01 ms | −18.70% paired; default integrated, exact bytes |
+| packed source loop, CPU | 165.18 ms | 136.45 ms | −17.44% paired; default integrated, exact bytes |
+| historic scalar source loop, CPU | 105.23 ms | 78.79 ms | comparable Rust ~3.03 ms; still ~26× slower |
+| literal u32 left shift dependency | 2.045 ns | 1.792 ns | Rust 1.795; default exact instruction parity |
+| literal u32 low mask dependency | 2.098 ns | 1.803 ns | Rust 1.797; default exact instruction parity |
+| experimental FP32 common-base two-FMA independent | 1.029 ns | 0.772 ns | Rust 0.772; proof-backed block, source selection disabled |
+| experimental FP64 common-base two-FMA independent | 1.029 ns | 0.772 ns | Rust 0.772; proof-backed block, source selection disabled |
+| small complete compile (warm cache) | 145.32 s cold | 76.30 s warm | 1.90× faster than cold, same executable; not Rust comparison |
+
+For the three current generated source fixtures, the exact final integrated
+compiler also recompiled and executed all three, producing byte-identical
+signed binaries to the measured pair candidates. FMA source regression
+passed separately. See [paired frame results](frame-recursive-study/README.md),
+[literal shifts](literal-shift-study/README.md),
+[low masks](low-mask-study/README.md), and the explicitly experimental
+[FP chain](../../../reference/stage0/tests/macos-fma-chain-candidate/README.md).
+No whole compiler 20–30% superiority claim. More aggressive source
+register facts, stack load elimination, typed vector operations and
+mathematical alternatives remain the highest priorities.
