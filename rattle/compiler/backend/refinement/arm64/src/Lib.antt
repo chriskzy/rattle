@@ -12,3 +12,4 @@ pub mod Processor
 pub mod Memory
 
 pub mod PackedCast
+pub mod ScalarCast

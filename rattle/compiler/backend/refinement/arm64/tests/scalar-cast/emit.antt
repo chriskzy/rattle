@@ -1,0 +1,44 @@
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ℕ
+from RattleArm64.Decode use decode, encode
+from RattleArm64.Syntax use Instr, fp_from_int, branch_reg, ret
+from RattleIeee.Float use Format, binary32, binary64
+from std.Bool use Bool, false, true
+from std.List use List, map, [], ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+abbrev word : Option ℕ → ℕ
+word (some n) = n
+word none = 0
+abbrev code : Bool → Bool → Format → List Instr
+code wide signed fmt = [ fp_from_int wide signed fmt 0 0, branch_reg ret 30 ]
+abbrev words : Bool → Bool → Format → List ℕ
+words w s f = map word (map encode (code w s f))
+pub i32_f32 : List ℕ
+i32_f32 = words false true binary32
+pub i32_f64 : List ℕ
+i32_f64 = words false true binary64
+pub u32_f32 : List ℕ
+u32_f32 = words false false binary32
+pub u32_f64 : List ℕ
+u32_f64 = words false false binary64
+pub i64_f32 : List ℕ
+i64_f32 = words true true binary32
+pub i64_f64 : List ℕ
+i64_f64 = words true true binary64
+pub u64_f32 : List ℕ
+u64_f32 = words true false binary32
+pub u64_f64 : List ℕ
+u64_f64 = words true false binary64
+pub exact_encodings :
+    (map decode i32_f32 ≡ map some (code false true binary32))
+    × (map decode i32_f64 ≡ map some (code false true binary64))
+    × (map decode u32_f32 ≡ map some (code false false binary32))
+    × (map decode u32_f64 ≡ map some (code false false binary64))
+    × (map decode i64_f32 ≡ map some (code true true binary32))
+    × (map decode i64_f64 ≡ map some (code true true binary64))
+    × (map decode u64_f32 ≡ map some (code true false binary32))
+    × (map decode u64_f64 ≡ map some (code true false binary64))
+unfolding i32_f32 i32_f64 u32_f32 u32_f64 i64_f32 i64_f64 u64_f32 u64_f64
+
+exact_encodings = (refl, refl, refl, refl, refl, refl, refl, refl)

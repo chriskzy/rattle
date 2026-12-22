@@ -565,9 +565,14 @@ exec_instr _ (fp_cvt src dst rn rd) cpu = some (record cpu {
   registers = advance (write_vec rd (Sm.fp_cvt src dst (cpu.registers.v rn)) cpu.registers);
 })
 exec_instr _ (fp_from_int int_sf signed fmt rn rd) cpu =
-    let v = read_gpr_w int_sf cpu.registers rn in
-    let res = cond signed (Sm.scvtf (bits_of int_sf) fmt v) (Sm.ucvtf (bits_of int_sf) fmt v) in
-    some (record cpu { registers = advance (write_vec rd res cpu.registers) })
+    let r = cpu.registers in
+    -- Default FPCR is the supported nearest-even contract. Other modes
+    -- can change the result or trap and are not covered by this model.
+    cond (eqb r.fpcr 0) (
+      let v = read_gpr_w int_sf r rn in
+      let res = cond signed (Sm.scvtf (bits_of int_sf) fmt v) (Sm.ucvtf (bits_of int_sf) fmt v) in
+      let status = cond (Sm.inexact_int_to_float (bits_of int_sf) signed fmt v) (bit_or r.fpsr 16) r.fpsr in
+      some (record cpu { registers = advance (write_vec rd res (record r { fpsr = status })) })) none
 exec_instr _ (fp_to_int int_sf signed fmt rn rd) cpu =
     let res =
       cond signed (Sm.fcvtzs fmt (bits_of int_sf) (cpu.registers.v rn))
