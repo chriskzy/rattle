@@ -4890,6 +4890,32 @@ proof hints (some (_, reg)) =
     hints.lets ++ "(x" ++ i ++ ", b" ++ i ++ machine ++ ", simp (" ++ tree_laws ++ hints.mir
     ++ ") steps 50000000)" ++ hints.close_lets
 
+pub left_associate_add : (a b c : ℕ) → a + (b + c) ≡ (a + b) + c
+left_associate_add a b c = sym (native.Nat.add_assoc a b c)
+
+-- Explicit latency schedules may reassociate modulo-word sums. Keep the
+-- additional rewrite facts off the ordinary proof generation path.
+pub rotate_dot_terms : (a b c d : ℕ) → ((b + c) + d) + a ≡ ((a + b) + c) + d
+rotate_dot_terms a b c d = omega
+
+abbrev pub dot_rotation_hint : ScalarKind → List ℕ → String
+dot_rotation_hint kind [ a,b,c,d,e,f,g,h ] =
+    let sz = number (2 ^ kind_reg_bits kind) in
+    let value : ℕ → String = λ x. "(N.◌%◌ (initial.x " ++ number x ++ ") " ++ sz ++ ")" in
+    let product : ℕ → ℕ → String = λ x y. "(N.◌*◌ " ++ value x ++ " " ++ value y ++ ")" in
+    ", RattleApple.Word.rotate_dot_terms " ++ product a b ++ " " ++ product c d
+      ++ " " ++ product e f ++ " " ++ product g h
+dot_rotation_hint _ _ = ""
+
+abbrev pub reassociate_proof : Hints → ℕ → String → String
+reassociate_proof hints reg extra =
+    let i = hints.names reg in
+    let machine =
+      ", simp (native.Bits.zero-bit_or, RattleApple.Word.mod64_mod32, native.Nat.mod-mod, native.Nat.mod-add-mod, native.Nat.add-mod-mod, RattleApple.Word.left_associate_add"
+      ++ hints.machine ++ hints.terminal_comm reg ++ extra ++ ") steps 50000000" in
+    hints.lets ++ "(x" ++ i ++ ", b" ++ i ++ machine ++ ", simp (" ++ tree_laws ++ hints.mir
+    ++ ") steps 50000000)" ++ hints.close_lets
+
 abbrev pub framed_proof : Hints → ℕ → String
 framed_proof hints reg =
     let i = hints.names reg in

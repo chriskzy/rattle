@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+#[unsafe(no_mangle)] pub extern "C" fn dot32(a:u32,b:u32,c:u32,d:u32,e:u32,f:u32,g:u32,h:u32)->u32 {
+ let x=core::intrinsics::wrapping_mul::<u32>(a,b);
+ let y=core::intrinsics::wrapping_mul::<u32>(c,d);
+ let z=core::intrinsics::wrapping_add::<u32>(x,y);
+ let w=core::intrinsics::wrapping_mul::<u32>(e,f);
+ let q=core::intrinsics::wrapping_add::<u32>(z,w);
+ let t=core::intrinsics::wrapping_mul::<u32>(g,h);
+ core::intrinsics::wrapping_add::<u32>(q,t)
+}
+#[unsafe(no_mangle)] pub extern "C" fn dot64(a:u64,b:u64,c:u64,d:u64,e:u64,f:u64,g:u64,h:u64)->u64 {
+ let x=core::intrinsics::wrapping_mul::<u64>(a,b);
+ let y=core::intrinsics::wrapping_mul::<u64>(c,d);
+ let z=core::intrinsics::wrapping_add::<u64>(x,y);
+ let w=core::intrinsics::wrapping_mul::<u64>(e,f);
+ let q=core::intrinsics::wrapping_add::<u64>(z,w);
+ let t=core::intrinsics::wrapping_mul::<u64>(g,h);
+ core::intrinsics::wrapping_add::<u64>(q,t)
+}

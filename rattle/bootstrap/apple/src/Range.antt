@@ -160,3 +160,136 @@ retarget_tail _ _ = none
 abbrev pub coalesce_register_result : Bool → List ℕ → List ℕ
 coalesce_register_result wide code = cond (straight code)
     (elim (retarget_tail wide code) [ some fused ↦ fused | none ↦ code ]) code
+
+-- A chain of ordinary, modulo-word products and sums can use MADD/MSUB
+-- before the terminal result. A discarded product register must be dead:
+-- no unknown instruction, branch, read, or observable return may use it
+-- before overwrite. This recognizes the actual exact register encodings;
+-- the object verifier still independently checks the complete source body.
+abbrev madd_access : List ℕ → Option (ℕ × ℕ × ℕ × ℕ)
+madd_access bytes = do
+  word ← A64.read_word bytes
+  let dest = word % 32
+  let left = word / 32 % 32
+  let right = word / 65536 % 32
+  let acc = word / 1024 % 32
+  let wide = leb (2 ^ 31) word
+  only_if (ltb dest 16 && ltb left 31 && ltb right 31 && ltb acc 31
+      && (matches word (A64.madd_op wide dest left right acc)
+          || matches word (A64.msub_op wide dest left right acc)))
+    (dest, left, right, acc)
+
+abbrev chain_dead : ℕ → List ℕ → Bool
+chain_dead reg [ a, b, c, d ] = matches 0xd65f03c0 [ a, b, c, d ] && not (eqb reg 0)
+chain_dead reg (a ∷ b ∷ c ∷ d ∷ rest) =
+    elim (decode_exact [ a, b, c, d ]) [
+      | some it ↦ not (reads it reg) && (eqb it.dest reg || chain_dead reg rest)
+      | none ↦ elim (madd_access [ a, b, c, d ]) [
+        | some (dest, left, right, acc) ↦ not (eqb left reg || eqb right reg || eqb acc reg)
+            && (eqb dest reg || chain_dead reg rest)
+        | none ↦ false
+      ]
+    ]
+chain_dead _ _ = false
+
+abbrev same_width : Bool → Bool → Bool
+same_width false false = true
+same_width true true = true
+same_width _ _ = false
+
+abbrev chain_pair : Bool → List ℕ → List ℕ → List ℕ → Option (List ℕ)
+chain_pair wide first second tail = do
+  a ← decode_exact first
+  b ← decode_exact second
+  _ ← only_if (same_width wide a.wide && same_width wide b.wide
+      && ltb a.dest 16 && ltb b.dest 16 && ltb a.left 31 && ltb a.right 31
+      && (eqb b.dest a.dest || chain_dead a.dest tail)) tt
+  let acc = cond (eqb b.left a.dest) b.right b.left
+  _ ← only_if (ltb acc 31 && not (eqb acc a.dest)) tt
+  elim a.op [
+    | mul ↦ elim b.op [
+      | add ↦ only_if (eqb b.left a.dest || eqb b.right a.dest)
+          (A64.madd_op wide b.dest a.left a.right acc)
+      | sub ↦ only_if (eqb b.right a.dest)
+          (A64.msub_op wide b.dest a.left a.right acc)
+      | _ ↦ none
+    ]
+    | _ ↦ none
+  ]
+
+abbrev fuse_chain : ℕ → Bool → List ℕ → List ℕ
+fuse_chain zero _ bytes = bytes
+fuse_chain (suc fuel) wide (a ∷ b ∷ c ∷ d ∷ e ∷ f ∷ g ∷ h ∷ tail) =
+  elim (chain_pair wide [ a, b, c, d ] [ e, f, g, h ] tail) [
+    | some fused ↦ fused ++ fuse_chain fuel wide tail
+    | none ↦ [ a, b, c, d ] ++ fuse_chain fuel wide (e ∷ f ∷ g ∷ h ∷ tail)
+  ]
+fuse_chain _ _ bytes = bytes
+
+abbrev pub fuse_madd_chain : Bool → List ℕ → List ℕ
+fuse_madd_chain wide bytes = cond (straight bytes) (fuse_chain (length bytes) wide bytes) bytes
+
+-- Optional latency schedule of a whole four-product dot leaf. All the
+-- multiplicands must still be original ABI inputs: no earlier result may
+-- have clobbered a subsequently used operand. The only live result is w0/x0.
+-- This is a reassociation of modulo-width addition, not a floating fusion.
+abbrev original_pair : ℕ → ℕ → List ℕ → Bool
+original_pair left right [] = ltb left 8 && ltb right 8
+original_pair left right (reg ∷ rest) =
+    not (eqb reg left || eqb reg right) && original_pair left right rest
+
+abbrev madd_exact : Bool → List ℕ → Option (ℕ × ℕ × ℕ × ℕ)
+madd_exact wide bytes = do
+  (dest, left, right, acc) ← madd_access bytes
+  word ← A64.read_word bytes
+  only_if (matches word (A64.madd_op wide dest left right acc)) (dest, left, right, acc)
+
+-- Return the input operands only after establishing that the accumulator
+-- chain is exact, and no overwritten ABI input is observed by later products.
+abbrev dot4_exact : Bool → List ℕ → Option (List ℕ)
+dot4_exact wide [ a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t ] = do
+  first ← decode_exact [ a,b,c,d ]
+  _ ← only_if (same_width wide first.wide && original_pair first.left first.right []
+      && elim first.op [ mul ↦ true | _ ↦ false ]) tt
+  (dest2, left2, right2, acc2) ← madd_exact wide [ e,f,g,h ]
+  (dest3, left3, right3, acc3) ← madd_exact wide [ i,j,k,l ]
+  (dest4, left4, right4, acc4) ← madd_exact wide [ m,n,o,p ]
+  _ ← only_if (eqb acc2 first.dest && eqb acc3 dest2 && eqb acc4 dest3 && eqb dest4 0
+      && original_pair left2 right2 [ first.dest ]
+      && original_pair left3 right3 [ first.dest, dest2 ]
+      && original_pair left4 right4 [ first.dest, dest2, dest3 ]
+      && matches 0xd65f03c0 [ q,r,s,t ]) tt
+  some [ first.left, first.right, left2, right2, left3, right3, left4, right4 ]
+dot4_exact _ _ = none
+
+abbrev dot4_inputs : Bool → List ℕ → Option (List ℕ)
+dot4_inputs wide [ a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x ] = do
+  (dest, left, right, acc) ← madd_exact wide [ m,n,o,p ]
+  move ← A64.read_word [ q,r,s,t ]
+  _ ← only_if (matches move (A64.move wide 0 dest)) tt
+  dot4_exact wide ([ a,b,c,d,e,f,g,h,i,j,k,l ] ++ A64.madd_op wide 0 left right acc ++ [ u,v,w,x ])
+dot4_inputs wide bytes = dot4_exact wide bytes
+
+abbrev pub reassociate_inputs : Bool → List ℕ → Option (List ℕ)
+reassociate_inputs wide bytes =
+    dot4_inputs wide (fuse_madd_chain wide (specialize 3 (specialize 2 (specialize 1 bytes))))
+
+abbrev pub is_late_dot : List ℕ → Bool
+is_late_dot [ a,b,c,d,e,f,g,h ] = (eqb a 0 || eqb b 0) && not (eqb c 0 || eqb d 0
+      || eqb e 0 || eqb f 0 || eqb g 0 || eqb h 0)
+is_late_dot _ = false
+
+abbrev balance_dot4 : Bool → List ℕ → Option (List ℕ)
+balance_dot4 wide bytes = do
+  inputs ← dot4_inputs wide bytes
+  elim inputs [
+    | [ a,b,c,d,e,f,g,h ] ↦ some (cond (is_late_dot [ a,b,c,d,e,f,g,h ])
+      (A64.mul_op wide 8 c d ++ A64.madd_op wide 8 e f 8
+        ++ A64.madd_op wide 8 g h 8 ++ A64.madd_op wide 0 a b 8 ++ A64.ret)
+      (A64.mul_op wide 8 a b ++ A64.mul_op wide 9 e f
+        ++ A64.madd_op wide 8 c d 8 ++ A64.madd_op wide 9 g h 9
+        ++ A64.add_op wide 0 8 9 ++ A64.ret))
+    | _ ↦ none
+  ]
+abbrev pub balance_madd_chain : Bool → List ℕ → List ℕ
+balance_madd_chain wide bytes = elim (balance_dot4 wide bytes) [ some candidate ↦ candidate | none ↦ bytes ]

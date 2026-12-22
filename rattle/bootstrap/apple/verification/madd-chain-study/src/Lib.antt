@@ -1,0 +1,128 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ
+use RattleApple.Arm64 as A
+use RattleApple.Range as R
+use RattleApple.Scalar as S
+from RattleApple.Word use k_int
+from RattleLanguage.Syntax use i32, u32, u64
+from std.Bool use false, true
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use some
+from std.Path use ◌≡◌, refl
+
+abbrev dot : List ℕ
+dot = A.mul_op false 8 0 1 ++ A.mul_op false 0 2 3 ++ A.add_op false 1 8 0
+    ++ A.mul_op false 0 4 5 ++ A.add_op false 2 1 0 ++ A.madd_op false 0 6 7 2 ++ A.ret
+abbrev fused_dot : List ℕ
+fused_dot = A.mul_op false 8 0 1 ++ A.madd_op false 1 2 3 8
+    ++ A.madd_op false 2 4 5 1 ++ A.madd_op false 0 6 7 2 ++ A.ret
+pub whole_chain : R.fuse_madd_chain false dot ≡ fused_dot
+whole_chain = refl
+
+abbrev live : List ℕ
+live = A.mul_op false 3 0 1 ++ A.add_op false 4 2 3 ++ A.add_op false 0 4 3 ++ A.ret
+pub live_product_kept : R.fuse_madd_chain false live ≡ live
+live_product_kept = refl
+
+abbrev live_madd : List ℕ
+live_madd = A.mul_op false 3 0 1 ++ A.add_op false 4 2 3 ++ A.madd_op false 0 0 1 3 ++ A.ret
+pub madd_acc_use_kept : R.fuse_madd_chain false live_madd ≡ live_madd
+madd_acc_use_kept = refl
+
+abbrev live_msub : List ℕ
+live_msub = A.mul_op false 3 0 1 ++ A.add_op false 4 2 3 ++ A.msub_op false 0 3 1 4 ++ A.ret
+pub msub_mul_use_kept : R.fuse_madd_chain false live_msub ≡ live_msub
+msub_mul_use_kept = refl
+
+abbrev overwritten : List ℕ
+overwritten = A.mul_op false 3 0 1 ++ A.add_op false 4 2 3 ++ A.madd_op false 3 0 1 4 ++ A.move false 0 3 ++ A.ret
+pub dead_after_overwrite : R.fuse_madd_chain false overwritten ≡ A.madd_op false 4 0 1 2 ++ A.madd_op false 3 0 1 4 ++ A.move false 0 3 ++ A.ret
+dead_after_overwrite = refl
+
+abbrev dup : List ℕ
+dup = A.mul_op false 3 0 1 ++ A.add_op false 0 3 3 ++ A.ret
+pub duplicate_kept : R.fuse_madd_chain false dup ≡ dup
+duplicate_kept = refl
+
+abbrev wrong_sub : List ℕ
+wrong_sub = A.mul_op false 3 0 1 ++ A.sub_op false 4 3 2 ++ A.move false 0 4 ++ A.ret
+pub wrong_sub_kept : R.fuse_madd_chain false wrong_sub ≡ wrong_sub
+wrong_sub_kept = refl
+
+abbrev sub : List ℕ
+sub = A.mul_op false 3 0 1 ++ A.sub_op false 4 2 3 ++ A.move false 0 4 ++ A.ret
+pub sub_fused : R.fuse_madd_chain false sub ≡ A.msub_op false 4 0 1 2 ++ A.move false 0 4 ++ A.ret
+sub_fused = refl
+
+abbrev width : List ℕ
+width = A.mul_op true 3 0 1 ++ A.add_op false 4 2 3 ++ A.move false 0 4 ++ A.ret
+pub wrong_width_kept : R.fuse_madd_chain false width ≡ width
+wrong_width_kept = refl
+
+abbrev branch : List ℕ
+branch = A.mul_op false 3 0 1 ++ A.add_op false 4 2 3 ++ A.word_bytes 0x14000001 ++ A.move false 0 4 ++ A.ret
+pub branch_kept : R.fuse_madd_chain false branch ≡ branch
+branch_kept = refl
+
+abbrev saved : List ℕ
+saved = A.mul_op false 16 0 1 ++ A.add_op false 4 2 16 ++ A.move false 0 4 ++ A.ret
+pub saved_register_kept : R.fuse_madd_chain false saved ≡ saved
+saved_register_kept = refl
+
+abbrev return_use : List ℕ
+return_use = A.mul_op false 0 1 2 ++ A.add_op false 4 3 0 ++ A.ret
+pub return_reg_kept : R.fuse_madd_chain false return_use ≡ return_use
+return_reg_kept = refl
+
+abbrev independent_return : List ℕ
+independent_return = A.mul_op false 3 0 1 ++ A.add_op false 4 2 3 ++ A.move false 0 5 ++ A.ret
+pub independent_return_kept : R.fuse_madd_chain false independent_return ≡ A.madd_op false 4 0 1 2 ++ A.move false 0 5 ++ A.ret
+independent_return_kept = refl
+
+pub signed_kept : S.fuse_export_madd_chain (some (k_int i32)) dot ≡ dot
+signed_kept = refl
+
+abbrev late : List ℕ
+late = A.mul_op false 8 2 3 ++ A.madd_op false 8 4 5 8 ++ A.madd_op false 8 6 7 8
+    ++ A.madd_op false 0 0 1 8 ++ A.ret
+pub late_exact : R.balance_madd_chain false fused_dot ≡ late
+late_exact = refl
+
+abbrev balanced_input : List ℕ
+balanced_input = A.mul_op false 8 2 3 ++ A.madd_op false 1 0 1 8
+    ++ A.madd_op false 2 4 5 1 ++ A.madd_op false 0 6 7 2 ++ A.ret
+abbrev balanced : List ℕ
+balanced = A.mul_op false 8 2 3 ++ A.mul_op false 9 4 5 ++ A.madd_op false 8 0 1 8
+    ++ A.madd_op false 9 6 7 9 ++ A.add_op false 0 8 9 ++ A.ret
+pub balance_exact : R.balance_madd_chain false balanced_input ≡ balanced
+balance_exact = refl
+
+abbrev repeated_first : List ℕ
+repeated_first = A.mul_op false 8 0 1 ++ A.madd_op false 1 0 3 8
+    ++ A.madd_op false 2 4 5 1 ++ A.madd_op false 0 6 7 2 ++ A.ret
+pub repeated_x0_not_late : R.is_late_dot [ 0,1,0,3,4,5,6,7 ] ≡ false
+repeated_x0_not_late = refl
+
+abbrev moved_return : List ℕ
+moved_return = A.mul_op false 8 0 1 ++ A.madd_op false 1 2 3 8
+    ++ A.madd_op false 2 4 5 1 ++ A.madd_op false 9 6 7 2 ++ A.move false 0 9 ++ A.ret
+pub moved_return_late : R.balance_madd_chain false moved_return ≡ late
+moved_return_late = refl
+
+abbrev wrong_return : List ℕ
+wrong_return = A.mul_op false 8 0 1 ++ A.madd_op false 1 2 3 8
+    ++ A.madd_op false 2 4 5 1 ++ A.madd_op false 9 6 7 2 ++ A.move false 0 4 ++ A.ret
+pub wrong_return_kept : R.balance_madd_chain false wrong_return ≡ wrong_return
+wrong_return_kept = refl
+
+abbrev clobber : List ℕ
+clobber = A.mul_op false 8 0 1 ++ A.madd_op false 1 2 3 8
+    ++ A.madd_op false 2 1 5 1 ++ A.madd_op false 0 6 7 2 ++ A.ret
+pub clobbered_operand_kept : R.balance_madd_chain false clobber ≡ clobber
+clobbered_operand_kept = refl
+
+abbrev subtract_chain : List ℕ
+subtract_chain = A.mul_op false 8 0 1 ++ A.msub_op false 1 2 3 8
+    ++ A.madd_op false 2 4 5 1 ++ A.madd_op false 0 6 7 2 ++ A.ret
+pub subtract_chain_kept : R.balance_madd_chain false subtract_chain ≡ subtract_chain
+subtract_chain_kept = refl

@@ -2070,7 +2070,12 @@ emit_ret_reg kind reg after =
     let move = cond (eqb reg 0) [] (Arm64.move wide 0 reg) in
     let proof : String = elim after.hints [
       | none ↦ "λ _. refl"
-      | some h ↦ Word.proof h (some (kind, reg))
+      | some h ↦ cond (after.prefer_latency && (eqb_kind kind (k_int u32) || eqb_kind kind (k_int u64)))
+          (elim (Range.reassociate_inputs wide (flatten_chunks after.chunks ++ move ++ Arm64.ret)) [
+            | some inputs ↦ Word.reassociate_proof h reg (cond (Range.is_late_dot inputs)
+                  (Word.dot_rotation_hint kind inputs) "")
+            | none ↦ Word.proof h (some (kind, reg))
+          ]) (Word.proof h (some (kind, reg)))
     ] in
     some (append_code after (move ++ Arm64.ret), proof, after.budget, after.used_getpid,
       after.used_syscall)
@@ -2364,6 +2369,15 @@ fuse_export_madd (some kind) code =
       (elim (fuse_madd_tail (kind_is_wide kind) code) [ some fused ↦ fused | none ↦ code ]) code
 fuse_export_madd none code = code
 
+-- Keep the terminal-only rule distinct from the liveness-proved interior
+-- rule: the latter may preserve an intentionally independent return even
+-- when the terminal matcher refuses a wrong ABI return move.
+abbrev pub fuse_export_madd_chain : Option ScalarKind → List ℕ → List ℕ
+fuse_export_madd_chain (some kind) code =
+    cond (eqb_kind kind (k_int u32) || eqb_kind kind (k_int u64))
+      (Range.fuse_madd_chain (kind_is_wide kind) code) code
+fuse_export_madd_chain none code = code
+
 abbrev pub coalesce_latency_export_return : Option ScalarKind → List ℕ → List ℕ
 coalesce_latency_export_return result code = elim (retarget_magic_return result code) [
   | some optimized ↦ optimized
@@ -2464,10 +2478,16 @@ compile_export_policy prefer_latency program depth entry = do
       params = params;
       result = result;
       code = let ranged = Range.specialize 3 (Range.specialize 2 (Range.specialize 1 (flatten_chunks chunks))) in
-        let final = coalesce_alu_result result (fuse_export_madd result (cond prefer_latency
-          (coalesce_latency_export_return result ranged)
-          (coalesce_export_return result ranged))) in
-        let shifted = cond prefer_latency (Bitwise.fuse_shifts final) final in
+        let final = coalesce_alu_result result (fuse_export_madd_chain result
+          (fuse_export_madd result (cond prefer_latency
+            (coalesce_latency_export_return result ranged)
+            (coalesce_export_return result ranged)))) in
+        let balanced = cond prefer_latency (elim result [
+          | some kind ↦ cond (eqb_kind kind (k_int u32) || eqb_kind kind (k_int u64))
+              (Range.balance_madd_chain (kind_is_wide kind) final) final
+          | none ↦ final
+          ]) final in
+        let shifted = cond prefer_latency (Bitwise.fuse_shifts balanced) balanced in
         coalesce_literal_shift_return result
           (coalesce_rotate_return params result (cond prefer_latency (coalesce_signed_power_return result shifted) shifted));
       hint = proof;
