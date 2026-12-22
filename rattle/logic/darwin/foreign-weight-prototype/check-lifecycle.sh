@@ -116,7 +116,8 @@ src="$root/rattle/compiler/backend/refinement/darwin/src/FileBackedMemory.antt"
 mutant="$out/proof-mutant/src/FileBackedMemory.antt"
 sed 's/new_block (file_pages generation)/new_block RattleMemory.Memory.pages/' "$src" > "$mutant"
 # Fully qualify via a local import, so this is a semantic mutation, not a missing name.
-sed -i '' 's/deallocate, file_pages,/deallocate, pages, file_pages,/;s/new_block RattleMemory.Memory.pages/new_block pages/' "$mutant"
+sed 's/deallocate, file_pages,/deallocate, pages, file_pages,/;s/new_block RattleMemory.Memory.pages/new_block pages/' "$mutant" > "$mutant.tmp"
+mv "$mutant.tmp" "$mutant"
 if "$ANTT" check --no-cache "$mutant" > "$out/proof-mutant.log" 2>&1; then
     echo 'accepted anonymous kind mutation' >&2; exit 1
 fi
