@@ -250,3 +250,29 @@ executed. For this source test qualification an expected exit code is
 required (default37). This is an offline optional optimizer replay, not
 a production compiler selection or an independent proof of Stage0's
 unproved high-level source-to-MIR translation.
+
+### Independent native qualification
+
+Two rotating 24-measured-sample arms per workload, same M4 host, same
+backend and original generated Stage0 source; all selected candidates
+passed the cold whole-program Darwin safety transfer (3/0/0) and linked
+image (9/0/0), no stubs, signed actual native executable exit37.
+
+| source | baseline medians ms | automatic full medians ms | matched Rust medians ms | nonpadding text |
+|---|---:|---:|---:|---:|
+| strict F64→F32 narrowing | 10.582 / 10.759 | 9.965 / 9.847 | 3.388 / 3.366 | 3838→3385 |
+| strict F32/64 sqrt | 10.277 / 10.384 | 9.697 / 9.602 | 3.637 / 3.756 | 4297→3740 |
+
+Narrowing wall time reduced 5.8% / 8.5%, sqrt 5.6% / 7.5%.
+The independent narrowing promotion-only variant measured 10.383 /
+10.295 ms. Matched Rust remains faster, and these are launch-inclusive
+elapsed times rather than isolated operation latencies. FCVT22 and
+FSQRT26 instruction counts are unchanged; fewer memory operations and
+home materializations drive these improvements. Full raw timing samples
+and mnemonic counts are retained in generic-*-timings.json.
+
+SHA256 of linked baseline and full candidates respectively:
+narrowing d2d22de50a56d07bfc69807cf9704f01b7518ffad37bcc36ed1c9770ad4bd4c6
+and 143d768c140b1ea8ac521c237d45b6277cd19ae02a954e13845b986285bac663;
+sqrt d802bf1ed0df6a54be6060653289193ef6d648697b55b0196e1781eceb4b3bfb
+and a6484aaedcc48578ea9eb259608201efb628807e0f9cb8bff69b5917b99386b4.
