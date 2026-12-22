@@ -202,3 +202,37 @@ This is a kernel, not the complete Adler program. **New stronger** equivalent
 Rust delayed-lane experiment (~297ns at width40) is much faster still;
 not at overall strongest parity. Work on exact SIMD lane algebra/codegen
 continues. See [source and machine study](adler-mir-study/README.md).
+
+## 22:33 UTC overnight gap-first checkpoint (through 08:00)
+
+Owner priority: close gaps against strongest optimized Rust and the native
+x86-64 Rattle capability set first, then rank ten further gain routes using the
+original 60% potential / 40% engineering feasibility rubric. No result is a
+global parity claim. Exact current draft head before this ledger is `7d0a3f589`.
+Current strongly controlled source workloads outrank isolated leaf wins:
+
+| Gap | Current evidence | Next acceptance test |
+|---|---|---|
+| Stack traffic / frozen scalar FP | Native pointer forwarding is repeatably faster; generic offline MIR sequence improves full FP while best Rust still leads by >4× | Actual source-selected scalar promotion, proved local lifetime/non-escape, loop live-in/out and backedge, compare bit-exact strict FMA/casts and full Rust |
+| Packed arithmetic / buffers | Verified i32/u32 packed casts and exact packed reduction/assembly studies do not imply whole-loop parity | Reuse architecture-neutral `Promote`; vector region fusion and no observable intermediate copy, scalar tail and alias rejection, compare vectorized Rust |
+| Integer shifted operands | Strict object guarded immediates/div by const and periodic masks exist; nested Stage0 shift + ADD/SUB often uses separate instructions | Generalized shifted-register operand path with exact width, guards, overflow/flags, whole source A/B and optimized Rust |
+| Adler delayed lanes | Exact opt-in mode3 source-selected four-lane object, 1731.94 ns at count5552 vs prior grouped1851.37; Rust width4 1293.51, strongest width40 299.00 | Exact full-model wide schedule, compare strongest Rust40 at5552 and65535, test tails and preserved ABI |
+| Cached read/allocator | Current signed arena CPU6.783→1.933ms for 4MiB logical vs Rust scratch4.628/arena0.144; native preadv CPU14.498→10.249 vs Rust6.076; owning pair plan CPU10.126→8.877 vs matched Rust5.889 | Reduce verified hot descriptor and allocation/stack copies, same bytes and same syscalls, strongest equally batched Rust; no physical storage claim |
+| Full x86-64 Linux feature gaps | Native self-hosted O3, complete std/contracts/threads and general FFI/mmap not ported | Follow `lean-arithmetic-study/PORT-MATRIX.md`, real native source and verified ARM lowering, no target-string shortcut |
+
+The original four approaches remain scoped: reciprocal division improved dependent
+latency 31–34% with independent throughput tradeoffs and a selective path;
+integer fusion ~8% on the tested affine path; range narrowing ~25% on its
+matched scalar case; verified fixed-iteration closed form ~503x vs retained
+Rattled loop, matched Rust closed form. These are not full compiler passes.
+New #5–7 overnight lanes explicitly target NEON operation/temporary fusion,
+full-loop register/constant residency and independent scheduling, and exact
+shifted operand/shift-add/mask folding. Consult primary design references
+[LLVM loop and SLP vectorization](https://llvm.org/docs/Vectorizers.html) for
+cost model, dependency and tail handling; [Apple Accelerate](https://developer.apple.com/accelerate/)
+for a separate native array/linear algebra control where contracts permit. A
+fused vector operation requires exact semantic/rounding equivalence or an
+explicit separately qualified numerical tolerance; not proof by library call.
+No ranking of the additional ten is represented as completed while these gaps
+remain. For every returned result, compare its actual strongest matched control,
+preserve failures, then select the next gap or smaller proof-directed remedy.
