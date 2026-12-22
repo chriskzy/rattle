@@ -130,3 +130,9 @@ The mode6 trace now uses `StraightSegment.antt`: a generic byte-bound cell with 
 `RATTLE_ADLER_WHOLE_CHECK=1` optionally checks the complete generated proof project in one cold AnTT invocation. Every expected local module and exact declaration receipt must appear, with zero rejects/holes and a matching aggregate inventory. Default per-module cold gate remains unchanged. This uses no cache, skipped modules, unsafe axioms, or relaxed proof limits. Optional `RATTLE_ADLER_PROOF_JOBS` is a positive thread count (default1).
 
 Current generated mode5 proof: 25 local modules,1,479 declarations,0 not admitted,0 holes; 43 libraries and1,207 modules checked in43.74s wall versus89s sequential per-file receipt interval. Generated compact mode6: 32 modules,1,663 declarations,0 rejected/holes,46.029s cold check vs128s prior per-file receipt interval (2.78× lower wall duration for this phase). The actual fresh source-selected mode6 artifact was byte-identical. Negative full-project check of changed UDOT bytes and a separate typed but semantically false theorem in a local unused module refused, exit1. This is verification/build throughput, not runtime execution speed.
+
+Integrated fork requalification (2026-12-22 23:04 UTC): exact actual frontend
+entry171, whole cold proof 32 local modules, 1,663 admitted, zero rejected or
+holes (46.993s), mode6 object SHA256
+`04731742391016bdc24ffdcef13a99ca6d8f622e99f9c906bf8f6a51be8627c3`, identical
+to the independently timed object. Opt-in unchanged; no general Rust win.
