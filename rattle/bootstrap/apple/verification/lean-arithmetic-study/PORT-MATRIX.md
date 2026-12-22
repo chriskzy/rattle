@@ -17,15 +17,15 @@ on each host as well as absolute time on suitable matched hardware.
 | MIR optimizer | `compiler/backend/passes/{quick-specialize,optimize,common}` | Mostly architecture-neutral; reuse specialize/resolve/inline/propagate/promote/control/split, retain fallback and derivation theorem. Wire real Apple O3 path. |
 | ABI and register allocation | `compiler/backend/codegen/{quick,optimizing,baseline}`, `abi` | Verified scalar leaf and reference framed code; broader allocator, spills, aggregates, indirect calls and stack contracts unresolved. |
 | ARM64 instructions | `compiler/backend/refinement/arm64`, `bootstrap/apple/src` | Immediate ALU, integer operations, cost-aware terminal register forwarding and integer MADD/MSUB fusion verified on tested source kernels; generic instruction coverage remains incomplete. |
-| Long loops/reductions | `passes/optimize`, proof/derivation | `loop-prefix-study` proves machine prefix composition and exact MIR for one fixed-count loop; opt-in compilation emits two instructions, verifies exact bytes, and rejects changed source/artifacts. General recognition and compositional loop families remain open; no blind fuel-cap increases. |
+| Long loops/reductions | `passes/optimize`, proof/derivation | `loop-prefix-study` proves machine prefix composition and exact MIR for one fixed-count loop; opt-in compilation emits two instructions. Three positive-stride parameter instances verify complete MIR and exact bytes, including after unrelated core definitions changed; unsupported recurrence shapes and altered artifacts refuse. General loop recognition remains open; no blind fuel-cap increases. |
 | Integer ops | `library/core/src/num`, `intrinsics`, `simd` | 32/64-bit immediate add/sub/mul, range specialization and selected power-of-two div/rem approach or match Rust on matched scalar kernels. Opt-in reciprocal u32 improves dependent latency 31–34% but not all independent throughput. Opt-in signed power-of-two bias/shift/remainder family is verified on 48 specialized and 16 fallback exports; dependent 25–33% faster than parent, Rust still faster. Generic and dynamic division and larger workload evidence remain open. |
 | Bitwise/compare/casts | `library/core/src/simd/{casts,cmp,exact}` | Existing scalar subset; Lean candidates for bitwise, rotate, min, casts. Differential boundary tests; finish packed float casts. |
-| Float | `logic/semantics/ieee`, `simd/floats.rt`, `intrinsics` | FP16 exact conversion studies; strict signed/unsigned i32→f32 and packed i32/u32×4→f32 now source-lowered and verified on native signed Mach-O. All eight scalar integer-to-FP32/64 ISA forms match Rust leaf instructions and independent status-bit oracle; six remaining scalar source forms, FP16 operations and fused arithmetic incomplete. Source benchmark remains 25× behind Rust due to stack homes, so source parity is not achieved. Test all binary16 encodings, rounding, NaNs, subnormals, signed zeros; no reassociation under strict IEEE. |
+| Float | `logic/semantics/ieee`, `simd/floats.rt`, `intrinsics` | FP16 exact conversion studies; all eight strict signed/unsigned 32/64-bit integer→FP32/64 forms and packed i32/u32×4→f32 now source-lowered and verified on native signed Mach-O. All eight scalar integer-to-FP32/64 ISA forms match Rust leaf instructions and independent status-bit oracle; FP16 source arithmetic and fused floating-point math remain incomplete. Source benchmark remains 25× behind Rust due to stack homes, so source parity is not achieved. Test all binary16 encodings, rounding, NaNs, subnormals, signed zeros; no reassociation under strict IEEE. |
 | SIMD/NEON & matrix | `library/core/src/simd`, O3 x86 vector lowering | NEON availability alone not source support; port verified lane arithmetic/casts, horizontal reductions, dot/GEMM tiles and feature dispatch. Measure against Rust/Accelerate and exact vs permitted numerical contracts. |
 | Linker and runtime | `compiler/backend/{object,link,runtime}`, `reference/stage0` | Mach-O linking/ad-hoc signing; native signed Stage0 source file/pipe I/O tests passed (open/openat/read/pread/pwrite/lseek/ftruncate/fsync/dup/pipe). Full libc/syscalls, dynamic linking and broad error/ABI semantics remain open. |
-| Heap/arena | `library/{heap,arena,bump,alloc}` | Native signed anonymous page allocation/release smoke passed: alignment, zero-fill, separate ownership, remap refusal preserves contents, and reallocation. Full heap/arena integration, growth and throughput remain open. |
-| Mmap and FFI | `logic/foreign`, `logic/assembly`, platform contracts | Prior typed proof prototypes not full production implementation. Preserve ownership/lifetime, mapping identity and sync foreign-call contracts. |
-| Threads/atomics | `compiler/backend/passes/atomics`, `refinement/threads`, `library/os` | Linux contract implementation; Darwin synchronization, memory order, TLS, atomics and scheduler proof work missing. |
+| Heap/arena | `library/{heap,arena,bump,alloc}` | Native signed anonymous page allocation/release smoke passed: alignment, zero-fill, separate ownership, remap refusal preserves contents, and reallocation. Portable copy-resize growth/shrink verified; full heap/arena integration, native remap/zero-copy and throughput remain open. |
+| Mmap and FFI | `logic/foreign`, `logic/assembly`, platform contracts | Anonymous mmap rejects file-backed/wrong-shape requests; owned read-only snapshot API uses bounded pread into anonymous backing, with EOF/errno/offset/isolation checks. True zero-copy file mapping and general FFI remain unimplemented. Preserve ownership/lifetime, mapping identity and sync foreign-call contracts. |
+| Threads/atomics | `compiler/backend/passes/atomics`, `refinement/threads`, `library/os` | Native ARM64 atomic leaf encodings and 260,000 execution checks verified, bounded history/age-zero source-world coupling studies passed 58 declarations. General concurrent coupling, source compiler atomic lowering, Darwin TLS/scheduler still missing. |
 | Whole-program/PGO | `compiler/backend/build`, `optimize`, `tools/profile` | Reuse proof-preserving specialization and profiling choices; profile collection and Mac O3 not wired. Stale profiles affect speed, not correctness. |
 | Test/benchmark | Linux tests/checks, Apple `bootstrap/apple/check.sh` | Exact combined revision 462b2c483 passed 30 source/object/linked proof checks and eight native checks. Native Stage0 file/pipe and memory smoke each passed zero stubs/skips. Add source corpus, full self-host, matrix, alloc, codec workloads and comparable Linux/Rust controls. |
 
@@ -40,3 +40,34 @@ on each host as well as absolute time on suitable matched hardware.
    or predeclared tolerance and comparable CPU conditions.
 4. Investigate paths to beat Rust/Linux using independently proved arithmetic
    alternatives and profile-guided selection, not cherry-picked throughput.
+
+## Full compiler versus native Stage0
+
+Source audit on 22 December 2026 (the Apple Stage0 experiments do not change these gates):
+- 244 compiler .rt files explicitly declare only `x86_64-linux`; this includes
+  CLI/bootstrap, resolver, MIR, prover, backend build and codegen crates. Some
+  may be portable after an audit, so this is not a count of 244 independent
+  defects. Relaxing target declarations alone is not equivalent to porting.
+- The full baseline compiler's prologue uses x86 RSP/RBP and its machine
+  generator; 43 codegen .rt files reference RSP/RBP/RAX. Reuse generic MIR
+  rewrite/planning and proofs, not x86 instruction encodings.
+- The existing native CLI bootstrap builds one crate at a time, reads/writes
+  compiler artifacts through std, and depends on pool and generated ABI
+  tables. `bootstrap/steps.sh` selects Linux via `/proc/meminfo`,
+  `nproc`, and the default Stage0 target. Full core/std, heap, TLS, thread
+  synchronization (futex/atomic contracts), IO and process operations need
+  a platform adapter rather than a target-string change.
+- The repository's documented native bootstrap requires stage 1 reference
+  compilation, stage 2 full compiler, stage 3 dev and stage 4/5 O3 fixed-point
+  byte comparison. Its reference README estimates about two hours on 12
+  cores for the existing Linux compiler. An Apple source executable with
+  checked assembly and Mach-O proof is not a self-hosted full O3 compiler.
+
+Next milestones: (1) audited portable core subset plus Darwin source runtime
+and allocator; (2) source-level contract/atomic/thread effects and host
+dependency adapter; (3) bridge architecture-neutral MIR rewrites and proof
+derivations into an actual ARM64 generator with verified register/spill/ABI
+and Mach-O linking; (4) native bootstrap command and staged equivalence
+check; (5) representative Rust/Linux matched end-to-end performance study.
+Track each prerequisite independently; the verified scalar and runtime work
+on this branch advances (1) and selected parts of (3), not (4).
