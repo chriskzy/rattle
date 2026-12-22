@@ -15,6 +15,9 @@ with tempfile.TemporaryDirectory(prefix='range-specialization-mutants-') as dire
         ('liveness', '&& (eqb b.dest a.dest || dead a.dest tail)', '', 'live_later_kept'),
         ('range', 'low_consumer || (leb 3 mode && known a.left)', 'low_consumer || leb 3 mode', 'no_range_kept'),
         ('straight', 'cond (straight bytes) (scan (length bytes) mode (λ _. false) bytes) bytes', '(scan (length bytes) mode (λ _. false) bytes)', 'branch_overwrite_kept'),
+        ('tail_source', '&& eqb move.dest 0 && eqb move.left producer.dest', '&& eqb move.dest 0', 'tail_wrong_move_kept'),
+        ('tail_width', '&& ((wide && producer.wide && move.wide) || (not wide && not producer.wide && not move.wide))', '', 'tail_wrong_width_kept'),
+        ('tail_straight', 'coalesce_register_result wide code = cond (straight code)', 'coalesce_register_result wide code = cond true', 'tail_branch_kept'),
     ]:
         assert source.count(before) == 1
         root = Path(directory) / name

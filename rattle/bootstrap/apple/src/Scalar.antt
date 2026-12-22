@@ -2082,6 +2082,14 @@ coalesce_latency_export_return result code = elim (retarget_magic_return result 
   | none ↦ coalesce_export_return result code
 ]
 
+-- This is deliberately the last leaf peephole, after compound arithmetic
+-- fusion. Only unsigned full-word return kinds participate.
+abbrev coalesce_alu_result : Option ScalarKind → List ℕ → List ℕ
+coalesce_alu_result (some kind) code =
+    cond (eqb_kind kind (k_int u32) || eqb_kind kind (k_int u64))
+      (Range.coalesce_register_result (kind_is_wide kind) code) code
+coalesce_alu_result none code = code
+
 pub compile_export_policy : Bool → Program → ℕ → FunctionId → Option ExportResult
 compile_export_policy prefer_latency program depth entry = do
   f ← program.functions entry
@@ -2126,9 +2134,9 @@ compile_export_policy prefer_latency program depth entry = do
       params = params;
       result = result;
       code = let ranged = Range.specialize 3 (Range.specialize 2 (Range.specialize 1 (flatten_chunks chunks))) in
-        fuse_export_madd result (cond prefer_latency
+        coalesce_alu_result result (fuse_export_madd result (cond prefer_latency
           (coalesce_latency_export_return result ranged)
-          (coalesce_export_return result ranged));
+          (coalesce_export_return result ranged)));
       hint = proof;
       exhaustive = false;
     })

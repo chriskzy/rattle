@@ -66,3 +66,43 @@ abbrev branch_after_overwrite : List ℕ
 branch_after_overwrite = A64.move false 1 2 ++ A64.add_op false 1 1 3 ++ A64.word_bytes 0x14000001 ++ A64.move false 0 1 ++ A64.ret
 pub branch_overwrite_kept : R.specialize 3 branch_after_overwrite ≡ branch_after_overwrite
 branch_overwrite_kept = refl
+
+-- Terminal ALU retarget after compound arithmetic fusion. Whole leaf and
+-- exact result move required; no rewrite of prefix or non-ALU produce.
+pub tail_word_mul : R.coalesce_register_result false
+    (A64.mul_op false 2 0 1 ++ A64.move false 0 2 ++ A64.ret) ≡ A64.mul_op false 0 0 1 ++ A64.ret
+tail_word_mul = refl
+pub tail_wide_mul : R.coalesce_register_result true
+    (A64.add_op false 3 0 1 ++ A64.mul_op true 2 3 1 ++ A64.move true 0 2 ++ A64.ret) ≡
+    A64.add_op false 3 0 1 ++ A64.mul_op true 0 3 1 ++ A64.ret
+tail_wide_mul = refl
+pub tail_sub_alias : R.coalesce_register_result false
+    (A64.sub_op false 2 0 2 ++ A64.move false 0 2 ++ A64.ret) ≡ A64.sub_op false 0 0 2 ++ A64.ret
+tail_sub_alias = refl
+pub tail_add_alias : R.coalesce_register_result false
+    (A64.add_op false 2 2 0 ++ A64.move false 0 2 ++ A64.ret) ≡ A64.add_op false 0 2 0 ++ A64.ret
+tail_add_alias = refl
+abbrev tail_wrong_move : List ℕ
+tail_wrong_move = A64.mul_op false 2 0 1 ++ A64.move false 0 3 ++ A64.ret
+pub tail_wrong_move_kept : R.coalesce_register_result false tail_wrong_move ≡ tail_wrong_move
+tail_wrong_move_kept = refl
+abbrev tail_wrong_width : List ℕ
+tail_wrong_width = A64.mul_op true 2 0 1 ++ A64.move false 0 2 ++ A64.ret
+pub tail_wrong_width_kept : R.coalesce_register_result true tail_wrong_width ≡ tail_wrong_width
+tail_wrong_width_kept = refl
+abbrev tail_wrong_kind : List ℕ
+tail_wrong_kind = A64.mul_op false 2 0 1 ++ A64.move false 0 2 ++ A64.ret
+pub tail_wrong_kind_kept : R.coalesce_register_result true tail_wrong_kind ≡ tail_wrong_kind
+tail_wrong_kind_kept = refl
+abbrev tail_copy : List ℕ
+tail_copy = A64.move false 2 1 ++ A64.move false 0 2 ++ A64.ret
+pub tail_copy_kept : R.coalesce_register_result false tail_copy ≡ tail_copy
+tail_copy_kept = refl
+abbrev tail_branch : List ℕ
+tail_branch = A64.word_bytes 0x14000001 ++ A64.mul_op false 2 0 1 ++ A64.move false 0 2 ++ A64.ret
+pub tail_branch_kept : R.coalesce_register_result false tail_branch ≡ tail_branch
+tail_branch_kept = refl
+abbrev tail_other_dest : List ℕ
+tail_other_dest = A64.mul_op false 2 0 1 ++ A64.move false 3 2 ++ A64.ret
+pub tail_other_dest_kept : R.coalesce_register_result false tail_other_dest ≡ tail_other_dest
+tail_other_dest_kept = refl

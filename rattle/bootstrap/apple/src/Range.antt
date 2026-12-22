@@ -137,3 +137,26 @@ scan _ _ _ bytes = bytes
 
 abbrev pub specialize : ℕ → List ℕ → List ℕ
 specialize mode bytes = cond (straight bytes) (scan (length bytes) mode (λ _. false) bytes) bytes
+
+-- Final ABI move elimination for exact register-register ADD/SUB/MUL.
+-- Run only after other terminal fusion opportunities (e.g. MADD), then
+-- require an entire straight leaf, exact same-width register move to
+-- w0/x0 and RET. The discarded destination is caller-saved.
+abbrev retarget_tail : Bool → List ℕ → Option (List ℕ)
+retarget_tail wide [ a, b, c, d, e, f, g, h, i, j, k, l ] = do
+  producer ← decode_exact [ a, b, c, d ]
+  move ← decode_exact [ e, f, g, h ]
+  _ ← only_if (not (copy_op producer) && not (eqb producer.dest 0)
+      && ((wide && producer.wide && move.wide) || (not wide && not producer.wide && not move.wide))
+      && elim move.op [ word_copy ↦ true | wide_copy ↦ true | _ ↦ false ]
+      && eqb move.dest 0 && eqb move.left producer.dest
+      && matches 0xd65f03c0 [ i, j, k, l ]) tt
+  some (encode (record producer { dest = 0 }) ++ A64.ret)
+retarget_tail wide (a ∷ b ∷ c ∷ d ∷ rest) = do
+  tail ← retarget_tail wide rest
+  some ([ a, b, c, d ] ++ tail)
+retarget_tail _ _ = none
+
+abbrev pub coalesce_register_result : Bool → List ℕ → List ℕ
+coalesce_register_result wide code = cond (straight code)
+    (elim (retarget_tail wide code) [ some fused ↦ fused | none ↦ code ]) code
