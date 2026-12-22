@@ -161,3 +161,11 @@ if "$ANTT" check --no-cache "$provider_mutant" > "$out/proof-mutant.log" 2>&1; t
 fi
 grep -q 'accepted_identity_stable' "$out/proof-mutant.log" || { cat "$out/proof-mutant.log" >&2; exit 1; }
 echo 'Rejected proof mutation: different reopened inode.'
+
+# Six scalar operands cannot bypass exact owner or range checks.
+sed 's/\&\& F.request_shape backing req/\&\& true/' "$provider_src" > "$provider_mutant"
+if "$ANTT" check --no-cache "$provider_mutant" > "$out/proof-mutant.log" 2>&1; then
+  echo 'accepted unchecked scalar mapping request' >&2; exit 1
+fi
+grep -q 'decoded_request_is_typed' "$out/proof-mutant.log" || { cat "$out/proof-mutant.log" >&2; exit 1; }
+echo 'Rejected proof mutation: unchecked scalar file request.'

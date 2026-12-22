@@ -91,6 +91,7 @@ mod _ {linked : Linked} (this : Activation linked) (scope : Scope this) where
   evaluates_intrinsic (Mir.black_box t) operands = evaluates_black_box this scope t operands
   evaluates_intrinsic Mir.prefetch operands = evaluates_prefetch this scope operands
   evaluates_intrinsic Mir.spin_loop operands = evaluates_spin_loop this scope operands
+  evaluates_intrinsic Mir.file_map_readonly_request _ = λ _ _ _ _ never. absurd (cc only never)
   evaluates_intrinsic (Mir.repeat t) operands = evaluates_repeat this scope t operands
   evaluates_intrinsic (Mir.transmute a b) operands = evaluates_transmute this scope a b operands
   evaluates_intrinsic Mir.expose_provenance operands = evaluates_expose this scope operands

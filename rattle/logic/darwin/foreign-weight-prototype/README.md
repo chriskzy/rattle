@@ -309,3 +309,46 @@ The current complete typed example proves real ARM64 byte load and retire
 through the separate file-world model. The source provider only prepares an
 owned request and uses bounded copied reads. There is intentionally no new
 ordinary MIR opcode or native source file-backed mapping yet.
+
+### Reserved canonical MIR request (now a distinct, fail-closed tag)
+
+A real append-only MIR intrinsic tag, `file_map_readonly_request` (packed
+tag 28), now exists in the canonical language/packed MIR enum, parser,
+meaning, source lowering and quote paths. Existing anonymous map and remap
+tags 15 and 27 are unchanged. Its six scalar operands are an i32 descriptor,
+u32 device, u64 inode, u64 provider generation, u64 aligned offset and
+usize extent; the reserved result is an isize status/token, never a raw
+pointer. The Apple reference frontend recognizes the dedicated attribute on
+the core crate, not the generic system-call attribute.
+
+All ordinary targets deliberately refuse the new tag. The typechecker has
+an explicit theorem that it cannot enter a verified ordinary MIR program,
+and ordinary denotation has no action. Stage 0 simple and runtime paths
+explicitly return no code for it, proved separately; the x86 baseline,
+interpreter and optimizing source implementations also decline/fault rather
+than alias it to map_pages. The current source bootstrap does not expose
+the call on the standard core. A compiler-only extension and negative
+fixture in `reference/stage0/tests/macos-file-map-request-source` prove
+actual frontend emission: the generated MIR contains precisely this
+six-scalar intrinsic, the target lists that function uncompiled, the
+linked-image supported-body proof refuses it, and no native output is
+published. Never execute this negative fixture's intermediate binary.
+`check-refused.sh` verifies the receipt; `check-schema.sh` checks the actual
+packed parser and its preserved tags with the repository stand-ins.
+
+The matching scalar adapter in `PinnedProvider.antt` requires an explicit
+private ownership witness and current registered backing/generation. It
+accepts only exact reader fd, device/inode, current representable generation
+and valid logical range, proves the decoded request has the typed
+FileBacked shape and registry lookup, and rejects stale or forged words.
+It does not mint a ticket from six matching integers alone. Current
+ordinary MIR has no successful native file-map path: the separate typed
+FileBackedWorld relation and dynamic descriptor acquisition still need to
+be integrated into Request/World, ordinary DarwinRun/Claim, and verified
+runtime lowering before any target can enable this tag or return a token.
+
+The Mac regression source from the previous section still builds and runs
+with zero skips/stubs and the ordinary anonymous-copy fallback kept as a
+separate MIR function. The packed schema checks and native Stage 0 proofs
+are performed; the other production compiler source mirrors are updated
+but a full self-hosted production compiler build is not claimed.

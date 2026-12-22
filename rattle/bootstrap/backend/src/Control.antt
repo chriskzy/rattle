@@ -17,7 +17,7 @@ from RattleLanguage.Syntax use
     AbortKind, Arms, Body, Function, FunctionId, FunctionRef, IntTy, Intrinsic, Operand, Rvalue,
     Statement, Ty, abort, arm, assign, atomic_load, atomic_store, block, call, compare_exchange,
     constant, copy, exit, fence, fetch, int, intrinsic, label, local_types, loop, map_pages,
-    otherwise, remap_pages, return, skip, spawn, swap, switch, system_call, u32, u64, unmap_pages,
+    otherwise, remap_pages, file_map_readonly_request, return, skip, spawn, swap, switch, system_call, u32, u64, unmap_pages,
     unreachable, user_abort, wait, wake, with_storage, with_witness, ◌⨾◌
 from RattleLanguage.Types use Concrete, Declarations, scalar
 from RattleLanguage.Value use Callee, is_signed, unsigned_of, width
@@ -45,6 +45,7 @@ from native.List use drop, get_elem?, length, take
 from std.Bool use Bool, false, true, ◌&&◌
 from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
 
 -- ---- The frame
 
@@ -201,10 +202,16 @@ mod _ (send : Runtime → List Operand → Option Code)
   runtime_code map_pages _ = none
   runtime_code unmap_pages _ = none
   runtime_code remap_pages _ = none
+  -- No raw runtime routine and no inline fallback may accept this tag.
+  runtime_code file_map_readonly_request _ = none
   runtime_code spawn _ = none
   runtime_code wait _ = none
   runtime_code wake _ = none
   runtime_code name operands = other name operands
+
+  pub reserved_file_request_never_aliases_runtime : (operands : List Operand)
+      → runtime_code file_map_readonly_request operands ≡ none
+  reserved_file_request_never_aliases_runtime operands = refl
 
 mod _ (places : Places) (context : Context) (plan : Plan) (result : Concrete) where
   -- An integer's bits, and whether they may need two words.

@@ -190,6 +190,7 @@ where
         | Intrinsic::Wait
         | Intrinsic::SystemCall(_) => routine::operate(out, intrinsic, words),
 
+        Intrinsic::FileMapReadonlyRequest => decline(out, Declined::Operator),
         _ => atomic::operate(out, layouts, intrinsic, words),
     }
 }

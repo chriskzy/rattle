@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+// Compiler-only reserved declaration. Do not expose this as a runtime API
+// until the typed provider/World/DarwinRun bridge is complete.
+pub mod reserved_file_map {
+    #[intrinsic = "file_map_readonly_request"]
+    pub unsafe fn request(fd: i32, device: u32, inode: u64, generation: u64,
+                          offset: u64, length: usize) -> isize;
+}

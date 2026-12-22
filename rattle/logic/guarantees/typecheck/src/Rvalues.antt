@@ -14,8 +14,8 @@ from RattleLanguage.Syntax use
     addr, address_of, align_from, align_of, any_nan, atomic_load, atomic_store, binary, bit_cast,
     black_box, bool, c_function_pointer, can_fetch, cast, choose_bits, compare_exchange,
     const_value, constant, construct, copy, deref, distance, element_of, expose_provenance, extract,
-    fence, fetch, field_of, float, from_table, function, function_pointer, funnel_shl, funnel_shr,
-    further, int, intrinsic, is_same, isize, known, load, map_pages, maybe_nan, method, mul_add,
+    fence, fetch, field_of, file_map_readonly_request, float, from_table, function, function_pointer, funnel_shl, funnel_shr,
+    further, i32, int, intrinsic, is_same, isize, known, load, map_pages, maybe_nan, method, mul_add,
     non_null, offset, operand, prefetch, raw_pointer, remap_pages, rounding_cast, saturating_cast,
     size_from, size_of, spawn, spin_loop, static_pointer, strict, swap, system_call, table_part,
     table_pointer, thread_local_pointer, transmute, truncating_cast, u32, u64, unaligned, unary,
@@ -35,6 +35,7 @@ from native.List use get_elem?
 from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
 
 abbrev pub pointer : Open
 pointer = scalar non_null
@@ -183,6 +184,11 @@ mod _ (site : Site) (terms : Terms) (local_type : Local → Option Open) where
   intrinsic_type map_pages _ = some ([ word ], pointer)
   intrinsic_type unmap_pages _ = some ([ pointer, word ], scalar unit)
   intrinsic_type remap_pages _ = some ([ pointer, word, word ], pointer)
+  -- Scalar-only ticket identity/generation and logical extent; never
+  -- a source pointer. No target currently enables this reserved tag.
+  intrinsic_type file_map_readonly_request _ =
+      some ([ scalar (int i32), scalar (int u32), scalar (int u64),
+              scalar (int u64), scalar (int u64), word ], signed_word)
   intrinsic_type (atomic_load _ ty) _ = bind (atomic_type ty) λ it. some ([ pointer ], it)
   intrinsic_type (atomic_store _ ty) _ =
       bind (atomic_type ty) λ it. some ([ pointer, it ], scalar unit)
@@ -270,3 +276,19 @@ mod _ (site : Site) (terms : Terms) (local_type : Local → Option Open) where
         has_intrinsic site.declarations.target name
         && holds_of (traverse operand_type sources) λ given.
           holds_of (intrinsic_type name given) λ it. pairwise goes_into given it.0 && gives it.1
+
+-- The reserved file tag cannot enter a verified ordinary MIR program yet.
+-- Its scalar operand signature is distinct from all pointer-returning map
+-- intrinsics; the target availability gate remains false.
+pub reserved_file_request_not_typed :
+    (site : Site) (terms : Terms) (locals : Local → Option Open)
+    (wanted : Open) (operands : List Operand)
+    → rvalue_has site terms locals wanted (intrinsic file_map_readonly_request operands) ≡ false
+reserved_file_request_not_typed site terms locals wanted operands = refl
+
+pub reserved_file_request_scalar_signature :
+    (site : Site) (terms : Terms) (locals : Local → Option Open) (given : List Open)
+    → intrinsic_type site terms locals file_map_readonly_request given ≡
+      some ([ scalar (int i32), scalar (int u32), scalar (int u64),
+              scalar (int u64), scalar (int u64), word ], signed_word)
+reserved_file_request_scalar_signature site terms locals given = refl

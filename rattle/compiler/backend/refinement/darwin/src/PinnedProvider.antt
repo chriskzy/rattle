@@ -4,7 +4,8 @@
 from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌^◌, ◌<◌, ◌%◌, ◌/◌, ◌≤◌
 use RattleDarwinProcess.FileBacked as F
 use RattleDarwinProcess.FileBackedProcess as FP
-from std.Option use Option, none
+from std.Option use Option, none, some
+from RattleLanguage.Options use only_if
 from native.Bool use eqb, ltb, leb
 from std.Bool use Bool, false, not, true, ◌&&◌
 from std.Path use refl, ◌≡◌
@@ -150,3 +151,50 @@ pub cannot_register_acquired_while_mapping :
         files = record state.files {phase = F.mapped m}
       }) r evidence ≡ none
 cannot_register_acquired_while_mapping state m r evidence = refl
+
+-- The reserved MIR tag carries only these six scalar words. An fd or host
+-- address cannot establish ownership; the adapter first needs a private
+-- acquisition witness and a current registered identity/generation.
+pub record RequestWords : Type 0 where
+  pub fd : ℕ
+  pub device : ℕ
+  pub inode : ℕ
+  pub generation : ℕ
+  pub offset : ℕ
+  pub length : ℕ
+
+abbrev pub checked_request :
+    (r : Receipt) → PrivateBacking r → (current : ℕ) → RequestWords → Option F.MapRequest
+checked_request r evidence current words =
+    let backing = pinned r evidence current in
+    let req : F.MapRequest = record {
+      identity = words.device * (2 ^ 64) + words.inode;
+      generation = words.generation; fd = words.fd; offset = words.offset; length = words.length
+    } in
+    only_if (ltb current (2 ^ 64) && eqb words.device r.last.device && eqb words.inode r.last.inode
+      && F.request_shape backing req) req
+
+pub decoded_request_is_typed :
+    (r : Receipt) (evidence : PrivateBacking r) (current : ℕ)
+    (words : RequestWords) (req : F.MapRequest)
+    → checked_request r evidence current words ≡ some req
+    → F.request_shape (pinned r evidence current) req ≡ true
+decoded_request_is_typed r evidence current words req valid = grind_qf only valid
+
+pub decoded_request_current_owner :
+    (r : Receipt) (evidence : PrivateBacking r) (current : ℕ)
+    (words : RequestWords) (req : F.MapRequest)
+    → checked_request r evidence current words ≡ some req
+    → (words.fd ≡ r.reader_fd) × (words.generation ≡ current) ×
+      (words.device ≡ r.last.device) × (words.inode ≡ r.last.inode)
+decoded_request_current_owner r evidence current words req valid = grind_qf only valid
+
+pub decoded_request_matches_registered_backing :
+    (r : Receipt) (evidence : PrivateBacking r) (current : ℕ) (registry : FP.Registry)
+    (words : RequestWords) (req : F.MapRequest)
+    → registry.entry ≡ some (pinned r evidence current)
+    → registry.generation ≡ current
+    → checked_request r evidence current words ≡ some req
+    → FP.lookup registry req ≡ some (pinned r evidence current)
+decoded_request_matches_registered_backing r evidence current registry words req entry epoch decoded =
+    grind_qf only (entry, epoch, decoded_request_is_typed r evidence current words req decoded)

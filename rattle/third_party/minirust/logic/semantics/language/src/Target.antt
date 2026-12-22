@@ -7,7 +7,7 @@ from Prim.Native.Nat use Ordering, min, ℕ, ◌-◌, ◌/◌, ◌^◌
 from Prim.Native.String use String, compare
 from RattleLanguage.Syntax use
     BinaryOp, IntTy, Intrinsic, addr, atomic_load, atomic_store, black_box, compare_exchange,
-    distance, expose_provenance, fence, fetch, funnel_shl, funnel_shr, i32, i64, map_pages, offset,
+    distance, expose_provenance, fence, fetch, file_map_readonly_request, funnel_shl, funnel_shr, i32, i64, map_pages, offset,
     prefetch, remap_pages, repeat, select, spawn, spin_loop, swap, system_call, transmute, u32, u64,
     unmap_pages, wait, wake, wide, with_addr, with_exposed_provenance
 from std.Bool use Bool, false, true, ◌||◌
@@ -94,6 +94,7 @@ mod _ (target : Target) where
   has_intrinsic map_pages = target.has_mapping
   has_intrinsic unmap_pages = target.has_mapping
   has_intrinsic remap_pages = target.has_mapping
+  has_intrinsic file_map_readonly_request = false
   has_intrinsic spawn = target.has_threads
   has_intrinsic wait = target.has_threads
   has_intrinsic wake = target.has_threads

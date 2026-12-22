@@ -3,6 +3,7 @@ from Prim.Native.Nat use ◌^◌, ◌*◌, ◌+◌
 use RattleDarwinProcess.PinnedProvider as P
 from native.Bool use eqb
 from std.Bool use false, true
+from std.Option use some, none
 from std.Path use refl, ◌≡◌
 
 abbrev first : P.Observation
@@ -96,3 +97,40 @@ pub pinned_owns_readonly_reopened_fd :
     ((P.pinned good evidence 2).generation ≡ 2) ×
     ((P.pinned good evidence 2).identity ≡ 5 * 2 ^ 64 + 11)
 pinned_owns_readonly_reopened_fd = (refl, refl, refl)
+
+abbrev words : P.RequestWords
+words = record { fd = 7; device = 5; inode = 11; generation = 2; offset = 16384; length = 128 }
+
+pub scalar_request_decodes_only_to_current_owned_backing :
+    P.checked_request good evidence 2 words ≡ some (record {
+      fd = 7; identity = 5 * 2 ^ 64 + 11; generation = 2; offset = 16384; length = 128
+    })
+scalar_request_decodes_only_to_current_owned_backing = refl
+
+pub scalar_request_rejects_other_fd :
+    P.checked_request good evidence 2 (record words {fd = 6}) ≡ none
+scalar_request_rejects_other_fd = refl
+
+pub scalar_request_rejects_stale_generation :
+    P.checked_request good evidence 3 words ≡ none
+scalar_request_rejects_stale_generation = refl
+
+pub scalar_request_rejects_wrong_device :
+    P.checked_request good evidence 2 (record words {device = 6}) ≡ none
+scalar_request_rejects_wrong_device = refl
+
+pub scalar_request_rejects_wrong_inode :
+    P.checked_request good evidence 2 (record words {inode = 12}) ≡ none
+scalar_request_rejects_wrong_inode = refl
+
+pub scalar_request_rejects_unaligned_offset :
+    P.checked_request good evidence 2 (record words {offset = 16385}) ≡ none
+scalar_request_rejects_unaligned_offset = refl
+
+pub scalar_request_rejects_padding :
+    P.checked_request good evidence 2 (record words {length = 129}) ≡ none
+scalar_request_rejects_padding = refl
+
+pub scalar_request_rejects_unrepresentable_generation :
+    P.checked_request good evidence (2 ^ 64) (record words {generation = 2 ^ 64}) ≡ none
+scalar_request_rejects_unrepresentable_generation = refl

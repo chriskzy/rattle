@@ -259,6 +259,7 @@ impl<'a> Codegen<'a> {
             Intrinsic::MapPages => self.call_runtime(Runtime::MapPages),
             Intrinsic::UnmapPages => self.call_runtime(Runtime::UnmapPages),
             Intrinsic::RemapPages => self.call_runtime(Runtime::RemapPages),
+            Intrinsic::FileMapReadonlyRequest => return Err(Refusal::Unsupported),
             Intrinsic::Spawn => self.call_runtime(Runtime::Spawn),
             Intrinsic::Wake => {
                 self.default_to_all(count);

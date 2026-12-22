@@ -106,6 +106,7 @@ operations = [
   ("map_pages", it.of_mir Mir.map_pages),
   ("unmap_pages", it.of_mir Mir.unmap_pages),
   ("remap_pages", it.of_mir Mir.remap_pages),
+  ("file_map_readonly_request", it.of_mir Mir.file_map_readonly_request),
   ("spawn", it.of_mir Mir.spawn),
   ("wait", it.of_mir Mir.wait),
   ("wake", it.of_mir Mir.wake),

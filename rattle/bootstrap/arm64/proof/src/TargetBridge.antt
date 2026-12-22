@@ -664,6 +664,7 @@ mod _ (c : Context) (target : c.declarations.target ≡ apple_arm64) (plan : Pla
       rw (op_read_same a) refl
   mini_run_intrinsic_same _ _ RattleLanguage.Syntax.prefetch _ = refl
   mini_run_intrinsic_same _ _ RattleLanguage.Syntax.spin_loop _ = refl
+  mini_run_intrinsic_same _ _ RattleLanguage.Syntax.file_map_readonly_request _ = refl
   mini_run_intrinsic_same _ to name operands =
       rw (computed_same (RattleLanguage.Syntax.intrinsic name operands)) refl
 

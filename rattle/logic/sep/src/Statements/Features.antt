@@ -5,7 +5,7 @@
 
 from RattleDenotation.Context use Action
 from RattleLanguage.Syntax use
-    Intrinsic, map_pages, remap_pages, spawn, system_call, unmap_pages, wait, wake
+    Intrinsic, file_map_readonly_request, map_pages, remap_pages, spawn, system_call, unmap_pages, wait, wake
 from RattleLanguage.Target use has_intrinsic, is_report
 from RattleLanguage.Types use Declarations
 from std.Bool use cond, true, ◌||◌
@@ -27,6 +27,7 @@ mod _ ⦃D : Declarations⦄ where
   FeatureFor map_pages = HasMapping
   FeatureFor unmap_pages = HasMapping
   FeatureFor remap_pages = HasMapping
+  FeatureFor file_map_readonly_request = ⊥
   FeatureFor spawn = HasThreads
   FeatureFor wait = HasThreads
   FeatureFor wake = HasThreads
@@ -37,6 +38,7 @@ mod _ ⦃D : Declarations⦄ where
   is_present map_pages has = has.it
   is_present unmap_pages has = has.it
   is_present remap_pages has = has.it
+  is_present file_map_readonly_request never = absurd never
   is_present spawn has = has.it
   is_present wait has = has.it
   is_present wake has = has.it
