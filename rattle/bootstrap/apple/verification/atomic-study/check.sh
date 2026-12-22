@@ -8,10 +8,11 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 "$checker" check --no-cache "$here/src/Lib.antt"
 "$checker" check --no-cache "$here/src/Bridge.antt"
+"$checker" check --no-cache "$here/src/History.antt"
 # Keep relative mount resolution intact by writing absolute paths only into
 # this temporary project. Deliberately flip the acquire/release bit.
 mkdir "$work/src"
-cp "$here/src/Bridge.antt" "$work/src/"
+cp "$here/src/Bridge.antt" "$here/src/History.antt" "$work/src/"
 python3 - "$here" "$work" <<'PY'
 import json,sys,re
 from pathlib import Path
@@ -46,6 +47,23 @@ if "$checker" check --no-cache "$work/src/Bridge.antt" > "$work/bridge-mutation.
 fi
 grep -q '5 declaration(s) admitted, 4 rejected, 0 with holes' "$work/bridge-mutation.log"
 echo "Source-world mutation rejected as expected."
+cp "$here/src/Bridge.antt" "$work/src/"
+# A store that publishes bytes but drops the release view must not pass
+# the generic source/history proof.
+python3 - "$work/src/History.antt" <<'PY_HISTORY'
+from pathlib import Path
+import sys
+p=Path(sys.argv[1]);s=p.read_text()
+old="view = history.views tid;"
+assert s.count(old)==1
+p.write_text(s.replace(old,"view = λ _. false;"))
+PY_HISTORY
+if "$checker" check --no-cache "$work/src/History.antt" > "$work/history-mutation.log" 2>&1; then
+  echo "Release losing its history was accepted" >&2; exit 1
+fi
+grep -q 'published_release_seen_by_acquirer' "$work/history-mutation.log"
+grep -q 'rejected' "$work/history-mutation.log"
+echo "Dropped-history mutation rejected as expected."
 clang -arch arm64 -c "$here/raw.S" -o "$work/raw.o"
 clang -arch arm64 -c "$here/mnem.S" -o "$work/mnem.o"
 cmp "$work/raw.o" "$work/mnem.o"

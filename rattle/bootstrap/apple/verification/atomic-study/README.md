@@ -76,3 +76,33 @@ the source history/ownership/thread views: source `World.perform_atomic`
 updates them, while Apple Stage 0's deterministic runner only handles
 ordinary memory. Thus the source compiler must continue to reject
 atomic intrinsics until the actual shared-memory simulation is wired.
+
+## Generic source history coupling (conditional theorem)
+
+`History.antt` adds seven declarations checked without cache:
+* `acquire_source_exact` and `release_source_exact` derive exact source
+  world transitions for age-zero operations under explicit successful
+  memory, message and race-check premises.
+* `acquire_coupled_latest` combines the actual source effect with the
+  existing ARM64 `Coupled` latest-value correspondence.
+* `release_coupled_latest` combines the exact source publication with
+  the ARM64 release-store commit, no preceding pending stores and
+  outside-byte preservation.
+* `acquire_inherits_published_access` and
+  `published_release_seen_by_acquirer` prove that a race-checked reader
+  which acquires the published message inherits its view and learns
+  the producer's access number, rather than merely reading the bytes.
+
+Dropping the release message's view is rejected. These conditional
+theorems do not establish that a real compiled instruction always
+satisfies their premises. To enable the source compiler, the proof
+must establish the latest-message equality and aligned/owned address
+projection from the full execution invariant, prove successful
+`record_access` and `store_bytes` from the matching shared-memory
+permission and instruction transition, and preserve `Coupled` after
+source and machine releases. In particular, arbitrary pending stores
+from other threads, age choices, thread creation/join, fences and
+waiting are not covered. The generic ARM64 bootstrap already emits
+LDAR and strong atomic RMW; its emission is reusable but does not
+alone provide the Apple Stage 0 simulation. Keep source atomics
+unavailable until those obligations are discharged.

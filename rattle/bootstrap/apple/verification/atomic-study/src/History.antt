@@ -1,0 +1,151 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Generic exact source transition for latest-message acquire/release.
+from Prim.Native.Nat use ℕ, ◌*◌, ◌<◌, ◌+◌, ◌≤◌
+from RattleArm64.Memory use
+    Arm64Memory, Coupled, acquire_load, acquire_load_refines_world, release_store,
+    release_store_commits
+from RattleArm64.Words use read_le, trunc
+from RattleDenotation.Operations use atomic, atomic_load, atomic_store
+from RattleLanguage.Bytes use Bytes, digits, overwrite, range
+from RattleLanguage.Syntax use acquire_release
+from RattleLanguage.Target use apple_arm64
+from RattleLanguage.Value use Pointer, no_provenance, uninit
+from RattleMachine.History use
+    Access, History, Message, learn, message_at_age, messages_at, record_access, set_messages
+from RattleMachine.Proofs.History use views_grow
+from RattleMemory.Proofs.Memory use IfDone
+from RattleMachine.World use World, access_at, perform
+from RattleMemory.Memory use Memory, ThreadId, load_bytes, store_bytes
+from RattleMemory.Result use done
+from native.List use length
+from std.Bool use false, true
+from std.List use [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some
+from std.Path use refl, subst, ◌≡◌
+
+-- The exact completed acquire uses learn + record_access, including
+-- race checks; the resulting memory, sleepers and trace are unchanged.
+pub acquire_source_exact :
+    (world : World) (tid : ThreadId) (ptr : Pointer) (size : ℕ)
+    (current : Bytes) (access : Access) (found : Message) (history : History)
+    → load_bytes world.memory ptr size size ≡ done current
+    → access_at ptr size false true ≡ some access
+    → message_at_age (world.history.views tid) 0
+         (messages_at access.location current world.history) ≡ done found
+    → record_access tid access (learn tid found.view world.history) ≡ done history
+    → perform apple_arm64 tid (atomic acquire_release atomic_load ptr size) 0 world
+      ≡ done (found.bytes, record world { history = history })
+acquire_source_exact world tid ptr size current access found history loaded at found_eq recorded =
+    rw (loaded, at, found_eq, recorded) refl
+
+-- Combine the exact source effect with the existing ARM64 latest-byte
+-- coupling theorem. The latest-message premise is explicit, rather than
+-- claiming the machine supports arbitrary historical ages.
+pub acquire_coupled_latest :
+    (world : World) (mem : Arm64Memory) (tid : ThreadId) (ptr : Pointer)
+    (size observed expected : ℕ) (access : Access) (found : Message) (history : History)
+    → Coupled world mem
+    → acquire_load mem tid ptr.address size ≡ some observed
+    → load_bytes world.memory ptr size 1 ≡ done (digits expected no_provenance)
+    → load_bytes world.memory ptr size size ≡ done (digits expected no_provenance)
+    → access_at ptr size false true ≡ some access
+    → message_at_age (world.history.views tid) 0
+         (messages_at access.location (digits expected no_provenance) world.history) ≡ done found
+    → found.bytes ≡ digits expected no_provenance
+    → record_access tid access (learn tid found.view world.history) ≡ done history
+    → (perform apple_arm64 tid (atomic acquire_release atomic_load ptr size) 0 world
+         ≡ done (digits expected no_provenance, record world { history = history }))
+      × (observed ≡ trunc (8 * size) expected)
+acquire_coupled_latest world mem tid ptr size observed expected access found history coupled acq bytes loaded at found_eq same recorded =
+    (rw (← same) (acquire_source_exact world tid ptr size (digits expected no_provenance) access found history loaded at found_eq recorded),
+      acquire_load_refines_world world mem tid ptr size observed expected coupled acq bytes)
+
+-- The exact source release places a new message first, publishing the
+-- releasing thread's post-access view; it stores only on successful
+-- permission and race checks.
+abbrev published :
+    (world : World) (tid : ThreadId) (size : ℕ) (new : Bytes) (history : History) → Message
+published world tid size new history = record {
+  access = length world.history.accesses;
+  bytes = overwrite (range 0 size) new λ _. uninit;
+  view = history.views tid;
+  is_update = false;
+}
+
+pub release_source_exact :
+    (world : World) (tid : ThreadId) (ptr : Pointer) (size : ℕ)
+    (current new : Bytes) (access : Access) (found : Message) (history : History) (memory : Memory)
+    → load_bytes world.memory ptr size size ≡ done current
+    → access_at ptr size false true ≡ some access
+    → message_at_age (world.history.views tid) 0
+         (messages_at access.location current world.history) ≡ done found
+    → store_bytes world.memory ptr size size current ≡ done world.memory
+    → record_access tid (record access { writes = true }) world.history ≡ done history
+    → store_bytes world.memory ptr size size new ≡ done memory
+    → perform apple_arm64 tid (atomic acquire_release (atomic_store new) ptr size) 0 world
+      ≡ done (tt, record world {
+          memory = memory;
+          history = set_messages access.location
+             (published world tid size new history ∷ messages_at access.location current world.history) history;
+        })
+release_source_exact world tid ptr size current new access found history memory loaded at found_eq writable recorded stored =
+    rw (loaded, at, found_eq, writable, recorded, stored) refl
+
+-- Coupling a release that the machine has accepted: its bytes commit
+-- and outside bytes remain unchanged, while the language's post-access
+-- view and message history are produced exactly.
+pub release_coupled_latest :
+    (world : World) (mem after_mem : Arm64Memory) (tid : ThreadId) (ptr : Pointer) (size value : ℕ)
+    (current : Bytes) (access : Access) (found : Message) (history : History) (memory : Memory)
+    → release_store mem tid ptr.address size value ≡ some after_mem
+    → load_bytes world.memory ptr size size ≡ done current
+    → access_at ptr size false true ≡ some access
+    → message_at_age (world.history.views tid) 0
+         (messages_at access.location current world.history) ≡ done found
+    → store_bytes world.memory ptr size size current ≡ done world.memory
+    → record_access tid (record access { writes = true }) world.history ≡ done history
+    → store_bytes world.memory ptr size size (digits value no_provenance) ≡ done memory
+    → (perform apple_arm64 tid (atomic acquire_release (atomic_store (digits value no_provenance)) ptr size) 0 world
+      ≡ done (tt, record world {
+          memory = memory;
+          history = set_messages access.location
+             (published world tid size (digits value no_provenance) history ∷ messages_at access.location current world.history) history;
+        }))
+      × (mem.pending_stores tid ≡ [])
+      × (read_le size after_mem.ram ptr.address ≡ trunc (8 * size) value)
+      × ((a : ℕ) → (a < ptr.address) ⊎ (ptr.address + size ≤ a) → after_mem.ram a ≡ mem.ram a)
+release_coupled_latest world mem after_mem tid ptr size value current access found history memory released loaded at found_eq writable recorded stored =
+    let (pending, committed, outside) = release_store_commits mem after_mem tid ptr.address size value released in
+    (release_source_exact world tid ptr size current (digits value no_provenance) access found history memory loaded at found_eq writable recorded stored,
+      pending, committed, outside)
+
+-- An acquired message's published view reaches the reader after the
+-- actual race-checked history record, not merely its returned bytes.
+pub acquire_inherits_published_access :
+    (history after : History) (tid : ThreadId) (access : Access) (found : Message) (number : ℕ)
+    → found.view number ≡ true
+    → record_access tid access (learn tid found.view history) ≡ done after
+    → after.views tid number ≡ true
+acquire_inherits_published_access history after tid access found number visible recorded =
+    let learned = learn tid found.view history in
+    let known : learned.views tid number ≡ true = grind_qf only visible in
+    let grows = views_grow tid access learned tid number (inl known) in
+    subst (λ r. IfDone r λ h. h.views tid number ≡ true) recorded grows
+
+-- The freshly published message includes its own access. A later acquire
+-- that reads that message sees this access, even on a different thread.
+pub published_release_seen_by_acquirer :
+    (world : World) (producer consumer : ThreadId) (size : ℕ) (bytes : Bytes)
+    (write_access read_access : Access) (published_history before_read after_read : History)
+    → record_access producer (record write_access { writes = true }) world.history ≡ done published_history
+    → record_access consumer read_access
+         (learn consumer (published world producer size bytes published_history).view before_read) ≡ done after_read
+    → after_read.views consumer (length world.history.accesses) ≡ true
+published_release_seen_by_acquirer world producer consumer size bytes write_access read_access published_history before_read after_read wrote acquired =
+    let number = length world.history.accesses in
+    let growth = views_grow producer (record write_access { writes = true }) world.history producer number (inr (refl, refl)) in
+    let visible : published_history.views producer number ≡ true =
+      subst (λ r. IfDone r λ h. h.views producer number ≡ true) wrote growth in
+    acquire_inherits_published_access before_read after_read consumer read_access
+      (published world producer size bytes published_history) number visible acquired

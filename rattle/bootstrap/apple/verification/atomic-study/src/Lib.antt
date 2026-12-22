@@ -1,3 +1,4 @@
+pub mod History
 pub mod Bridge
 from std.Bool use true
 from RattleArm64.Decode use encode, decode
