@@ -499,3 +499,16 @@ New baseline SHA256 ea3c3bdcf565741ae0310d11d0a3b343a0ae26cce49fc702512ca487904d
 new full 6e099cc1ff6841b5b8b40e6bd7eb2c9d126cc88165fb1e3db31f71fe272be4b0.
 No production automatic promotion or dead-binding omission in this
 measurement.
+
+### Configured-on wrapper qualification
+
+The tracked default-off wrapper was replayed from exact commit
+`9672d3e46fd89a7885b5fa45fc846745f0c65589`. Its detached shadow changed only
+the gate to enabled (SHA256
+`80ab5db303a432b99211e001027022d93094f0f529118f951d26518257e5649d`).
+Cold source bridge: 3 admitted, 0 rejected, 0 holes. Cold linked image:
+9/0/0 (57,271 kernel items), zero stubs, signed executable exit 37.
+Image SHA256 `db428b9abb2390efd2b44c467fdf7707438799c99aa174dab9e87fbb89d0a217`
+is byte-identical by cmp to the independently built enabled prototype;
+the randomized timing receipt therefore covers the exact configured-on
+native bytes. Default-off remains unchanged, no compiler-wide speed claim.
