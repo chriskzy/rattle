@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: Apache-2.0
+use core::entropy;
+
+fn main() -> u8 {
+    let mut bytes = [165u8; 256];
+    if entropy::fill(&mut bytes, 0) != 0 { return 1; }
+    if entropy::fill(&mut bytes, 257) != -5 { return 2; }
+    let mut i = 0usize;
+    while i < 256 {
+        if bytes[i] != 165 { return 3; }
+        i = i + 1;
+    }
+    if entropy::fill(&mut bytes, 16) != 0 { return 4; }
+    let mut changed = false;
+    i = 0;
+    while i < 16 {
+        if bytes[i] != 165 { changed = true; }
+        i = i + 1;
+    }
+    // A kernel which returned 16 identical sentinel bytes would be a
+    // 2^-128 coincidence, not a valid reason to infer statistical quality.
+    if !changed { return 5; }
+    while i < 256 {
+        if bytes[i] != 165 { return 6; }
+        i = i + 1;
+    }
+    if entropy::fill(&mut bytes, 256) != 0 { return 7; }
+    match entropy::seed_u64() { Ok(_) => {}, _ => return 8 }
+    match entropy::seed_u64() { Ok(_) => {}, _ => return 9 }
+    37
+}

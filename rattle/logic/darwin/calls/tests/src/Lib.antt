@@ -3,10 +3,11 @@
 
 -- Tests for `RattleDarwin` lookup, exit flags, `errno` replies, and refusal independence.
 
+from Prim.Native.Nat use ℕ
 from Prim.Native.String use String
 from RattleDarwin.SystemCalls use darwin_calls
 from RattleDenotation.Platform use SystemCall, map_refused
-from RattleIntegers.Integer use negsuc, pos
+from RattleIntegers.Integer use negsuc, pos, ℤ
 from RattleLanguage.Options use bind, is_some
 from RattleLanguage.Syntax use u64
 from RattleLanguage.Value use Pointer, Value, no_provenance, ptr, uninit
@@ -249,3 +250,38 @@ pub nanosleep_null_remainder_sends_only_request :
       [ ptr metadata_at, ptr no_remainder ])
     ≡ some (record { arguments = [ 8192, 0 ]; sent = [ record { start = metadata_at; size = 16 } ]; filled = [] })
 nanosleep_null_remainder_sends_only_request = refl
+
+pub getentropy_output_extent :
+    bind (darwin_calls "getentropy") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ ptr metadata_at, Value.int u64 (pos 256) ])
+    ≡ some (record { arguments = [ 8192, 256 ]; sent = []; filled = [ record { start = metadata_at; size = 256 } ] })
+getentropy_output_extent = refl
+
+abbrev entropy_allows : ℕ → List (List ℕ) → ℤ → Type 0
+entropy_allows requested received result = elim (darwin_calls "getentropy") [
+  | some c ↦ c.allows [] (record {
+        request = record { name = "getentropy"; arguments = [ 8192, requested ]; sent = [] };
+        received = received; result = result
+      }) ≡ true
+  | none ↦ ⊥
+]
+
+pub entropy_success_requires_full_extent : entropy_allows 3 [ [ 4, 5, 6 ] ] (pos 0)
+entropy_success_requires_full_extent = refl
+
+pub entropy_error_has_no_received_data : entropy_allows 257 [] (negsuc 4)
+entropy_error_has_no_received_data = refl
+
+abbrev entropy_result : ℕ → List (List ℕ) → ℤ → Type 0
+entropy_result requested received result = elim (darwin_calls "getentropy") [
+  | some c ↦ c.allows [] (record {
+        request = record { name = "getentropy"; arguments = [ 8192, requested ]; sent = [] };
+        received = received; result = result
+      }) ≡ false
+  | none ↦ ⊥
+]
+pub entropy_rejects_short_success : entropy_result 3 [ [ 4, 5 ] ] (pos 0)
+entropy_rejects_short_success = refl
+
+pub entropy_rejects_byte_count_return : entropy_result 3 [ [ 4, 5, 6 ] ] (pos 3)
+entropy_rejects_byte_count_return = refl

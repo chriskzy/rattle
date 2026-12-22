@@ -2103,3 +2103,27 @@ directory_rejects_output_overrun = refl
 pub directory_eof_preserves_buffer :
     directory_reply 0 [] ≡ some io_process.mem
 directory_eof_preserves_buffer = refl
+
+-- getentropy returns zero yet must fill the complete requested byte range.
+abbrev entropy_spec : DarwinRow
+entropy_spec = get (darwin_row "getentropy") tt
+
+abbrev entropy_host_reply : ℕ → List ℕ → Option Arm64Memory
+entropy_host_reply size bytes =
+    reply_memory entropy_spec io_rights io_process.mem test_launch.errno_addr [ read_buffer ]
+      (record { request = record { name = "getentropy"; arguments = [ data_base, size ]; sent = [] };
+        result = pos 0; received = [ bytes ] })
+
+pub entropy_zero_return_fills_requested :
+    std.Option.map (λ m. read_le 3 m.ram data_base) (entropy_host_reply 3 [ 90, 91, 92 ])
+    ≡ some 0x5c5b5a
+unfolding test_table
+entropy_zero_return_fills_requested = refl
+
+pub entropy_host_rejects_short_success :
+    entropy_host_reply 3 [ 90, 91 ] ≡ none
+entropy_host_rejects_short_success = refl
+
+pub entropy_host_rejects_overlimit :
+    entropy_host_reply 257 [ 90, 91, 92 ] ≡ none
+entropy_host_rejects_overlimit = refl

@@ -9,7 +9,7 @@ from RattleDarwin.Rows use
     DarwinRow, ParamKind, ResultKind, darwin_rows, exit_r, in_buf, in_fixed, in_iov, inout_fixed,
     out_buf, out_fixed, out_iov, path, pointer_r, pollfds, small_r, wide_r, zero_r
 from RattleDenotation.Intrinsics use null
-from RattleDenotation.Platform use Buffer, Footprint, SystemCall
+from RattleDenotation.Platform use Buffer, Exchange, Footprint, SystemCall
 from RattleIntegers.Integer use negsuc, pos, ℤ
 from RattleLanguage.Options use all, find, only_if
 from RattleLanguage.Value use Pointer, Value, ptr, to_bits
@@ -188,6 +188,17 @@ has_paths (path ∷ kinds) sent =
     ends_at_first_zero (get_or sent 0 []) && has_paths kinds (drop 1 sent)
 has_paths (kind ∷ kinds) sent = has_paths kinds (cond (sends kind) (drop 1 sent) sent)
 
+-- getentropy returns zero on success, not a byte count. A successful
+-- operation fills the entire requested extent and Darwin limits one call to
+-- 256 bytes. Keep error replies independent of this success-only contract.
+abbrev pub success_reply : DarwinRow → Exchange → Bool
+success_reply r ex = cond (same_name r.name "getentropy")
+    (let size = get_or ex.request.arguments 1 257 in
+     leb size 256 &&
+     (eqb (length ex.received) 1 && eqb (length (get_or ex.received 0 [])) size ||
+      eqb size 0 && eqb (length ex.received) 0))
+    true
+
 abbrev pub to_system_call : DarwinRow → SystemCall
 to_system_call r = record {
   header = λ _. empty_buffer;
@@ -199,7 +210,8 @@ to_system_call r = record {
       is_valid_result r.result ex.result
       && (is_errno ex.result && eqb (length ex.received) 0
           || not (is_errno ex.result)
-            && all (λ (l : List ℕ). leb (length l) max_iosize) ex.received);
+            && all (λ (l : List ℕ). leb (length l) max_iosize) ex.received
+            && success_reply r ex);
   can_answer = λ _ _. (negsuc 0, refl, go_ans r.result);
 }
   where

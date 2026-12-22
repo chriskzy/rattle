@@ -14,7 +14,7 @@ from RattleArm64.Words use read_le, trunc, write_le
 from RattleDarwin.Rows use
     DarwinRow, ParamKind, ResultKind, darwin_rows, in_buf, in_iov, narrow, out_buf, out_iov, path,
     pointer_r, wide, wide_r
-from RattleDarwin.SystemCalls use max_path_bytes, same_name, to_system_call
+from RattleDarwin.SystemCalls use max_path_bytes, same_name, success_reply, to_system_call
 from RattleDarwinProcess.Dyld use
     LibSysSym, PageProt, PthreadQuery, prot_none, stack_addr, stack_extent, sym_clock_gettime,
     sym_close, sym_open, sym_posix_row, sym_read, sym_write, thread_self
@@ -437,7 +437,7 @@ reply_memory spec rights mem errno_addr buffers ex = elim ex.result [
           ram = write_errno errno_addr (suc n) mem.ram;
           monitors = clear_overlapping errno_addr 4 mem.monitors;
         })
-  | pos n ↦ do _ ← only_if (transfer_count spec ex n) tt; receive rights buffers ex.received mem
+  | pos n ↦ do _ ← only_if (transfer_count spec ex n && success_reply spec ex) tt; receive rights buffers ex.received mem
 ]
 
 -- Darwin returns NULL on a pointer error and -1 on an integer error.

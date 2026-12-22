@@ -560,3 +560,39 @@ pub mod process_inputs {
     pub fn argument(index: usize) -> Option<InputBytes> { entry(&region(false), index) }
     pub fn environment(index: usize) -> Option<InputBytes> { entry(&region(true), index) }
 }
+
+/// Kernel entropy for seeding local PRNG state. This does not implement a
+/// PRNG or assert statistical properties of a particular host reply.
+pub mod entropy {
+    use crate::{intrinsics, Result};
+
+    #[system_call = "getentropy"]
+    unsafe fn getentropy(buffer: *mut u8, count: usize) -> isize;
+
+    /// Darwin accepts at most 256 bytes per call. Stage privately and copy
+    /// only after success, so an error never publishes a partial buffer.
+    pub fn fill(output: &mut [u8; 256], count: usize) -> isize {
+        if count > 256 { return -5; }
+        if count == 0 { return 0; }
+        let mut stage = [0u8; 256];
+        let status = unsafe { getentropy(&raw mut stage[0], count) };
+        if status != 0 { return status; }
+        unsafe { intrinsics::copy_nonoverlapping(
+            &raw mut (*output)[0], &raw const stage[0], count
+        ); }
+        0
+    }
+
+    pub fn seed_u64() -> Result<u64, isize> {
+        let mut bytes = [0u8; 256];
+        let status = fill(&mut bytes, 8);
+        if status != 0 { return Result::Err(status); }
+        let mut output = 0u64;
+        let mut i = 0usize;
+        while i < 8 {
+            output = output | ((bytes[i] as u64) << (i as u32 * 8));
+            i = i + 1;
+        }
+        Result::Ok(output)
+    }
+}

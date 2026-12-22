@@ -114,7 +114,7 @@ intrinsic_of it =
     -- on that core; the target's SystemCall table still checks every operand.
     let apple_calls = [ "getpid", "pread", "pwrite", "ftruncate", "fsync", "dup", "pipe",
       "stat", "lstat", "fstatat", "mkdir", "mkdirat", "rmdir", "unlink", "rename", "renameat",
-      "symlink", "fchmod", "getattrlistbulk", "clock_gettime", "clock_getres", "nanosleep" ] in
+      "symlink", "fchmod", "getattrlistbulk", "clock_gettime", "clock_getres", "nanosleep", "getentropy" ] in
     let apple = filter_map (λ name. only_if
       (it.crate == 0 && any (spells name) (filter_map (attribute it) [ "system_call" ]))
       (of_mir (Mir.system_call name))) apple_calls in
