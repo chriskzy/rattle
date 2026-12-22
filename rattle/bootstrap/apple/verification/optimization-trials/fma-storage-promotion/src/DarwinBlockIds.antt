@@ -5,14 +5,14 @@
 from Prim.Native.Nat use ℕ, suc, ◌+◌
 from Prim.Native.String use String
 from RattleDarwin.Rows use DarwinRow, ParamKind, darwin_rows, path, in_buf, in_fixed, out_buf, out_fixed, inout_fixed, in_iov, out_iov, pollfds
-from RattleDarwin.SystemCalls use arg_nat_at, extract_nat, build_param, collect_params, darwin_row, darwin_calls, to_system_call, empty_buffer, is_path
+from RattleDarwin.SystemCalls use arg_nat_at, extract_nat, build_param, collect_params, darwin_row, darwin_calls, to_system_call, empty_buffer, is_path, guard_footprint, allowed_arguments
 from RattleDenotation.Platform use Buffer, Footprint, SystemCall
 from RattleLanguage.Bytes use Bytes
 from RattleLanguage.Value use Value, BlockId, uninit
 from RattleMirOptimizer.BlockIds use in_value, in_buffer, in_footprint, in_byte, map_some, CallsIgnoreIds
 from native.Bool use eqb
 from native.List use get_elem?, length, length-map
-from std.Bool use cond
+from std.Bool use cond, Bool, true, false
 from std.List use List, [], map, map-append, ◌∷◌, ◌++◌
 from std.Option use Option, none, some, some-injective
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
@@ -99,10 +99,22 @@ mod _ (f : BlockId → BlockId) where
       rw (param_same ops idx size_idx p, collect_same ops (idx + 1) next rest)
         (merge_same (build_param ops idx size_idx p) (collect_params ops (idx + 1) next rest))
 
+  guard_same : (r : DarwinRow) (foot : Option Footprint)
+      → guard_footprint r (map_some (in_footprint f) foot)
+          ≡ map_some (in_footprint f) (guard_footprint r foot)
+  guard_same _ none = refl
+  guard_same r (some fp) = choose (allowed_arguments r fp.arguments) refl
+    where
+      choose : (b : Bool) → allowed_arguments r fp.arguments ≡ b
+          → guard_footprint r (map_some (in_footprint f) (some fp))
+              ≡ map_some (in_footprint f) (guard_footprint r (some fp))
+      choose true eq = rw eq refl
+      choose false eq = rw eq refl
+
   pub row_same : (r : DarwinRow) (ops : List Value)
       → (to_system_call r).footprint (λ _. RattleLanguage.Value.uninit) (λ _. RattleLanguage.Value.uninit) (map (in_value f) ops)
         ≡ map_some (in_footprint f) ((to_system_call r).footprint (λ _. RattleLanguage.Value.uninit) (λ _. RattleLanguage.Value.uninit) ops)
-  row_same r ops = collect_same ops 0 (length r.params) r.params
+  row_same r ops = rw (collect_same ops 0 (length r.params) r.params) (guard_same r (collect_params ops 0 (length r.params) r.params))
 
 pub darwin_ignores_ids : CallsIgnoreIds darwin_calls
 darwin_ignores_ids f _ name row ops found =
@@ -120,4 +132,4 @@ darwin_ignores_ids f _ name row ops found =
     go none eq never = absurd (grind_qf only (eq, never))
     go (some r) eq found =
         let same : to_system_call r ≡ row = grind_qf only (eq, found) in
-        rw (← same) (refl, λ _. refl, λ _ _. collect_same f ops 0 (length r.params) r.params)
+        rw (← same) (refl, λ _. refl, λ _ _. row_same f r ops)
