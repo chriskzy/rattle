@@ -109,3 +109,22 @@ if "$ANTT" check --no-cache "$out/proof-mutant/src/FileBackedMemory.antt" > "$ou
 fi
 grep -q 'file_block_is_not_writable' "$out/proof-mutant.log" || { cat "$out/proof-mutant.log" >&2; exit 1; }
 echo 'Rejected proof mutation: writable file block.'
+
+# Mutations must not collapse the dedicated kind into anonymous memory or
+# bypass the typed source-world guards.
+src="$root/rattle/compiler/backend/refinement/darwin/src/FileBackedMemory.antt"
+mutant="$out/proof-mutant/src/FileBackedMemory.antt"
+sed 's/new_block (file_pages generation)/new_block RattleMemory.Memory.pages/' "$src" > "$mutant"
+# Fully qualify via a local import, so this is a semantic mutation, not a missing name.
+sed -i '' 's/deallocate, file_pages,/deallocate, pages, file_pages,/;s/new_block RattleMemory.Memory.pages/new_block pages/' "$mutant"
+if "$ANTT" check --no-cache "$mutant" > "$out/proof-mutant.log" 2>&1; then
+    echo 'accepted anonymous kind mutation' >&2; exit 1
+fi
+grep -q 'file_block_is_not_anonymous' "$out/proof-mutant.log" || { cat "$out/proof-mutant.log" >&2; exit 1; }
+echo 'Rejected proof mutation: anonymous file block kind.'
+sed 's/require (not (has_file_provenance memory p))/require true/' "$src" > "$mutant"
+if "$ANTT" check --no-cache "$mutant" > "$out/proof-mutant.log" 2>&1; then
+    echo 'accepted file exposure mutation' >&2; exit 1
+fi
+grep -q 'no_file_exposure' "$out/proof-mutant.log" || { cat "$out/proof-mutant.log" >&2; exit 1; }
+echo 'Rejected proof mutation: unguarded file exposure.'

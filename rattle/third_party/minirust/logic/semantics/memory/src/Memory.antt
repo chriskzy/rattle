@@ -25,6 +25,8 @@ ThreadId = ℕ
 
 pub data BlockKind : Type 0 where
   stack pages : BlockKind
+  -- Typed, read-only file mapping: never an anonymous heap page.
+  file_pages : (generation : ℕ) → BlockKind
   static : StaticId → BlockKind
   thread_local : StaticId → (owner : ThreadId) → BlockKind
 
@@ -35,6 +37,14 @@ is_stack _ = false
 abbrev pub is_pages : BlockKind → Bool
 is_pages pages = true
 is_pages _ = false
+
+abbrev pub is_file_pages : BlockKind → Bool
+is_file_pages (file_pages _) = true
+is_file_pages _ = false
+
+abbrev pub matches_file_pages : (generation : ℕ) → BlockKind → Bool
+matches_file_pages generation (file_pages actual) = eqb generation actual
+matches_file_pages _ _ = false
 
 abbrev pub is_thread_local : BlockKind → Bool
 is_thread_local (thread_local _ _) = true

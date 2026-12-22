@@ -3,10 +3,17 @@ from Prim.Native.Nat use ℕ, ◌+◌, ◌^◌, ◌%◌
 use RattleDarwinProcess.FileBacked as F
 use RattleDarwinProcess.FileBackedMemory as M
 from RattleLanguage.Value use Byte, Pointer, byte, no_provenance
-from RattleMemory.Memory use Memory, load_bytes, store_bytes
+from RattleLanguage.MemoryOp use expose, find_exposed, unmap_pages
+from RattleLanguage.Target use apple_arm64
+from RattleDenotation.Operations use plain, remap_pages
+from RattleMachine.World use World, perform
+from RattleMachine.History use empty_history
+from RattleMemory.Memory use Memory, load_bytes, store_bytes, new_block, pages, perform_memory
+from RattleLanguage.Bytes use range
 from RattleMemory.Result use Result, done, undefined, impossible, ◌>>=◌
 from std.Bool use true, false
 from std.List use [], ◌∷◌
+from std.Option use some, none
 from std.Path use refl, ◌≡◌
 
 abbrev backing : F.PinnedBacking
@@ -21,7 +28,7 @@ base = 2 ^ 32
 abbrev owner : M.Owner
 owner = record { generation = 1; id = 0; base = base; length = 128 }
 abbrev memory : Memory
-memory = [ M.file_block backing req base ]
+memory = [ M.file_block backing req base 1 ]
 abbrev mapped : F.Ledger
 mapped = F.commit F.initial (F.map_new F.initial backing req base true)
 pub fresh_allocation_returns_real_block_pointer : M.map_owned [] backing req base 1 ≡ done (owner, memory)
@@ -52,7 +59,7 @@ pub numeric_address_not_provenance :
 numeric_address_not_provenance = refl
 
 abbrev dead_memory : Memory
-dead_memory = [ record (M.file_block backing req base) {live = false} ]
+dead_memory = [ record (M.file_block backing req base 1) {live = false} ]
 
 pub release_retires_actual_memory : M.retire_owned memory owner mapped ≡ done dead_memory
 release_retires_actual_memory = refl
@@ -69,7 +76,7 @@ repeated_release_refuses = refl
 abbrev new_owner : M.Owner
 new_owner = record owner { generation = 2; id = 1 }
 abbrev new_memory : Memory
-new_memory = [ record (M.file_block backing req base) {live = false}, M.file_block backing req base ]
+new_memory = [ record (M.file_block backing req base 1) {live = false}, M.file_block backing req base 2 ]
 
 pub same_address_reuse_gets_new_provenance : M.map_owned dead_memory backing req base 2 ≡ done (new_owner, new_memory)
 same_address_reuse_gets_new_provenance = refl
@@ -92,3 +99,53 @@ invalid_generation_cannot_allocate = refl
 pub overlap_cannot_allocate :
     M.map_owned memory backing req base 2 ≡ impossible
 overlap_cannot_allocate = refl
+
+pub anonymous_unmap_refuses_file_kind :
+    perform_memory apple_arm64 (unmap_pages (M.owner_pointer owner) 128) tt memory ≡ undefined
+anonymous_unmap_refuses_file_kind = refl
+
+pub even_forged_owner_cannot_release_anonymous_block :
+    M.retire_owned [ new_block pages (range base 128) (λ _. byte 0 no_provenance) ] owner mapped ≡ undefined
+even_forged_owner_cannot_release_anonymous_block = refl
+
+pub wrong_kind_generation_cannot_release :
+    M.retire_owned [ M.file_block backing req base 2 ] owner mapped ≡ undefined
+wrong_kind_generation_cannot_release = refl
+
+pub typed_boundary_refuses_exposure :
+    M.guarded_memory (expose (M.owner_pointer owner)) tt memory ≡ undefined
+typed_boundary_refuses_exposure = refl
+
+pub typed_boundary_refuses_out_of_extent_exposure :
+    M.guarded_memory (expose (with_offset (M.owner_pointer owner) 128)) tt memory ≡ undefined
+typed_boundary_refuses_out_of_extent_exposure = refl
+
+pub raw_address_not_exposed :
+    M.guarded_memory (find_exposed base) tt memory
+      ≡ done (record {address = base; provenance = no_provenance}, memory)
+raw_address_not_exposed = refl
+
+abbrev world : World
+world = record { memory = memory; history = empty_history; sleepers = []; trace = [] }
+
+pub ordinary_remap_cannot_move_file_pages :
+    perform apple_arm64 0 (remap_pages (M.owner_pointer owner) 128 256) (some (base + 16384)) world ≡ undefined
+ordinary_remap_cannot_move_file_pages = refl
+
+pub typed_world_guard_refuses_remap_even_with_no_vm_change :
+    M.guarded_request 0 (remap_pages (M.owner_pointer owner) 128 256) none world ≡ undefined
+typed_world_guard_refuses_remap_even_with_no_vm_change = refl
+
+pub typed_world_guard_refuses_exposure :
+    M.guarded_request 0 (plain (expose (M.owner_pointer owner))) tt world ≡ undefined
+typed_world_guard_refuses_exposure = refl
+
+-- Ordinary anonymous mapping keeps its previous unmap behavior.
+abbrev anonymous_memory : Memory
+anonymous_memory = [ new_block pages (range base 128) (λ _. byte 0 no_provenance) ]
+
+pub ordinary_anonymous_unmap_still_works :
+    perform_memory apple_arm64 (unmap_pages (M.owner_pointer owner) 128) tt anonymous_memory
+      ≡ done (tt, [ record (new_block pages (range base 128) (λ _. byte 0 no_provenance)) {
+          live = false; holes = [ range base 128 ] } ])
+ordinary_anonymous_unmap_still_works = refl

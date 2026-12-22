@@ -14,7 +14,7 @@ from RattleLanguage.Syntax use StaticId
 from RattleLanguage.Value use BlockId
 from RattleMachine.History use Access
 from RattleMemory.Memory use
-    Block, ThreadId, holds_static, is_stack, pages, stack, static, thread_local
+    Block, ThreadId, holds_static, is_stack, pages, stack, static, thread_local, file_pages
 from RattleThreads.Build use Build, Region, locals_in, setting_of
 from RattleThreads.Proofs.Landing.Laws use Lands, held_write_is_alone, held_write_is_missed
 from RattleThreads.Proofs.Landing.Ledger use HoldsWrite, Misses, covers
@@ -86,6 +86,7 @@ mod _ {processor : Processor} (build : Build processor) where
   abbrev pub may_manage : ThreadId → (region : Region) → Block → Bool
   may_manage id region block = elim block.kind [
     | static _ ↦ false
+    | file_pages _ ↦ false
     | pages ↦ true
     | stack ↦ lies_on region.stack block.addresses
     | thread_local _ thread ↦ eqb thread id

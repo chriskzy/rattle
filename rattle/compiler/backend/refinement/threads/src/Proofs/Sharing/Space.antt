@@ -14,7 +14,7 @@ from RattleLanguage.Syntax use StaticId
 from RattleLanguage.Value use BlockId
 from RattleMemory.Memory use
     Block, BlockKind, Memory, ThreadId, has_address, holds_static, is_pages, is_stack, pages, stack,
-    static, thread_local
+    static, thread_local, file_pages
 from RattleThreads.Buffers use Holds
 from RattleThreads.Build use
     ArePages, Build, IsRegion, Region, aligned_up, in_region, in_slots, locals_in, pages_under,
@@ -126,6 +126,7 @@ mod _ {processor : Processor} (build : Build processor) where
       → in_holes holes address ≡ false
       → neighbor / 4096 ≡ address / 4096
       → chart.owner neighbor ≡ pages_of id
+  LiesAs _ _ _ _ _ (file_pages _) = ⊥
   LiesAs chart _ addresses _ _ stack =
       (thread : ThreadId) × (region : Region) × (chart.regions thread ≡ some region)
       × (lies_on region.stack addresses ≡ true)
@@ -146,6 +147,7 @@ mod _ {processor : Processor} (build : Build processor) where
   abbrev pub is_sane : (count : ℕ) → Block → Bool
   is_sane count block = elim block.kind [
     | static _ ↦ is_real block && block.live && is_unbroken block.holes
+    | file_pages _ ↦ false
     | pages ↦ block.writable && (is_real block || not block.live && not block.exposed)
     | stack ↦ block.writable && (is_real block || not block.exposed) && is_unbroken block.holes
     | thread_local _ thread ↦
@@ -339,6 +341,7 @@ mod _ {processor : Processor} {build : Build processor} {memory : Memory} {chart
           → ByteOf id address
       by_kind (static item) is_kind lies inside =
           let it = lies.1 address inside in of_static item is_kind it.0 it.1 it.2
+      by_kind (file_pages _) _ never _ = absurd never
       by_kind pages is_kind lies inside =
           of_pages is_kind (lies address address inside (grind_qf only has) refl)
       by_kind stack is_kind (thread, region, has_region, lies) _ =

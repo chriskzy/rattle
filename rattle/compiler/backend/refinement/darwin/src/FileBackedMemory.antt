@@ -9,20 +9,24 @@ use RattleDarwinProcess.FileBacked as F
 use RattleDarwinProcess.FileBackedProcess as P
 from RattleLanguage.Bytes use in_range, range
 from RattleLanguage.Target use apple_arm64
+from RattleLanguage.MemoryOp use MemoryOp, MemoryAnswer, expose
+from RattleDenotation.Operations use Request, RequestAnswer, plain, remap_pages
+from RattleMachine.World use World, RequestChoice, perform
+from native.List use get_elem?
 from RattleLanguage.Value use BlockId, Pointer, byte, no_provenance, uninit
 from RattleMemory.Memory use
-    Block, Memory, allocate, block_id, deallocate, is_pages, new_block, pages,
+    Block, Memory, MemoryChoice, allocate, block_id, deallocate, file_pages, is_pages, is_file_pages, matches_file_pages, new_block, perform_memory,
     pointer_into
 from RattleMemory.Result use Result, done, require, undefined, ◌>>=◌, ◌>>◌
 from native.Bool use eqb
 from native.List use length
-from std.Bool use Bool, cond, false, ◌&&◌
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
 from std.Option use Option, none, some
 from std.Path use ap, refl, sym, ◌≡◌, ◌∙◌
 
-abbrev pub file_block : F.PinnedBacking → F.MapRequest → ℕ → Block
-file_block backing req base =
-    record (new_block pages (range base req.length)
+abbrev pub file_block : F.PinnedBacking → F.MapRequest → ℕ → ℕ → Block
+file_block backing req base generation =
+    record (new_block (file_pages generation) (range base req.length)
       λ addr. cond (in_range (range base req.length) addr)
         (byte (backing.bytes (req.offset + (addr - base))) no_provenance) uninit) {
       writable = false
@@ -41,7 +45,7 @@ abbrev pub map_owned :
     Memory → F.PinnedBacking → F.MapRequest → ℕ → ℕ → Result (Owner × Memory)
 map_owned memory backing req base generation =
     require (F.map_shape backing req base)
-    >> (allocate apple_arm64 (file_block backing req base) 16384 memory >>= λ allocation.
+    >> (allocate apple_arm64 (file_block backing req base generation) 16384 memory >>= λ allocation.
        done (record {generation = generation; id = length memory; base = base; length = req.length},
          allocation.1))
 
@@ -54,24 +58,34 @@ owner_matches o m =
 abbrev pub retire_owned : Memory → Owner → F.Ledger → Result Memory
 retire_owned memory owner ledger = elim ledger.phase [
   | F.mapped m ↦ require (owner_matches owner m)
-      >> deallocate memory (owner_pointer owner) owner.length is_pages
+      >> deallocate memory (owner_pointer owner) owner.length (matches_file_pages owner.generation)
   | _ ↦ undefined
 ]
 
 pub file_block_is_not_writable :
-    (backing : F.PinnedBacking) (req : F.MapRequest) (base : ℕ)
-    → (file_block backing req base).writable ≡ false
-file_block_is_not_writable backing req base = refl
+    (backing : F.PinnedBacking) (req : F.MapRequest) (base generation : ℕ)
+    → (file_block backing req base generation).writable ≡ false
+file_block_is_not_writable backing req base generation = refl
+
+pub file_block_is_not_anonymous :
+    (backing : F.PinnedBacking) (req : F.MapRequest) (base generation : ℕ)
+    → is_pages (file_block backing req base generation).kind ≡ false
+file_block_is_not_anonymous backing req base generation = refl
+
+pub file_block_has_exact_generation :
+    (backing : F.PinnedBacking) (req : F.MapRequest) (base generation : ℕ)
+    → matches_file_pages generation (file_block backing req base generation).kind ≡ true
+file_block_has_exact_generation backing req base generation = grind_qf
 
 pub exact_pointer_provenance : (owner : Owner) → block_id (owner_pointer owner) ≡ some owner.id
 exact_pointer_provenance owner = refl
 
 pub file_bytes_are_scalar_not_pointer_provenance :
-    (backing : F.PinnedBacking) (req : F.MapRequest) (base i : ℕ)
+    (backing : F.PinnedBacking) (req : F.MapRequest) (base generation i : ℕ)
     → i < req.length
-    → (file_block backing req base).contents (base + i)
+    → (file_block backing req base generation).contents (base + i)
       ≡ byte (backing.bytes (req.offset + i)) no_provenance
-file_bytes_are_scalar_not_pointer_provenance backing req base i inside =
+file_bytes_are_scalar_not_pointer_provenance backing req base generation i inside =
     grind_qf only inside
 
 pub no_retire_during_live_loan :
@@ -86,11 +100,11 @@ pub file_byte_matches_native_ram :
     {before after : Registers} {old new : ℕ → ℕ}
     {old_perms new_perms : ℕ → PageProt}
     (ok : F.FileMapSuccess backing req base before after old new old_perms new_perms)
-    (i : ℕ) → i < req.length
-    → (file_block backing req base).contents (base + i)
+    (generation i : ℕ) → i < req.length
+    → (file_block backing req base generation).contents (base + i)
       ≡ byte (new (base + i)) no_provenance
-file_byte_matches_native_ram {backing} {req} {base} ok i inside =
-    file_bytes_are_scalar_not_pointer_provenance backing req base i inside
+file_byte_matches_native_ram {backing} {req} {base} ok generation i inside =
+    file_bytes_are_scalar_not_pointer_provenance backing req base generation i inside
     ∙ ap (λ value. byte value no_provenance) (sym (ok.source_bytes i inside))
 
 -- A paired typed model state stores its owner internally. The event cannot
@@ -136,3 +150,50 @@ pub data PairedStep (a : Paired) : Paired → Type 0 where
         host = P.unmapped_after a.host tid after ram perms m next;
         memory = memory; owner = none
       })
+
+
+-- Guard for ordinary memory operations inside the new typed event domain.
+-- An address-bearing pointer with a file allocation ID cannot be exposed,
+-- even if its address was moved outside the logical file extent. Legacy
+-- perform_memory is unchanged; the new boundary never invokes its expose
+-- operation for a file allocation. Ordinary unmap/remap also cannot free it
+-- because its kind is not pages.
+abbrev pub has_file_provenance : Memory → Pointer → Bool
+has_file_provenance memory pointer = elim (block_id pointer) [
+  | none ↦ false
+  | some id ↦ elim (get_elem? memory id) [
+      | none ↦ false
+      | some block ↦ is_file_pages block.kind
+    ]
+]
+
+abbrev pub guarded_memory :
+    (o : MemoryOp) → MemoryChoice o → Memory → Result (MemoryAnswer o × Memory)
+guarded_memory (expose p) choice memory =
+    require (not (has_file_provenance memory p)) >> perform_memory apple_arm64 (expose p) choice memory
+guarded_memory o choice memory = perform_memory apple_arm64 o choice memory
+
+pub no_file_exposure :
+    (memory : Memory) (p : Pointer)
+    → has_file_provenance memory p ≡ true
+    → guarded_memory (expose p) tt memory ≡ undefined
+no_file_exposure memory p file = grind_qf only file
+
+-- Same restriction at the actual source-world Request layer, preserving
+-- normal event/history handling for other operations, while disallowing
+-- even a refused remap request on this distinct owner kind.
+abbrev pub guarded_request :
+    (tid : ℕ) (o : Request) → RequestChoice o → World → Result (RequestAnswer o × World)
+guarded_request tid (plain (expose p)) choice world =
+    require (not (has_file_provenance world.memory p))
+      >> perform apple_arm64 tid (plain (expose p)) choice world
+guarded_request tid (remap_pages p size new_size) choice world =
+    require (not (has_file_provenance world.memory p))
+      >> perform apple_arm64 tid (remap_pages p size new_size) choice world
+guarded_request tid o choice world = perform apple_arm64 tid o choice world
+
+pub no_file_remap :
+    (world : World) (tid : ℕ) (p : Pointer) (size next_size : ℕ) (choice : Option ℕ)
+    → has_file_provenance world.memory p ≡ true
+    → guarded_request tid (remap_pages p size next_size) choice world ≡ undefined
+no_file_remap world tid p size next_size choice file = grind_qf only file

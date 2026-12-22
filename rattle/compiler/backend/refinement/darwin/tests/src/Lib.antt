@@ -2400,7 +2400,7 @@ paired_owner = record { generation = 1; id = 0; base = test_page; length = 128 }
 
 abbrev paired_mapped : FM.Paired
 paired_mapped = record {
-    host = file_mapped; memory = [ FM.file_block file_backing file_request test_page ];
+    host = file_mapped; memory = [ FM.file_block file_backing file_request test_page 1 ];
     owner = some paired_owner
 }
 
@@ -2428,7 +2428,7 @@ paired_unmap = record paired_mapped { host = file_unmap_state }
 abbrev paired_retired : FM.Paired
 paired_retired = record {
     host = file_retired;
-    memory = [ record (FM.file_block file_backing file_request test_page) { live = false } ];
+    memory = [ record (FM.file_block file_backing file_request test_page 1) { live = false } ];
     owner = none
 }
 

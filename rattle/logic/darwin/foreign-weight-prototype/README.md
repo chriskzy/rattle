@@ -191,10 +191,14 @@ release, stale owner and same-address reuse with a new source provenance.
 This is a boundary relation, not an implementation of a MIR opcode, ordinary
 DarwinRun or a signed Rattle executable mapping a file. In particular the
 host's ready-for-munmap fixture supplies the intervening registers; it does
-not prove their computation. The current MiniRust block is of kind `pages`
-so the new boundary must be the only operation able to retire or expose this
-owner when wired into the machine (the old anonymous map API cannot be
-substituted for this effect). Full integration still needs a distinct
+not prove their computation. The MiniRust block now has its own generation-tagged `file_pages` kind, so
+the ordinary anonymous unmap and successful remap cannot retire it. The
+new source-world boundary additionally refuses exposure and all anonymous
+remap requests bearing this provenance, even outside the logical extent.
+Legacy thread refinement fails closed on this kind; it has no file-page
+layout semantics. Existing MIR runs must not mint this block or skip the
+new guard; they retain their previous anonymous semantics. Full integration
+still needs a distinct
 source/MIR effect, a simulation invariant protecting page-rounded slack and
 ordinary instructions/threads, a pinned descriptor provider, and native
 runtime lowering. The C test still provides only the separate physical host
