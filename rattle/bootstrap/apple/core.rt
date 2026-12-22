@@ -189,6 +189,52 @@ pub mod darwin {
 
     #[system_call = "pipe"]
     pub unsafe fn pipe(fds: *mut i32) -> isize;
+
+    // A Darwin arm64 stat object is 144 bytes, aligned to 8. This byte
+    // representation stays target-specific; it is not a portable struct stat.
+    #[system_call = "stat"]
+    pub unsafe fn stat(path: *const u8, output: *mut [u64; 18], path_size: usize) -> isize;
+
+    #[system_call = "lstat"]
+    pub unsafe fn lstat(path: *const u8, output: *mut [u64; 18], path_size: usize) -> isize;
+
+    #[system_call = "fstat"]
+    pub unsafe fn fstat(fd: i32, output: *mut [u64; 18]) -> isize;
+
+    #[system_call = "fstatat"]
+    pub unsafe fn fstatat(
+        dir: i32, path: *const u8, output: *mut [u64; 18], flags: i32, path_size: usize
+    ) -> isize;
+
+    #[system_call = "mkdir"]
+    pub unsafe fn mkdir(path: *const u8, mode: u32, path_size: usize) -> isize;
+
+    #[system_call = "mkdirat"]
+    pub unsafe fn mkdirat(dir: i32, path: *const u8, mode: u32, path_size: usize) -> isize;
+
+    #[system_call = "rmdir"]
+    pub unsafe fn rmdir(path: *const u8, path_size: usize) -> isize;
+
+    #[system_call = "unlink"]
+    pub unsafe fn unlink(path: *const u8, path_size: usize) -> isize;
+
+    #[system_call = "unlinkat"]
+    pub unsafe fn unlinkat(dir: i32, path: *const u8, flags: i32, path_size: usize) -> isize;
+
+    #[system_call = "rename"]
+    pub unsafe fn rename(old: *const u8, new: *const u8, old_size: usize, new_size: usize) -> isize;
+
+    #[system_call = "renameat"]
+    pub unsafe fn renameat(
+        old_dir: i32, old: *const u8, new_dir: i32, new: *const u8,
+        old_size: usize, new_size: usize
+    ) -> isize;
+
+    #[system_call = "symlink"]
+    pub unsafe fn symlink(target: *const u8, link: *const u8, target_size: usize, link_size: usize) -> isize;
+
+    #[system_call = "fchmod"]
+    pub unsafe fn fchmod(fd: i32, mode: u32) -> isize;
 }
 
 /// Private anonymous-page snapshot, not a zero-copy file mapping. The caller

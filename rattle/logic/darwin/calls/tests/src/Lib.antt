@@ -188,3 +188,36 @@ pub oversized_pread_has_no_footprint :
       [ Value.int u64 (pos 7), ptr path_at, Value.int u64 (pos 67108865), Value.int u64 (pos 0) ])
     ≡ none
 oversized_pread_has_no_footprint = refl
+
+-- Metadata output sizes and both path lengths are part of the MIR contract,
+-- separate from the positional Darwin ABI.
+abbrev metadata_at : Pointer
+metadata_at = record { address = 8192; provenance = no_provenance }
+
+pub stat_fills_exact_darwin_object :
+    bind (darwin_calls "stat") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ ptr path_at, ptr metadata_at, Value.int u64 (pos 7) ])
+    ≡ some (record { arguments = [ 4096, 8192 ]; sent = [ record { start = path_at; size = 7 } ];
+          filled = [ record { start = metadata_at; size = 144 } ] })
+stat_fills_exact_darwin_object = refl
+
+pub renameat_sends_both_paths :
+    bind (darwin_calls "renameat") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ Value.int u64 (pos 3), ptr path_at, Value.int u64 (pos 4), ptr metadata_at,
+        Value.int u64 (pos 7), Value.int u64 (pos 11) ])
+    ≡ some (record { arguments = [ 3, 4096, 4, 8192 ];
+          sent = [ record { start = path_at; size = 7 }, record { start = metadata_at; size = 11 } ]; filled = [] })
+renameat_sends_both_paths = refl
+
+pub renameat_rejects_missing_second_length :
+    bind (darwin_calls "renameat") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ Value.int u64 (pos 3), ptr path_at, Value.int u64 (pos 4), ptr metadata_at,
+        Value.int u64 (pos 7) ]) ≡ none
+renameat_rejects_missing_second_length = refl
+
+pub fstatat_preserves_no_follow_flag :
+    bind (darwin_calls "fstatat") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ Value.int u64 (pos 3), ptr path_at, ptr metadata_at, Value.int u64 (pos 0x20), Value.int u64 (pos 7) ])
+    ≡ some (record { arguments = [ 3, 4096, 8192, 32 ];
+          sent = [ record { start = path_at; size = 7 } ]; filled = [ record { start = metadata_at; size = 144 } ] })
+fstatat_preserves_no_follow_flag = refl
