@@ -276,3 +276,34 @@ narrowing d2d22de50a56d07bfc69807cf9704f01b7518ffad37bcc36ed1c9770ad4bd4c6
 and 143d768c140b1ea8ac521c237d45b6277cd19ae02a954e13845b986285bac663;
 sqrt d802bf1ed0df6a54be6060653289193ef6d648697b55b0196e1781eceb4b3bfb
 and a6484aaedcc48578ea9eb259608201efb628807e0f9cb8bff69b5917b99386b4.
+
+### Broader scalar propagation (opt-in)
+
+The explicit auto-scalar replay allows the same typed, stable-fact
+proof to propagate operands of strict scalar unary, binary and rounded
+casts, not just FMA. It removes 44 more narrow / 52 more sqrt copy
+assignments (717→673 / 800→748 homes); the original FMA compact body
+is unchanged. Independent actual source/whole-program safety passed
+cold3/0/0 (10197 and 10203 kernel items). Both new linked native images
+passed cold9/0/0, zero stubs, codesign verification and exit37.
+
+Two more balanced four-arm 24-measured-round rotations:
+
+| source | baseline ms | full-auto ms | scalar-auto ms | matched Rust ms |
+|---|---:|---:|---:|---:|
+| narrowing | 10.687 / 10.753 | 10.137 / 9.994 | 9.794 / 9.728 | 3.639 / 3.555 |
+| sqrt | 10.968 / 10.327 | 10.350 / 9.732 | 9.926 / 9.495 | 4.321 / 3.779 |
+
+The additional option reduces wall time by 3.4% / 2.7% (narrow)
+and 4.1% / 2.4% (sqrt) compared to the original full-auto replay.
+Compared to unoptimized baseline, reductions are 8.4% / 9.5% and
+9.5% / 8.1%. Nonpadding text now 3304 / 3642 instructions, unchanged
+22 FCVT / 26 FSQRT, fewer LDR and STR. All timed calls exited37.
+Matched Rust remains faster (2.69x–2.74x narrow; 2.30x–2.51x sqrt).
+Results are launch-inclusive, not isolated instruction timings.
+Raw samples and mnemonic counts: generic-*-scalar-timings.json.
+
+Exact new image SHA256:
+narrow 9d12cba20fda0d79b8057f4a604e98ea5ae3c7606f94c9e86684932774cd3c33;
+sqrt f862d77546e1d11d23e3e380299c818202a8746b4ef40ff3144220a972e375ff.
+This remains a replay option; no generic/default compiler promotion.
