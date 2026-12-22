@@ -1,0 +1,40 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ, ◌^◌, ◌+◌, ◌<◌, ◌%◌
+from RattleArm64.Decode use encode, decode
+from RattleArm64.Syntax use vec_addv32
+from RattleArm64.Step use exec_instr, Registers
+from RattleArm64.Simd use pack_lanes, vec_addv32 as sum_lanes
+from RattleFunction.Processor use Rights, Cpu
+from std.List use [], ◌∷◌
+from std.Option use some, none
+from std.Path use refl, ◌≡◌
+
+pub enc0 : encode (vec_addv32 0 0) ≡ some 0x4eb1b800
+enc0 = refl
+pub dec0 : decode 0x4eb1b800 ≡ some (vec_addv32 0 0)
+dec0 = refl
+pub enc31 : encode (vec_addv32 31 17) ≡ some 0x4eb1bbf1
+enc31 = refl
+pub dec31 : decode 0x4eb1bbf1 ≡ some (vec_addv32 31 17)
+dec31 = refl
+pub bad_register : encode (vec_addv32 32 0) ≡ none
+bad_register = refl
+pub wraps : sum_lanes (pack_lanes 32 [ 0xffffffff, 1, 0x80000000, 0x80000000 ]) ≡ 0
+wraps = refl
+pub normal : sum_lanes (pack_lanes 32 [ 1,2,3,4 ]) ≡ 10
+normal = refl
+pub max_lanes : sum_lanes (pack_lanes 32 [ 0xffffffff,0xffffffff,0xffffffff,0xffffffff ]) ≡ 0xfffffffc
+max_lanes = refl
+
+pub packed_equiv : (a b c d : ℕ) → a < 2 ^ 32 → b < 2 ^ 32 → c < 2 ^ 32 → d < 2 ^ 32
+    → sum_lanes (pack_lanes 32 [ a,b,c,d ]) ≡ (a + b + c + d) % 2 ^ 32
+packed_equiv a b c d sa sb sc sd = grind_qf only (sa,sb,sc,sd)
+
+abbrev state : Cpu Registers → ℕ → ℕ → Cpu Registers
+state cpu rn rd = record cpu {registers = RattleArm64.Step.advance (RattleArm64.Step.write_vec rd (sum_lanes (cpu.registers.v rn)) cpu.registers)}
+pub exact_state : (rights : Rights) (cpu : Cpu Registers) (rn rd : ℕ)
+    → exec_instr rights (vec_addv32 rn rd) cpu ≡ some (state cpu rn rd)
+exact_state _ _ _ _ = refl
+pub preserves_fp_state : (cpu : Cpu Registers) (rn rd : ℕ)
+    → ((state cpu rn rd).registers.fpcr ≡ cpu.registers.fpcr) × ((state cpu rn rd).registers.fpsr ≡ cpu.registers.fpsr)
+preserves_fp_state _ _ _ = (refl,refl)

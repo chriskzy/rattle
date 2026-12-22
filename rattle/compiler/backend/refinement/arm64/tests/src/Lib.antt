@@ -6,6 +6,7 @@
 pub mod Litmus
 pub mod Mixed16
 pub mod DotCast
+pub mod PackedReduce
 pub mod FpArithmetic
 pub mod IntegerAccumulate
 
