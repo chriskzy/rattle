@@ -5,22 +5,25 @@
 
 from Prim.Native.Nat use bit_and, bit_or, bit_xor, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
 from RattleArm64.Decode use decode
+from RattleIeee.Mixed16 use widen_half
+from RattleIeee.Float use Format, binary32, binary64
 use RattleArm64.Simd as Sm
+use RattleArm64.FpArithmetic as FP
 from RattleArm64.Syntax use
     AddrMode, AtomicRmwOp, Instr, LogicalOp, PairMode, add_sub_carry, add_sub_ext, add_sub_imm,
     add_sub_shift, adr, atomic_cas, atomic_rmw, atomic_size_bits, atomic_size_bytes, bfm, bit_op1,
     bitfield, blr, branch_cond, branch_imm, branch_reg, clrex, clz, compare_branch, cond_compare,
     cond_select, csel, csinc, csinv, csneg, div, dmb, extr, fabs, fadd, fdiv, fmadd, fmaxnm, fminnm,
-    fmov, fmsub, fmul, fneg, fnmadd, fnmsub, fp_bin, fp_cmp, fp_cvt, fp_from_int, fp_mov_gpr,
+    fmov, fmsub, fmul, fneg, fnmadd, fnmsub, fp_bin, fp_cmp, fp_cvt, fp_widen_half, fp_from_int, fp_mov_gpr,
     fp_mul_add, fp_rint, fp_to_int, fp_un, fsqrt, fsub, hint, isb, ldadd, ldclr, ldeor, ldset,
     ldsmax, ldsmin, ldumax, ldumin, load_acquire, load_exclusive, load_s32, load_s64, load_store,
     load_store_pair, load_store_simd, load_u, logical_imm, logical_shift, mov_wide, movk, movn,
     movz, mrs_tpidrro, mul_add_sub, mul_high, op_and, op_ands, op_eor, op_orr, pair_offset,
     pair_post, pair_pre, post_index, pre_index, rbit, reg_off, rev16, rev32, rev64, sbfm, shift_var,
     store_exclusive, store_m, store_release, swp, test_branch, trap, ubfm, unscaled_off,
-    unsigned_off, vadd, vand, vbic, vbsl, vcmeq, vcmge, vcmgt, vcmhi, vcmhs, vec_bit, vec_dup_gpr,
-    vec_ext, vec_fp_bin, vec_fp_sqrt, vec_ins_gpr, vec_int_bin, vec_int_neg, vec_mov_gpr, vec_mvn,
-    vec_rev, vec_shift, vec_tbl, veor, vfadd, vfcmeq, vfcmge, vfcmgt, vfdiv, vfmul, vfsub, vmul,
+    unsigned_off, vadd, vand, vbic, vbsl, vcmeq, vcmge, vcmgt, vcmhi, vcmhs, vec_bit, vec_dot8, vec_dup_gpr,
+    vec_ext, vec_fml_long, vec_fp_bin, vec_fp_sqrt, vec_icvtf32, vec_widen_half, vec_ins_gpr, vec_int_bin, vec_mla32, vec_usra32, vec_int_neg, vec_mov_gpr, vec_mvn, vec_zero128, vec_addv32,
+    vec_rev, vec_rshrn, vec_shift, vec_tbl, vec_uaddlp, veor, vfadd, vfcmeq, vfcmge, vfcmgt, vfdiv, vfmul, vfsub, vmul,
     vorn, vorr, vshl, vsshr, vsub, vushr, vuzp1, vuzp2, vzip1, vzip2
 from RattleArm64.Words use
     Flags, add_with_carry, bfm_op, bit_not, clz_op, cond_holds, decode_bit_masks, extend_reg,
@@ -194,6 +197,17 @@ logical_result bits op_ands a b =
 
 -- Execute one decoded instruction on a single CPU (non-exclusive-fail outcome).
 -- Returns `none` if the instruction traps or violates `rights` or SP alignment.
+-- Default FPCR only: round-to-nearest ties-even, no flush, masked exceptions.
+abbrev pub fp_arithmetic_after : FP.Op → Format → (rm rn rd : ℕ) → Cpu Registers → Cpu Registers
+fp_arithmetic_after op fmt rm rn rd cpu =
+    let r = cpu.registers in
+    let result = FP.binary_result op fmt (r.v rn) (r.v rm) in
+    record cpu { registers = advance (write_vec rd result.bits (record r { fpsr = bit_or r.fpsr result.raised })) }
+
+abbrev pub exec_fp_arithmetic : FP.Op → Format → (rm rn rd : ℕ) → Cpu Registers → Option (Cpu Registers)
+exec_fp_arithmetic op fmt rm rn rd cpu =
+    cond (eqb cpu.registers.fpcr 0) (some (fp_arithmetic_after op fmt rm rn rd cpu)) none
+
 abbrev pub exec_instr : Rights → Instr → Cpu Registers → Option (Cpu Registers)
 exec_instr _ (mov_wide sf movn hw imm16 rd) cpu =
     let bits = bits_of sf in
@@ -521,18 +535,21 @@ exec_instr _ (mrs_tpidrro rt) cpu = some (record cpu {
 })
 exec_instr _ (trap _ _) _ = none
 -- Scalar FP
-exec_instr _ (fp_bin fmt op rm rn rd) cpu =
-    let a = cpu.registers.v rn in
-    let b = cpu.registers.v rm in
-    let res : ℕ = elim op [
-      | fadd ↦ Sm.fp_add fmt a b
-      | fsub ↦ Sm.fp_sub fmt a b
-      | fmul ↦ Sm.fp_mul fmt a b
-      | fdiv ↦ Sm.fp_div fmt a b
-      | fminnm ↦ Sm.fp_minnm fmt a b
-      | fmaxnm ↦ Sm.fp_maxnm fmt a b
-    ] in
-    some (record cpu { registers = advance (write_vec rd res cpu.registers) })
+exec_instr _ (fp_bin fmt fadd rm rn rd) cpu = exec_fp_arithmetic FP.plus fmt rm rn rd cpu
+exec_instr _ (fp_bin fmt fsub rm rn rd) cpu = exec_fp_arithmetic FP.minus fmt rm rn rd cpu
+exec_instr _ (fp_bin fmt fmul rm rn rd) cpu = exec_fp_arithmetic FP.times fmt rm rn rd cpu
+exec_instr _ (fp_bin fmt fdiv rm rn rd) cpu = exec_fp_arithmetic FP.divide fmt rm rn rd cpu
+-- Remaining legacy numerical models are not promoted by this change.
+exec_instr _ (fp_bin fmt fminnm rm rn rd) cpu =
+    some (record cpu { registers = advance (write_vec rd (Sm.fp_minnm fmt (cpu.registers.v rn) (cpu.registers.v rm)) cpu.registers) })
+exec_instr _ (fp_bin fmt fmaxnm rm rn rd) cpu =
+    some (record cpu { registers = advance (write_vec rd (Sm.fp_maxnm fmt (cpu.registers.v rn) (cpu.registers.v rm)) cpu.registers) })
+exec_instr _ (fp_mul_add fmt fmadd rm ra rn rd) cpu =
+    let r = cpu.registers in
+    cond (eqb r.fpcr 0) (
+      let result = FP.fused_result fmt (r.v rn) (r.v rm) (r.v ra) in
+      some (record cpu { registers = advance (write_vec rd result.bits
+        (record r { fpsr = bit_or r.fpsr result.raised })) })) none
 exec_instr _ (fp_mul_add fmt op rm ra rn rd) cpu =
     let a = cpu.registers.v rn in
     let b = cpu.registers.v rm in
@@ -544,6 +561,12 @@ exec_instr _ (fp_mul_add fmt op rm ra rn rd) cpu =
       | fnmsub ↦ Sm.fp_nmsub fmt a b c
     ] in
     some (record cpu { registers = advance (write_vec rd res cpu.registers) })
+exec_instr _ (fp_un fmt fsqrt rn rd) cpu =
+    let r = cpu.registers in
+    cond (eqb r.fpcr 0) (
+      let result = FP.root_result fmt (trunc (Sm.fp_bits fmt) (r.v rn)) in
+      some (record cpu { registers = advance (write_vec rd result.bits
+        (record r { fpsr = bit_or r.fpsr result.raised })) })) none
 exec_instr _ (fp_un fmt op rn rd) cpu =
     let a = cpu.registers.v rn in
     let res : ℕ = elim op [
@@ -561,13 +584,36 @@ exec_instr _ (fp_cmp fmt zero_rhs rm rn) cpu =
     some (record cpu {
       registers = advance (record cpu.registers { nzcv = Sm.fp_cmp fmt (cpu.registers.v rn) rhs });
     })
+exec_instr _ (fp_widen_half rn rd) cpu =
+    let r = cpu.registers in
+    cond (eqb r.fpcr 0) (
+      let raw = trunc 16 (r.v rn) in
+      some (record cpu { registers = advance (write_vec rd (widen_half raw)
+        (record r { fpsr = Sm.widen_half_status raw r.fpsr })) })) none
+exec_instr _ (fp_cvt binary32 binary64 rn rd) cpu =
+    let r = cpu.registers in
+    cond (eqb r.fpcr 0) (
+      let raw = trunc 32 (r.v rn) in
+      some (record cpu { registers = advance (write_vec rd (Sm.widen_single raw)
+        (record r { fpsr = Sm.widen_single_status raw r.fpsr })) })) none
+exec_instr _ (fp_cvt binary64 binary32 rn rd) cpu =
+    let r = cpu.registers in
+    cond (eqb r.fpcr 0) (
+      let result = FP.narrow_result (trunc 64 (r.v rn)) in
+      some (record cpu { registers = advance (write_vec rd result.bits
+        (record r { fpsr = bit_or r.fpsr result.raised })) })) none
 exec_instr _ (fp_cvt src dst rn rd) cpu = some (record cpu {
   registers = advance (write_vec rd (Sm.fp_cvt src dst (cpu.registers.v rn)) cpu.registers);
 })
 exec_instr _ (fp_from_int int_sf signed fmt rn rd) cpu =
-    let v = read_gpr_w int_sf cpu.registers rn in
-    let res = cond signed (Sm.scvtf (bits_of int_sf) fmt v) (Sm.ucvtf (bits_of int_sf) fmt v) in
-    some (record cpu { registers = advance (write_vec rd res cpu.registers) })
+    let r = cpu.registers in
+    -- Default FPCR is the supported nearest-even contract. Other modes
+    -- can change the result or trap and are not covered by this model.
+    cond (eqb r.fpcr 0) (
+      let v = read_gpr_w int_sf r rn in
+      let res = cond signed (Sm.scvtf (bits_of int_sf) fmt v) (Sm.ucvtf (bits_of int_sf) fmt v) in
+      let status = cond (Sm.inexact_int_to_float (bits_of int_sf) signed fmt v) (bit_or r.fpsr 16) r.fpsr in
+      some (record cpu { registers = advance (write_vec rd res (record r { fpsr = status })) })) none
 exec_instr _ (fp_to_int int_sf signed fmt rn rd) cpu =
     let res =
       cond signed (Sm.fcvtzs fmt (bits_of int_sf) (cpu.registers.v rn))
@@ -603,6 +649,13 @@ exec_instr _ (vec_int_bin bits op rm rn rd) cpu =
       | vuzp2 ↦ Sm.vec_uzp2 bits count a b
     ] in
     some (record cpu { registers = advance (write_vec rd res cpu.registers) })
+exec_instr _ (vec_mla32 rm rn rd) cpu =
+    let r = cpu.registers in
+    let product = Sm.vec_mul 32 4 (r.v rn) (r.v rm) in
+    some (record cpu { registers = advance (write_vec rd (Sm.vec_add 32 4 (r.v rd) product) r) })
+exec_instr _ (vec_usra32 amount rn rd) cpu =
+    let r = cpu.registers in
+    some (record cpu { registers = advance (write_vec rd (Sm.vec_add 32 4 (r.v rd) (Sm.vec_ushr 32 4 amount (r.v rn))) r) })
 exec_instr _ (vec_int_neg bits rn rd) cpu = some (record cpu {
   registers =
       advance (write_vec rd (Sm.vec_neg bits (128 / bits) (cpu.registers.v rn)) cpu.registers);
@@ -621,6 +674,10 @@ exec_instr _ (vec_bit op rm rn rd) cpu =
     some (record cpu { registers = advance (write_vec rd res cpu.registers) })
 exec_instr _ (vec_mvn rn rd) cpu = some (record cpu {
   registers = advance (write_vec rd (Sm.vec_mvn (cpu.registers.v rn)) cpu.registers);
+})
+exec_instr _ (vec_zero128 rd) cpu = some (record cpu { registers = advance (write_vec rd 0 cpu.registers) })
+exec_instr _ (vec_addv32 rn rd) cpu = some (record cpu {
+  registers = advance (write_vec rd (Sm.vec_addv32 (cpu.registers.v rn)) cpu.registers);
 })
 exec_instr _ (vec_shift bits op amount rn rd) cpu =
     let count = 128 / bits in
@@ -690,6 +747,41 @@ exec_instr _ (vec_fp_sqrt fmt rn rd) cpu = some (record cpu {
       write_vec rd (Sm.vec_fp_map fmt (128 / Sm.fp_bits fmt) (Sm.fp_sqrt fmt) (cpu.registers.v rn))
         cpu.registers);
 })
+
+exec_instr _ (vec_uaddlp accumulate rn rd) cpu =
+    let regs = cpu.registers in
+    some (record cpu { registers = advance (write_vec rd (Sm.vec_uaddlp8 accumulate (regs.v rn) (regs.v rd)) regs) })
+exec_instr _ (vec_rshrn upper amount rn rd) cpu =
+    let regs = cpu.registers in
+    some (record cpu { registers = advance (write_vec rd (Sm.vec_rshrn16 upper amount (regs.v rn) (regs.v rd)) regs) })
+
+exec_instr _ (vec_dot8 signed_left signed_right rm rn rd) cpu =
+    let regs = cpu.registers in
+    let result = Sm.vec_dot8_acc signed_left signed_right (regs.v rn) (regs.v rm) (regs.v rd) in
+    some (record cpu { registers = advance (write_vec rd result regs) })
+exec_instr _ (vec_icvtf32 signed rn rd) cpu =
+    let regs = cpu.registers in
+    -- SCVTF/UCVTF obey FPCR. The lane model below implements default
+    -- FPCR only. Reject other states rather than proving ties-even for them.
+    cond (eqb regs.fpcr 0) (
+      let lanes = regs.v rn in
+      let status = cond (Sm.inexact_i32_f32 signed lanes) (bit_or regs.fpsr 16) regs.fpsr in
+      some (record cpu {
+        registers = advance (
+          write_vec rd (Sm.vec_icvtf32 signed lanes) (record regs { fpsr = status }))
+      })) none
+
+exec_instr _ (vec_widen_half upper rn rd) cpu =
+    let r = cpu.registers in
+    cond (eqb r.fpcr 0) (
+      let raw = r.v rn in
+      some (record cpu { registers = advance (write_vec rd (Sm.vec_half_widen upper raw)
+        (record r { fpsr = Sm.vec_half_status upper raw r.fpsr })) })) none
+
+exec_instr _ (vec_fml_long subtract upper rm rn rd) cpu =
+    let regs = cpu.registers in
+    let res = Sm.vec_mixed_madd subtract upper (regs.v rn) (regs.v rm) (regs.v rd) in
+    some (record cpu { registers = advance (write_vec rd res regs) })
 
 -- Spurious failure of `stxr`/`stlxr`: clears monitor and sets Ws = 1 without writing memory.
 abbrev pub is_stxr_fail : Instr → Cpu Registers → Cpu Registers → Type 0

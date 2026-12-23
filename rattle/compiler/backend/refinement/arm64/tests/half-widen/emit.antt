@@ -1,0 +1,40 @@
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ℕ
+from RattleArm64.Decode use encode, decode
+from RattleArm64.Syntax use Instr, fp_widen_half, vec_widen_half, load_store_simd, unsigned_off, branch_reg, ret
+from std.Bool use true, false
+from std.List use List, [], map, ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+abbrev scalar : List Instr
+scalar = [
+  load_store_simd 2 true (unsigned_off 0) 0 0,
+  fp_widen_half 0 0,
+  load_store_simd 4 false (unsigned_off 0) 1 0,
+  branch_reg ret 30
+]
+abbrev vector : List Instr
+vector = [
+  load_store_simd 16 true (unsigned_off 0) 0 0,
+  vec_widen_half false 0 1,
+  vec_widen_half true 0 2,
+  load_store_simd 16 false (unsigned_off 0) 1 1,
+  load_store_simd 16 false (unsigned_off 1) 1 2,
+  branch_reg ret 30
+]
+abbrev unwrap : Option ℕ → ℕ
+unwrap (some n) = n
+unwrap none = 0
+abbrev roundtrip : Option ℕ → Option Instr
+roundtrip (some n) = decode n
+roundtrip none = none
+
+pub scalar_exact : map roundtrip (map encode scalar) ≡ map some scalar
+scalar_exact = refl
+pub vector_exact : map roundtrip (map encode vector) ≡ map some vector
+vector_exact = refl
+pub scalar_words : List ℕ
+scalar_words = map unwrap (map encode scalar)
+pub vector_words : List ℕ
+vector_words = map unwrap (map encode vector)

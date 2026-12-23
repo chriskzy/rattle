@@ -1,0 +1,44 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- A compiler-internal interpreted lowering, not a new public MIR syntax.
+-- The typed original storage binding is always validated. Selected dead
+-- bindings are discarded, with the exact allocated pointer still freed.
+from RattleDenotation.Context use Context, as_bool
+from RattleDenotation.Expressions use Locals, read, begin_storage, end_storage
+from RattleDenotation.Denotation use Flow, normally, exiting, returning, run_statement, run_body, write, run_action, or_fault, after_block, after_iteration, and_then
+from RattleDenotation.Operations use Op, Call
+from RattleLanguage.Syntax use Body, Statement, Local, Ty, with_storage, block, loop, skip, assign, store, deref, exit, return, label, abort, unreachable
+from RattleLanguage.Options use bind
+from RattleTrees.Tree use Tree, iterate, pure, ◌>>=◌
+from RattleTrees.Node use ◌⊕◌
+from FmaStoragePromotion.DeadWhole use NoDeadBody, NoDeadStatement, finish, next, writing, storing, allocating, branching, blocking, looping, exiting_safe, returning_safe, marking, aborting_safe, unreachable_safe
+from native.Bool use eqb
+from std.Bool use cond
+from std.List use List
+
+mod _ (ctx : Context) (types : List Ty) (dead : Local) where
+  abbrev mutual
+    pub lower_body : (body : Body) → NoDeadBody dead body → Locals → Tree (Op ⊕ Call) Flow
+    lower_body skip finish locals = pure (normally locals)
+    lower_body _ (next first rest safe later) locals =
+      lower_statement first safe locals >>= and_then (lower_body rest later)
+
+    pub lower_statement : (s : Statement) → NoDeadStatement dead s → Locals → Tree (Op ⊕ Call) Flow
+    lower_statement s (writing _ _ _) locals = run_statement ctx types s locals
+    lower_statement s (storing _ _ _ _ _) locals = run_statement ctx types s locals
+    lower_statement s (allocating dst ty body p) locals =
+      run_action (begin_storage ctx ty) >>= λ pointer.
+      or_fault (write ctx types locals dst pointer) >>= λ inner.
+      lower_body body p (cond (eqb dst dead) locals inner) >>= λ flow.
+      run_action (end_storage ctx ty pointer) >>= λ _. pure flow
+    lower_statement s (branching test a b safe pa pb) locals =
+      or_fault (bind (read ctx locals test) as_bool) >>= λ holds.
+      cond holds (lower_body a pa locals) (lower_body b pb locals)
+    lower_statement s (blocking body p) locals =
+      lower_body body p locals >>= λ flow. pure (after_block flow)
+    lower_statement s (looping body p) locals =
+      iterate (λ current. lower_body body p current >>= λ flow. pure (after_iteration flow)) locals
+    lower_statement s (exiting_safe _) locals = run_statement ctx types s locals
+    lower_statement s (returning_safe _ _) locals = run_statement ctx types s locals
+    lower_statement s (marking _) locals = run_statement ctx types s locals
+    lower_statement s (aborting_safe _) locals = run_statement ctx types s locals
+    lower_statement s unreachable_safe locals = run_statement ctx types s locals

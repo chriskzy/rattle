@@ -1,0 +1,43 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ
+use RattleApple.Arm64 as A64
+use RattleApple.Bitwise as B
+from std.Bool use false, true
+from std.Option use none, some
+from std.List use List, [], ◌++◌
+from std.Path use ◌≡◌, refl
+mod Generated
+
+pub mask32 : A64.logical_mask false 0x33333333 ≡ some (4, 2)
+mask32 = refl
+pub mask64 : A64.logical_mask true 0x00ff00ff00ff00ff ≡ some (16, 8)
+mask64 = refl
+pub zero_refused : A64.logical_mask true 0 ≡ none
+zero_refused = refl
+pub all_ones_refused : A64.logical_mask false 0xffffffff ≡ none
+all_ones_refused = refl
+pub sparse_refused : A64.logical_mask true 0x0123456789abcdef ≡ none
+sparse_refused = refl
+pub oversized_refused : A64.logical_mask false 0x155555555 ≡ none
+oversized_refused = refl
+pub flags_refused : A64.decode_logical_immediate 0xf200f000 ≡ none
+flags_refused = refl
+pub rotated_refused : A64.decode_logical_immediate 0x9201f000 ≡ none
+rotated_refused = refl
+pub sp_refused : A64.decode_logical_immediate 0x9200f3ff ≡ none
+sp_refused = refl
+pub shifted_or : B.fuse_shifts (A64.lsl_immediate true 2 1 4 ++ A64.orr_op true 0 0 2 ++ A64.ret)
+  ≡ A64.orr_shifted true false 0 0 1 4 ++ A64.ret
+shifted_or = refl
+pub live_shift_kept : B.fuse_shifts (A64.lsl_immediate true 2 1 4 ++ A64.orr_op true 0 0 2 ++ A64.eor_op true 0 0 2 ++ A64.ret)
+  ≡ A64.lsl_immediate true 2 1 4 ++ A64.orr_op true 0 0 2 ++ A64.eor_op true 0 0 2 ++ A64.ret
+live_shift_kept = refl
+pub self_shift_kept : B.fuse_shifts (A64.lsl_immediate true 1 1 4 ++ A64.orr_op true 0 0 1 ++ A64.ret)
+  ≡ A64.lsl_immediate true 1 1 4 ++ A64.orr_op true 0 0 1 ++ A64.ret
+self_shift_kept = refl
+pub copy_extract : B.fuse_shifts (A64.move false 1 0 ++ A64.low_bits true 0 1 16 ++ A64.ret)
+  ≡ A64.move false 1 0 ++ A64.low_bits true 0 1 16 ++ A64.ret
+copy_extract = refl
+pub wider_extract_kept : B.fuse_shifts (A64.move false 1 0 ++ A64.low_bits true 0 1 40 ++ A64.ret)
+  ≡ A64.move false 1 0 ++ A64.low_bits true 0 1 40 ++ A64.ret
+wider_extract_kept = refl

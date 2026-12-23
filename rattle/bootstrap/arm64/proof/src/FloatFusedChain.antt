@@ -1,0 +1,399 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Local frame-resident tail equivalence. The body compiler does not select
+-- this candidate until a continuation proof carries the first live V0.
+from Prim.Native.Nat use bit_or, ℕ, ◌^◌, ◌<◌, ◌≤◌, ◌-◌, ◌+◌, ◌*◌, ◌/◌, ◌%◌
+from RattleArm64.Step use Registers, exec_instr, all_read, all_write, advance, write_vec, addr_of_mode, store_value
+from RattleArm64.FpFused use fused_after, fused_exact
+from RattleArm64.FpArithmetic use fused_result, fused_float
+from RattleArm64.Simd use fp_load
+from RattleArm64.Words use trunc, read_le, write_le, read_write_le_same
+from RattleIeee.Float use Format, binary32, binary64
+from RattleFunction.Processor use Rights, Cpu
+from RattleMiniArm64.Statements.ScalarCasts use output_bytes
+from RattleMiniArm64.Statements.FloatFusedChain use live_left, live_right, live_fma, offset, offset_ok, load_at_depth, store_at_depth, ResidentPair, compact_data, compact_ok, base_depth, compatible_sound
+from RattleMiniArm64Proof.FloatArithmeticFrame use load_at, store_at, load_after, store_after, input_normalize
+from RattleMiniArm64Proof.FloatFusedFrame use add_at, add_after, fused_after_data, raw_result, result_normalize
+from native.Bool use eqb
+from native.Nat use mod-eq_of_lt
+from std.Bool use true, false
+from std.Option use some
+from std.Path use ap, refl, sym, ◌≡◌, ◌∙◌
+
+from RattleArm64.FmaChain use run_instrs
+from RattleMiniArm64Proof.FloatArithmeticFrame use load_step, store_step
+from RattleMiniArm64Proof.FloatFusedFrame use add_step
+from RattleMiniArm64.Statements.FloatArithmetic use load_left, load_right, store_result
+from RattleMiniArm64.Statements.FloatFused use load_add, operate
+from RattleArm64.Syntax use Instr, unsigned_off
+from std.List use List, [], ◌∷◌
+
+abbrev pub live_left_after : Format → Cpu Registers → Cpu Registers
+live_left_after f before = record before {
+  registers = advance (write_vec 1 (read_le (output_bytes f) before.bytes (load_at f false before)) before.registers);
+}
+abbrev pub live_right_after : Format → Cpu Registers → Cpu Registers
+live_right_after f before = record before {
+  registers = advance (write_vec 2 (read_le (output_bytes f) before.bytes (load_at f true before)) before.registers);
+}
+abbrev pub live_after : Format → Cpu Registers → Cpu Registers
+live_after f before = store_after f (fused_after f 2 0 1 0 (live_right_after f (live_left_after f before)))
+
+pub live_left_step : (f : Format) (rights : Rights) (before : Cpu Registers)
+    → all_read rights (load_at f false before) (output_bytes f) ≡ true
+    → exec_instr rights (live_left f) before ≡ some (live_left_after f before)
+live_left_step f rights before allowed = rw allowed refl
+
+pub live_right_step : (f : Format) (rights : Rights) (before : Cpu Registers)
+    → all_read rights (load_at f true before) (output_bytes f) ≡ true
+    → exec_instr rights (live_right f) before ≡ some (live_right_after f before)
+live_right_step f rights before allowed = rw allowed refl
+
+pub live_fma_step : (f : Format) (rights : Rights) (before : Cpu Registers)
+    → eqb before.registers.fpcr 0 ≡ true
+    → exec_instr rights (live_fma f) before ≡ some (fused_after f 2 0 1 0 before)
+live_fma_step f rights before default = fused_exact rights f 2 0 1 0 before default
+
+-- A normal first FMADD stores V0 in the result home, which establishes
+-- the exact residency relation for a later source operand. No store may
+-- be removed: a frame continuation may still observe that local.
+pub store_resident : (f : Format) (cpu : Cpu Registers)
+    → fp_load f (read_le (output_bytes f) (store_after f cpu).bytes (store_at f cpu))
+      ≡ fp_load f ((store_after f cpu).registers.v 0)
+store_resident binary32 cpu =
+    rw (read_write_le_same 4 (trunc 32 (cpu.registers.v 0)) (store_at binary32 cpu) cpu.bytes) (grind_qf)
+store_resident binary64 cpu =
+    rw (read_write_le_same 8 (trunc 64 (cpu.registers.v 0)) (store_at binary64 cpu) cpu.bytes) (grind_qf)
+
+pub matching_result : (f : Format) (before : Cpu Registers)
+    → fp_load f (before.registers.v 0) ≡ fp_load f (read_le (output_bytes f) before.bytes (add_at f before))
+    → let original = add_after f (load_after f true (load_after f false before)) in
+      let retained = live_right_after f (live_left_after f before) in
+      fused_result f (original.registers.v 0) (original.registers.v 1) (original.registers.v 2)
+        ≡ fused_result f (retained.registers.v 1) (retained.registers.v 2) (retained.registers.v 0)
+matching_result f before retained =
+    let raw = read_le (output_bytes f) before.bytes (add_at f before) in
+    let left = fp_load f (trunc 128 (read_le (output_bytes f) before.bytes (load_at f false before))) in
+    let right = fp_load f (trunc 128 (read_le (output_bytes f) before.bytes (load_at f true before))) in
+    ap (fused_float f left right) (input_normalize f raw ∙ normalized f raw ∙ sym retained)
+  where
+    normalized : (f : Format) (raw : ℕ) → fp_load f (trunc (RattleArm64.Simd.fp_bits f) raw) ≡ fp_load f raw
+    normalized binary32 raw = grind_qf
+    normalized binary64 raw = grind_qf
+
+-- If the first output is retained (after address preparation), the
+-- second source operation writes exactly the same memory and result
+-- and carries the same sticky exception state as its existing lowering.
+pub equivalent_data : (f : Format) (before : Cpu Registers)
+    → fp_load f (before.registers.v 0) ≡ fp_load f (read_le (output_bytes f) before.bytes (add_at f before))
+    → let original = fused_after_data f before in
+      let retained = live_after f before in
+      (original.bytes ≡ retained.bytes)
+      × (original.registers.v 0 ≡ retained.registers.v 0)
+      × (original.registers.fpsr ≡ retained.registers.fpsr)
+      × (original.registers.fpcr ≡ retained.registers.fpcr)
+      × (original.registers.x ≡ retained.registers.x)
+      × (original.registers.sp ≡ retained.registers.sp)
+      × (original.registers.nzcv ≡ retained.registers.nzcv)
+equivalent_data f before retained =
+    let eq = matching_result f before retained in
+    (rw eq refl, rw eq refl, rw eq refl, refl, refl, refl, refl)
+
+-- Executable data-sequence proof for the compiler-shaped candidate:
+-- caller's address preparation has established x0,x1,x2 (and x3 for
+-- the existing baseline), with first result still in v0.
+
+abbrev pub baseline_instrs : Format → List Instr
+baseline_instrs f = [ load_left f, load_right f, load_add f, operate f, store_result f ]
+abbrev pub live_instrs : Format → List Instr
+live_instrs f = [ live_left f, live_right f, live_fma f, store_result f ]
+
+pub execute_baseline : (rights : Rights) (f : Format) (cpu : Cpu Registers)
+    → eqb cpu.registers.fpcr 0 ≡ true
+    → all_read rights (load_at f false cpu) (output_bytes f) ≡ true
+    → all_read rights (load_at f true cpu) (output_bytes f) ≡ true
+    → all_read rights (add_at f cpu) (output_bytes f) ≡ true
+    → all_write rights (store_at f cpu) (output_bytes f) ≡ true
+    → run_instrs rights (baseline_instrs f) cpu ≡ some (fused_after_data f cpu)
+execute_baseline rights f cpu default ra rb rc wr =
+    let a = load_after f false cpu in
+    let b = load_after f true a in
+    let c = add_after f b in
+    let d = fused_after f 1 2 0 0 c in
+    rw (load_step f false rights cpu ra,
+        load_step f true rights a rb,
+        add_step f rights b rc,
+        fused_exact rights f 1 2 0 0 c default,
+        store_step f rights d wr) refl
+
+pub execute_live : (rights : Rights) (f : Format) (cpu : Cpu Registers)
+    → eqb cpu.registers.fpcr 0 ≡ true
+    → all_read rights (load_at f false cpu) (output_bytes f) ≡ true
+    → all_read rights (load_at f true cpu) (output_bytes f) ≡ true
+    → all_write rights (store_at f cpu) (output_bytes f) ≡ true
+    → run_instrs rights (live_instrs f) cpu ≡ some (live_after f cpu)
+execute_live rights f cpu default ra rb wr =
+    let a = live_left_after f cpu in
+    let b = live_right_after f a in
+    let c = fused_after f 2 0 1 0 b in
+    rw (live_left_step f rights cpu ra,
+        live_right_step f rights a rb,
+        fused_exact rights f 2 0 1 0 b default,
+        store_step f rights c wr) refl
+
+-- Common-base address identity, for every valid encoded offset. No
+-- implicit alignment or signed offset; the same frame byte is accessed
+-- and the original read/write rights remain required.
+pub compact_address : (f : Format) (fp base depth : ℕ) (cpu : Cpu Registers)
+    → fp < 2 ^ 64 → base ≤ fp → cpu.registers.x 0 ≡ fp - base
+    → offset_ok f base depth ≡ true
+    → (addr_of_mode (output_bytes f) (unsigned_off (offset f base depth)) cpu.registers 0).0 ≡ fp - depth
+compact_address binary32 fp base depth cpu bound room x0 guard =
+    let exact : (fp - base) + offset binary32 base depth * 4 ≡ fp - depth = grind_qf only (room, guard) in
+    let small : fp - base < 2 ^ 64 = omega only bound in
+    rw (x0, mod-eq_of_lt small, exact) (mod-eq_of_lt (omega only bound))
+compact_address binary64 fp base depth cpu bound room x0 guard =
+    let exact : (fp - base) + offset binary64 base depth * 8 ≡ fp - depth = grind_qf only (room, guard) in
+    let small : fp - base < 2 ^ 64 = omega only bound in
+    rw (x0, mod-eq_of_lt small, exact) (mod-eq_of_lt (omega only bound))
+
+pub compact_load_step : (f : Format) (fp base depth lane : ℕ) (rights : Rights) (cpu : Cpu Registers)
+    → fp < 2 ^ 64 → base ≤ fp → cpu.registers.x 0 ≡ fp - base
+    → offset_ok f base depth ≡ true
+    → all_read rights (fp - depth) (output_bytes f) ≡ true
+    → exec_instr rights (load_at_depth f base depth lane) cpu ≡ some (record cpu {
+        registers = advance (write_vec lane (read_le (output_bytes f) cpu.bytes (fp - depth)) cpu.registers);
+      })
+compact_load_step f fp base depth lane rights cpu bound room x0 guard readable =
+    rw (compact_address f fp base depth cpu bound room x0 guard, readable) refl
+
+pub compact_store_step : (f : Format) (fp base depth : ℕ) (rights : Rights) (cpu : Cpu Registers)
+    → fp < 2 ^ 64 → base ≤ fp → cpu.registers.x 0 ≡ fp - base
+    → offset_ok f base depth ≡ true
+    → all_write rights (fp - depth) (output_bytes f) ≡ true
+    → exec_instr rights (store_at_depth f base depth) cpu ≡ some (record {
+        registers = advance cpu.registers;
+        bytes = write_le (output_bytes f) (store_value true (output_bytes f) cpu.registers 0) (fp - depth) cpu.bytes;
+      })
+compact_store_step f fp base depth rights cpu bound room x0 guard writable =
+    rw (compact_address f fp base depth cpu bound room x0 guard, writable) refl
+
+
+-- Abstract same-home sequence after the one common-base LEA. The first
+-- result is stored before either second multiplicand is read, even if a
+-- multiplicand aliases the first destination. The second FMA consumes
+-- V0 without bypassing either MIR rounding.
+abbrev pub home_load : Format → ℕ → ℕ → Cpu Registers → Cpu Registers
+home_load f addr lane cpu = record cpu {
+  registers = advance (write_vec lane (read_le (output_bytes f) cpu.bytes addr) cpu.registers);
+}
+abbrev pub home_store : Format → ℕ → Cpu Registers → Cpu Registers
+home_store f addr cpu = record {
+  registers = advance cpu.registers;
+  bytes = write_le (output_bytes f) (store_value true (output_bytes f) cpu.registers 0) addr cpu.bytes;
+}
+abbrev pub compact_first : ResidentPair → ℕ → Cpu Registers → Cpu Registers
+compact_first p fp cpu = let f = p.first.format in
+    home_store f (fp - p.first.target_depth)
+      (fused_after f 2 0 1 0
+        (home_load f (fp - p.first.add_depth) 0
+          (home_load f (fp - p.first.right_depth) 2 (home_load f (fp - p.first.left_depth) 1 cpu))))
+
+abbrev pub compact_after : ResidentPair → ℕ → Cpu Registers → Cpu Registers
+compact_after p fp cpu = let f = p.first.format in
+    home_store f (fp - p.second.target_depth)
+      (fused_after f 2 0 1 0
+        (home_load f (fp - p.second.right_depth) 2 (home_load f (fp - p.second.left_depth) 1 (compact_first p fp cpu))))
+
+pub execute_compact : (rights : Rights) (p : ResidentPair) (fp : ℕ) (cpu : Cpu Registers)
+    → fp < 2 ^ 64 → base_depth p ≤ fp → cpu.registers.x 0 ≡ fp - base_depth p
+    → compact_ok p ≡ true → eqb cpu.registers.fpcr 0 ≡ true
+    → all_read rights (fp - p.first.left_depth) (output_bytes p.first.format) ≡ true
+    → all_read rights (fp - p.first.right_depth) (output_bytes p.first.format) ≡ true
+    → all_read rights (fp - p.first.add_depth) (output_bytes p.first.format) ≡ true
+    → all_write rights (fp - p.first.target_depth) (output_bytes p.first.format) ≡ true
+    → all_read rights (fp - p.second.left_depth) (output_bytes p.first.format) ≡ true
+    → all_read rights (fp - p.second.right_depth) (output_bytes p.first.format) ≡ true
+    → all_write rights (fp - p.second.target_depth) (output_bytes p.first.format) ≡ true
+    → run_instrs rights (compact_data p) cpu ≡ some (compact_after p fp cpu)
+execute_compact rights p fp cpu bound room x0 checked default ra rb rc wt rd re wu =
+    let f = p.first.format in
+    let b = base_depth p in
+    let a1 = home_load f (fp - p.first.left_depth) 1 cpu in
+    let b1 = home_load f (fp - p.first.right_depth) 2 a1 in
+    let c1 = home_load f (fp - p.first.add_depth) 0 b1 in
+    let first = fused_after f 2 0 1 0 c1 in
+    let stored = home_store f (fp - p.first.target_depth) first in
+    let d1 = home_load f (fp - p.second.left_depth) 1 stored in
+    let e1 = home_load f (fp - p.second.right_depth) 2 d1 in
+    let second = fused_after f 2 0 1 0 e1 in
+    rw (compact_load_step f fp b p.first.left_depth 1 rights cpu bound room x0 (grind_qf only checked) ra,
+        compact_load_step f fp b p.first.right_depth 2 rights a1 bound room x0 (grind_qf only checked) rb,
+        compact_load_step f fp b p.first.add_depth 0 rights b1 bound room x0 (grind_qf only checked) rc,
+        fused_exact rights f 2 0 1 0 c1 default,
+        compact_store_step f fp b p.first.target_depth rights first bound room x0 (grind_qf only checked) wt,
+        compact_load_step f fp b p.second.left_depth 1 rights stored bound room x0 (grind_qf only checked) rd,
+        compact_load_step f fp b p.second.right_depth 2 rights d1 bound room x0 (grind_qf only checked) re,
+        fused_exact rights f 2 0 1 0 e1 default,
+        compact_store_step f fp b p.second.target_depth rights second bound room x0 (grind_qf only checked) wu) refl
+
+
+-- Compare the compact pair against the existing lowering's frame-byte
+-- specification, preserving sequential reads and both home writes.
+abbrev pub reference_write : Format → ℕ → ℕ → ℕ → ℕ → (ℕ → ℕ) → ℕ → ℕ
+reference_write f a b c dst bytes =
+    let n = output_bytes f in
+    write_le n (raw_result f (read_le n bytes a) (read_le n bytes b) (read_le n bytes c)) dst bytes
+
+abbrev pub reference_pair : ResidentPair → ℕ → (ℕ → ℕ) → ℕ → ℕ
+reference_pair p fp bytes =
+    let f = p.first.format in
+    let after = reference_write f (fp - p.first.left_depth) (fp - p.first.right_depth)
+        (fp - p.first.add_depth) (fp - p.first.target_depth) bytes in
+    reference_write f (fp - p.second.left_depth) (fp - p.second.right_depth)
+        (fp - p.second.add_depth) (fp - p.second.target_depth) after
+
+pub home_first_exact : (f : Format) (a b c dst : ℕ) (cpu : Cpu Registers)
+    → (home_store f dst (fused_after f 2 0 1 0
+        (home_load f c 0 (home_load f b 2 (home_load f a 1 cpu))))).bytes
+      ≡ reference_write f a b c dst cpu.bytes
+home_first_exact binary32 a b c dst cpu =
+    let x = read_le 4 cpu.bytes a in
+    let y = read_le 4 cpu.bytes b in
+    let z = read_le 4 cpu.bytes c in
+    let raw = RattleArm64.FpFused.fused_bits binary32 (trunc 128 x) (trunc 128 y) (trunc 128 z) in
+    let narrow : trunc 32 (trunc 128 raw) ≡ trunc 32 raw = grind_qf in
+    ap (λ v. write_le 4 v dst cpu.bytes) narrow
+    ∙ ap (λ v. write_le 4 (trunc 32 v) dst cpu.bytes) (result_normalize binary32 x y z)
+home_first_exact binary64 a b c dst cpu =
+    let x = read_le 8 cpu.bytes a in
+    let y = read_le 8 cpu.bytes b in
+    let z = read_le 8 cpu.bytes c in
+    let raw = RattleArm64.FpFused.fused_bits binary64 (trunc 128 x) (trunc 128 y) (trunc 128 z) in
+    let narrow : trunc 64 (trunc 128 raw) ≡ trunc 64 raw = grind_qf in
+    ap (λ v. write_le 8 v dst cpu.bytes) narrow
+    ∙ ap (λ v. write_le 8 (trunc 64 v) dst cpu.bytes) (result_normalize binary64 x y z)
+
+pub home_store_resident : (f : Format) (dst : ℕ) (cpu : Cpu Registers)
+    → fp_load f (read_le (output_bytes f) (home_store f dst cpu).bytes dst)
+      ≡ fp_load f ((home_store f dst cpu).registers.v 0)
+home_store_resident binary32 dst cpu =
+    rw (read_write_le_same 4 (trunc 32 (cpu.registers.v 0)) dst cpu.bytes) (grind_qf)
+home_store_resident binary64 dst cpu =
+    rw (read_write_le_same 8 (trunc 64 (cpu.registers.v 0)) dst cpu.bytes) (grind_qf)
+
+pub home_live_exact : (f : Format) (a b c dst : ℕ) (cpu : Cpu Registers)
+    → fp_load f (cpu.registers.v 0) ≡ fp_load f (read_le (output_bytes f) cpu.bytes c)
+    → (home_store f dst (fused_after f 2 0 1 0
+        (home_load f b 2 (home_load f a 1 cpu)))).bytes
+      ≡ reference_write f a b c dst cpu.bytes
+home_live_exact binary32 a b c dst cpu resident =
+    let x = read_le 4 cpu.bytes a in
+    let y = read_le 4 cpu.bytes b in
+    let z = read_le 4 cpu.bytes c in
+    let raw = RattleArm64.FpFused.fused_bits binary32 (trunc 128 x) (trunc 128 y) (cpu.registers.v 0) in
+    let narrow : trunc 32 (trunc 128 raw) ≡ trunc 32 raw = grind_qf in
+    let normal_z : fp_load binary32 (trunc 128 z) ≡ fp_load binary32 z = grind_qf in
+    let equal : RattleArm64.FpFused.fused_bits binary32 (trunc 128 x) (trunc 128 y) (cpu.registers.v 0)
+      ≡ RattleArm64.FpFused.fused_bits binary32 (trunc 128 x) (trunc 128 y) (trunc 128 z) =
+        ap (λ v. (fused_float binary32 (fp_load binary32 (trunc 128 x)) (fp_load binary32 (trunc 128 y)) v).bits) (resident ∙ sym normal_z) in
+    ap (λ v. write_le 4 v dst cpu.bytes) narrow
+    ∙ ap (λ v. write_le 4 (trunc 32 v) dst cpu.bytes) equal
+    ∙ ap (λ v. write_le 4 (trunc 32 v) dst cpu.bytes) (result_normalize binary32 x y z)
+home_live_exact binary64 a b c dst cpu resident =
+    let x = read_le 8 cpu.bytes a in
+    let y = read_le 8 cpu.bytes b in
+    let z = read_le 8 cpu.bytes c in
+    let raw = RattleArm64.FpFused.fused_bits binary64 (trunc 128 x) (trunc 128 y) (cpu.registers.v 0) in
+    let narrow : trunc 64 (trunc 128 raw) ≡ trunc 64 raw = grind_qf in
+    let normal_z : fp_load binary64 (trunc 128 z) ≡ fp_load binary64 z = grind_qf in
+    let equal : RattleArm64.FpFused.fused_bits binary64 (trunc 128 x) (trunc 128 y) (cpu.registers.v 0)
+      ≡ RattleArm64.FpFused.fused_bits binary64 (trunc 128 x) (trunc 128 y) (trunc 128 z) =
+        ap (λ v. (fused_float binary64 (fp_load binary64 (trunc 128 x)) (fp_load binary64 (trunc 128 y)) v).bits) (resident ∙ sym normal_z) in
+    ap (λ v. write_le 8 v dst cpu.bytes) narrow
+    ∙ ap (λ v. write_le 8 (trunc 64 v) dst cpu.bytes) equal
+    ∙ ap (λ v. write_le 8 (trunc 64 v) dst cpu.bytes) (result_normalize binary64 x y z)
+
+pub compact_exact_bytes : (p : ResidentPair) (fp : ℕ) (cpu : Cpu Registers)
+    → compact_ok p ≡ true
+    → (compact_after p fp cpu).bytes ≡ reference_pair p fp cpu.bytes
+compact_exact_bytes p fp cpu checked =
+    let f = p.first.format in
+    let a = fp - p.first.left_depth in
+    let b = fp - p.first.right_depth in
+    let c = fp - p.first.add_depth in
+    let t = fp - p.first.target_depth in
+    let d = fp - p.second.left_depth in
+    let e = fp - p.second.right_depth in
+    let u = fp - p.second.target_depth in
+    let first = compact_first p fp cpu in
+    let (_, same) = compatible_sound p.first p.second (grind_qf only checked) in
+    let addr_eq : t ≡ fp - p.second.add_depth = ap (λ depth. fp - depth) same in
+    let keep : fp_load f (first.registers.v 0) ≡ fp_load f (read_le (output_bytes f) first.bytes (fp - p.second.add_depth)) =
+        sym (home_store_resident f t (fused_after f 2 0 1 0 (home_load f c 0 (home_load f b 2 (home_load f a 1 cpu)))))
+        ∙ ap (λ addr. fp_load f (read_le (output_bytes f) first.bytes addr)) addr_eq in
+    home_live_exact f d e (fp - p.second.add_depth) u first keep
+    ∙ ap (reference_write f d e (fp - p.second.add_depth) u) (home_first_exact f a b c t cpu)
+
+
+abbrev pub reference_result : Format → ℕ → ℕ → ℕ → (ℕ → ℕ) → RattleArm64.FpArithmetic.Result
+reference_result f a b c bytes =
+    let n = output_bytes f in
+    fused_result f (read_le n bytes a) (read_le n bytes b) (read_le n bytes c)
+
+pub normalized_load : (f : Format) (raw : ℕ) → fp_load f (trunc 128 raw) ≡ fp_load f raw
+normalized_load binary32 raw = grind_qf
+normalized_load binary64 raw = grind_qf
+
+pub home_first_result : (f : Format) (a b c : ℕ) (cpu : Cpu Registers)
+    → let loaded = home_load f c 0 (home_load f b 2 (home_load f a 1 cpu)) in
+      fused_result f (loaded.registers.v 1) (loaded.registers.v 2) (loaded.registers.v 0)
+      ≡ reference_result f a b c cpu.bytes
+home_first_result f a b c cpu =
+    rw (normalized_load f (read_le (output_bytes f) cpu.bytes a),
+        normalized_load f (read_le (output_bytes f) cpu.bytes b),
+        normalized_load f (read_le (output_bytes f) cpu.bytes c)) refl
+
+pub home_live_result : (f : Format) (a b c : ℕ) (cpu : Cpu Registers)
+    → fp_load f (cpu.registers.v 0) ≡ fp_load f (read_le (output_bytes f) cpu.bytes c)
+    → let loaded = home_load f b 2 (home_load f a 1 cpu) in
+      fused_result f (loaded.registers.v 1) (loaded.registers.v 2) (loaded.registers.v 0)
+      ≡ reference_result f a b c cpu.bytes
+home_live_result f a b c cpu retained =
+    rw (normalized_load f (read_le (output_bytes f) cpu.bytes a),
+        normalized_load f (read_le (output_bytes f) cpu.bytes b), retained) refl
+
+pub compact_exact_fpsr : (p : ResidentPair) (fp : ℕ) (cpu : Cpu Registers)
+    → compact_ok p ≡ true
+    → let f = p.first.format in
+      let a = fp - p.first.left_depth in
+      let b = fp - p.first.right_depth in
+      let c = fp - p.first.add_depth in
+      let t = fp - p.first.target_depth in
+      let d = fp - p.second.left_depth in
+      let e = fp - p.second.right_depth in
+      let r = fp - p.second.add_depth in
+      let first_bytes = reference_write f a b c t cpu.bytes in
+      (compact_after p fp cpu).registers.fpsr ≡ bit_or
+          (bit_or cpu.registers.fpsr (reference_result f a b c cpu.bytes).raised)
+          (reference_result f d e r first_bytes).raised
+compact_exact_fpsr p fp cpu checked =
+    let f = p.first.format in
+    let a = fp - p.first.left_depth in
+    let b = fp - p.first.right_depth in
+    let c = fp - p.first.add_depth in
+    let t = fp - p.first.target_depth in
+    let d = fp - p.second.left_depth in
+    let e = fp - p.second.right_depth in
+    let r = fp - p.second.add_depth in
+    let first = compact_first p fp cpu in
+    let (_, same) = compatible_sound p.first p.second (grind_qf only checked) in
+    let addr_eq : t ≡ r = ap (λ depth. fp - depth) same in
+    let keep : fp_load f (first.registers.v 0) ≡ fp_load f (read_le (output_bytes f) first.bytes r) =
+        sym (home_store_resident f t (fused_after f 2 0 1 0 (home_load f c 0 (home_load f b 2 (home_load f a 1 cpu)))))
+        ∙ ap (λ addr. fp_load f (read_le (output_bytes f) first.bytes addr)) addr_eq in
+    let first_status : first.registers.fpsr ≡ bit_or cpu.registers.fpsr (reference_result f a b c cpu.bytes).raised =
+        ap (λ x. bit_or cpu.registers.fpsr x.raised) (home_first_result f a b c cpu) in
+    ap (λ x. bit_or first.registers.fpsr x.raised) (home_live_result f d e r first keep)
+    ∙ ap (λ sr. bit_or sr (reference_result f d e r first.bytes).raised) first_status
+    ∙ ap (λ bytes. bit_or (bit_or cpu.registers.fpsr (reference_result f a b c cpu.bytes).raised)
+                         (reference_result f d e r bytes).raised) (home_first_exact f a b c t cpu)

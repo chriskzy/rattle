@@ -1,0 +1,211 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use AdlerMirStudy.GroupMath as G
+use AdlerMirStudy.LaneFour as L
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌*◌, ◌%◌, ◌^◌
+from native.Nat use mod-mod
+from std.Path use refl, ap, sym, ◌∙◌, ◌≡◌
+
+abbrev m32 : ℕ
+m32 = 2 ^ 32
+abbrev pub fwd : ℕ → ℕ → ℕ
+fwd zero s = s % m32
+fwd (suc n) s = G.jump1 (fwd n s)
+abbrev pub rev : ℕ → ℕ → ℕ
+rev zero s = s % m32
+rev (suc n) s = L.reverse (rev n s)
+
+pub fwd_mod : (n s : ℕ) → fwd n (s % m32) ≡ fwd n s
+fwd_mod zero s = mod-mod _ _
+fwd_mod (suc n) s = ap G.jump1 (fwd_mod n s)
+pub rev_mod : (n s : ℕ) → rev n (s % m32) ≡ rev n s
+rev_mod zero s = mod-mod _ _
+rev_mod (suc n) s = ap L.reverse (rev_mod n s)
+
+pub fwd_result_mod : (n s : ℕ) → fwd n s % m32 ≡ fwd n s
+fwd_result_mod zero s = mod-mod _ _
+fwd_result_mod (suc n) s = mod-mod _ _
+pub rev_result_mod : (n s : ℕ) → rev n s % m32 ≡ rev n s
+rev_result_mod zero s = mod-mod _ _
+rev_result_mod (suc n) s = mod-mod _ _
+
+pub fwd_add : (a b s : ℕ) → fwd a (fwd b s) ≡ fwd (a + b) s
+fwd_add zero b s = fwd_result_mod b s ∙ rw (native.Nat.zero-add b) refl
+fwd_add (suc a) b s =
+ let eq : suc (a + b) ≡ suc a + b = omega in
+ ap G.jump1 (fwd_add a b s) ∙ ap (λ n. fwd n s) eq
+pub rev_add : (a b s : ℕ) → rev a (rev b s) ≡ rev (a + b) s
+rev_add zero b s = rev_result_mod b s ∙ rw (native.Nat.zero-add b) refl
+rev_add (suc a) b s =
+ let eq : suc (a + b) ≡ suc a + b = omega in
+ ap L.reverse (rev_add a b s) ∙ ap (λ n. rev n s) eq
+
+pub fwd_one : (n s : ℕ) → fwd n (G.jump1 s) ≡ fwd (suc n) s
+fwd_one zero s = mod-mod _ _ ∙ sym (L.jump1_mod s)
+fwd_one (suc n) s = ap G.jump1 (fwd_one n s)
+pub rev_one : (n s : ℕ) → rev n (L.reverse s) ≡ rev (suc n) s
+rev_one zero s = mod-mod _ _ ∙ sym (L.reverse_mod s)
+rev_one (suc n) s = ap L.reverse (rev_one n s)
+
+pub cancel_fwd_rev : (n s : ℕ) → fwd n (rev n s) ≡ s % m32
+cancel_fwd_rev zero s = mod-mod _ _
+cancel_fwd_rev (suc n) s =
+ sym (fwd_one n (L.reverse (rev n s)))
+ ∙ ap (fwd n) (L.forward_reverse (rev n s))
+ ∙ fwd_mod n (rev n s)
+ ∙ cancel_fwd_rev n s
+pub cancel_rev_fwd : (n s : ℕ) → rev n (fwd n s) ≡ s % m32
+cancel_rev_fwd zero s = mod-mod _ _
+cancel_rev_fwd (suc n) s =
+ sym (rev_one n (G.jump1 (fwd n s)))
+ ∙ ap (rev n) (L.reverse_forward (fwd n s))
+ ∙ rev_mod n (fwd n s)
+ ∙ cancel_rev_fwd n s
+
+pub fwd_over_rev : (a b s : ℕ) → fwd (a + b) (rev b s) ≡ fwd a s
+fwd_over_rev a b s =
+ sym (fwd_add a b (rev b s))
+ ∙ ap (fwd a) (cancel_fwd_rev b s)
+ ∙ fwd_mod a s
+pub rev_over_fwd : (a b s : ℕ) → rev b (fwd (b + a) s) ≡ fwd a s
+rev_over_fwd a b s =
+ ap (rev b) (sym (fwd_add b a s))
+ ∙ cancel_rev_fwd b (fwd a s)
+ ∙ fwd_result_mod a s
+
+pub fwd1 : (s : ℕ) → fwd 1 s ≡ G.jump1 s
+fwd1 s = L.jump1_mod s
+pub fwd4 : (s : ℕ) → fwd 4 s ≡ G.jump4 s
+fwd4 s = ap (λ t. G.jump1 (G.jump1 (G.jump1 t))) (L.jump1_mod s) ∙ L.repeat4_exact s
+
+abbrev pub jump8 : ℕ → ℕ
+jump8 s = (0xa3d95fa8 + s * 0xea890021) % m32
+pub compose8 : (s : ℕ) → G.jump4 (G.jump4 s) ≡ jump8 s
+compose8 s =
+ let eq : 0xaaf95334 + (0xaaf95334 + s * 0x979e791) * 0x979e791
+          ≡ 0xa3d95fa8 + s * 0xea890021 + (106180205 + s * 5885012) * m32 = omega in
+ G.unwrap_affine 0xaaf95334 (0xaaf95334 + s * 0x979e791) 0x979e791
+ ∙ ap (λ t. t % m32) eq
+ ∙ native.Nat.add-mul-mod_self_right _ _ m32
+pub fwd8 : (s : ℕ) → fwd 8 s ≡ jump8 s
+fwd8 s =
+ sym (fwd_add 4 4 s)
+ ∙ fwd4 (fwd 4 s)
+ ∙ ap G.jump4 (fwd4 s)
+ ∙ compose8 s
+
+abbrev pub jump12 : ℕ → ℕ
+jump12 s = (0xbcd1195c + s * 0xaf4fd9b1) % m32
+pub compose12 : (s : ℕ) → G.jump4 (jump8 s) ≡ jump12 s
+compose12 s =
+ let eq : 0xaaf95334 + (0xa3d95fa8 + s * 0xea890021) * 0x979e791
+          ≡ 0xbcd1195c + s * 0xaf4fd9b1 + (101755473 + s * 145653736) * m32 = omega in
+ G.unwrap_affine 0xaaf95334 (0xa3d95fa8 + s * 0xea890021) 0x979e791
+ ∙ ap (λ t. t % m32) eq
+ ∙ native.Nat.add-mul-mod_self_right _ _ m32
+pub fwd12 : (s : ℕ) → fwd 12 s ≡ jump12 s
+fwd12 s =
+ sym (fwd_add 4 8 s)
+ ∙ fwd4 (fwd 8 s)
+ ∙ ap G.jump4 (fwd8 s)
+ ∙ compose12 s
+
+abbrev pub jump16 : ℕ → ℕ
+jump16 s = (0x83c6b450 + s * 0x77520441) % m32
+pub compose16 : (s : ℕ) → G.jump4 (jump12 s) ≡ jump16 s
+compose16 s =
+ let eq : 0xaaf95334 + (0xbcd1195c + s * 0xaf4fd9b1) * 0x979e791
+          ≡ 0x83c6b450 + s * 0x77520441 + (117261189 + s * 108874233) * m32 = omega in
+ G.unwrap_affine 0xaaf95334 (0xbcd1195c + s * 0xaf4fd9b1) 0x979e791
+ ∙ ap (λ t. t % m32) eq
+ ∙ native.Nat.add-mul-mod_self_right _ _ m32
+pub fwd16 : (s : ℕ) → fwd 16 s ≡ jump16 s
+fwd16 s =
+ sym (fwd_add 4 12 s)
+ ∙ fwd4 (fwd 12 s)
+ ∙ ap G.jump4 (fwd12 s)
+ ∙ compose16 s
+
+abbrev pub jump20 : ℕ → ℕ
+jump20 s = (0xa509a484 + s * 0xe3040fd1) % m32
+pub compose20 : (s : ℕ) → G.jump4 (jump16 s) ≡ jump20 s
+compose20 s =
+ let eq : 0xaaf95334 + (0x83c6b450 + s * 0x77520441) * 0x979e791
+          ≡ 0xa509a484 + s * 0xe3040fd1 + (81837173 + s * 74101720) * m32 = omega in
+ G.unwrap_affine 0xaaf95334 (0x83c6b450 + s * 0x77520441) 0x979e791
+ ∙ ap (λ t. t % m32) eq
+ ∙ native.Nat.add-mul-mod_self_right _ _ m32
+pub fwd20 : (s : ℕ) → fwd 20 s ≡ jump20 s
+fwd20 s =
+ sym (fwd_add 4 16 s)
+ ∙ fwd4 (fwd 16 s)
+ ∙ ap G.jump4 (fwd16 s)
+ ∙ compose20 s
+
+abbrev pub jump24 : ℕ → ℕ
+jump24 s = (0x3f469df8 + s * 0x125b8c61) % m32
+pub compose24 : (s : ℕ) → G.jump4 (jump20 s) ≡ jump24 s
+compose24 s =
+ let eq : 0xaaf95334 + (0xa509a484 + s * 0xe3040fd1) * 0x979e791
+          ≡ 0x3f469df8 + s * 0x125b8c61 + (102493601 + s * 140984019) * m32 = omega in
+ G.unwrap_affine 0xaaf95334 (0xa509a484 + s * 0xe3040fd1) 0x979e791
+ ∙ ap (λ t. t % m32) eq
+ ∙ native.Nat.add-mul-mod_self_right _ _ m32
+pub fwd24 : (s : ℕ) → fwd 24 s ≡ jump24 s
+fwd24 s =
+ sym (fwd_add 4 20 s)
+ ∙ fwd4 (fwd 20 s)
+ ∙ ap G.jump4 (fwd20 s)
+ ∙ compose24 s
+
+abbrev pub jump28 : ℕ → ℕ
+jump28 s = (0x9cbb94ac + s * 0xc45f09f1) % m32
+pub compose28 : (s : ℕ) → G.jump4 (jump24 s) ≡ jump28 s
+compose28 s =
+ let eq : 0xaaf95334 + (0x3f469df8 + s * 0x125b8c61) * 0x979e791
+          ≡ 0x9cbb94ac + s * 0xc45f09f1 + (39296299 + s * 11400655) * m32 = omega in
+ G.unwrap_affine 0xaaf95334 (0x3f469df8 + s * 0x125b8c61) 0x979e791
+ ∙ ap (λ t. t % m32) eq
+ ∙ native.Nat.add-mul-mod_self_right _ _ m32
+pub fwd28 : (s : ℕ) → fwd 28 s ≡ jump28 s
+fwd28 s =
+ sym (fwd_add 4 24 s)
+ ∙ fwd4 (fwd 24 s)
+ ∙ ap G.jump4 (fwd24 s)
+ ∙ compose28 s
+
+abbrev pub jump32 : ℕ → ℕ
+jump32 s = (0x5abbca0 + s * 0x27b61881) % m32
+pub compose32 : (s : ℕ) → G.jump4 (jump28 s) ≡ jump32 s
+compose32 s =
+ let eq : 0xaaf95334 + (0x9cbb94ac + s * 0xc45f09f1) * 0x979e791
+          ≡ 0x5abbca0 + s * 0x27b61881 + (97335978 + s * 121952742) * m32 = omega in
+ G.unwrap_affine 0xaaf95334 (0x9cbb94ac + s * 0xc45f09f1) 0x979e791
+ ∙ ap (λ t. t % m32) eq
+ ∙ native.Nat.add-mul-mod_self_right _ _ m32
+pub fwd32 : (s : ℕ) → fwd 32 s ≡ jump32 s
+fwd32 s =
+ sym (fwd_add 4 28 s)
+ ∙ fwd4 (fwd 28 s)
+ ∙ ap G.jump4 (fwd28 s)
+ ∙ compose32 s
+
+abbrev pub jump36 : ℕ → ℕ
+jump36 s = (0xa01389d4 + s * 0xec394811) % m32
+pub compose36 : (s : ℕ) → G.jump4 (jump32 s) ≡ jump36 s
+compose36 s =
+ let eq : 0xaaf95334 + (0x5abbca0 + s * 0x27b61881) * 0x979e791
+          ≡ 0xa01389d4 + s * 0xec394811 + (3521775 + s * 24661977) * m32 = omega in
+ G.unwrap_affine 0xaaf95334 (0x5abbca0 + s * 0x27b61881) 0x979e791
+ ∙ ap (λ t. t % m32) eq
+ ∙ native.Nat.add-mul-mod_self_right _ _ m32
+pub fwd36 : (s : ℕ) → fwd 36 s ≡ jump36 s
+fwd36 s =
+ sym (fwd_add 4 32 s)
+ ∙ fwd4 (fwd 32 s)
+ ∙ ap G.jump4 (fwd32 s)
+ ∙ compose36 s
+
+pub fwd2 : (s : ℕ) → fwd 2 s ≡ G.jump2 s
+fwd2 s = ap G.jump1 (fwd1 s) ∙ G.second_jump s
+pub fwd3 : (s : ℕ) → fwd 3 s ≡ G.jump3 s
+fwd3 s = ap (λ t. G.jump1 (G.jump1 t)) (fwd1 s) ∙ L.repeat3_exact s

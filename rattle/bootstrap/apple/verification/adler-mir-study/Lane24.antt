@@ -1,0 +1,399 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use AdlerResidencyStudy as M
+use AdlerMirStudy.GroupMath as G
+use AdlerMirStudy.PackedFour as F
+use AdlerMirStudy.LaneFour as L
+use AdlerMirStudy.AffineGeneral as A
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, ◌<◌, ◌≤◌
+from native.Nat use mod-eq_of_lt, mod-mod, add-mod-mod, mod-add-mod
+from std.Path use refl, ap, sym, ◌∙◌, ◌≡◌
+abbrev m32 : ℕ
+m32 = 2 ^ 32
+pub record Six : Type 0 where
+ pub f0 : F.Four
+ pub f1 : F.Four
+ pub f2 : F.Four
+ pub f3 : F.Four
+ pub f4 : F.Four
+ pub f5 : F.Four
+abbrev pub bound : Six → Type 0
+bound f = F.bound f.f0 × F.bound f.f1 × F.bound f.f2 × F.bound f.f3 × F.bound f.f4 × F.bound f.f5
+abbrev pub add : Six → Six → Six
+add a b = record {f0 = F.add a.f0 b.f0; f1 = F.add a.f1 b.f1; f2 = F.add a.f2 b.f2; f3 = F.add a.f3 b.f3; f4 = F.add a.f4 b.f4; f5 = F.add a.f5 b.f5}
+abbrev pub zeros : Six
+zeros = record {f0 = F.dup 0; f1 = F.dup 0; f2 = F.dup 0; f3 = F.dup 0; f4 = F.dup 0; f5 = F.dup 0}
+abbrev pub sum : Six → ℕ
+sum f = F.sum f.f0 + F.sum f.f1 + F.sum f.f2 + F.sum f.f3 + F.sum f.f4 + F.sum f.f5
+abbrev pub weighted : Six → ℕ
+weighted f = (20 * F.sum f.f0 + F.weighted f.f0) + (16 * F.sum f.f1 + F.weighted f.f1) + (12 * F.sum f.f2 + F.weighted f.f2) + (8 * F.sum f.f3 + F.weighted f.f3) + (4 * F.sum f.f4 + F.weighted f.f4) + (0 * F.sum f.f5 + F.weighted f.f5)
+pub sum_add : (a b : Six) → sum (add a b) % m32 ≡ (sum a + sum b) % m32
+sum_add a b = grind_qf only
+pub weighted_add : (a b : Six) → weighted (add a b) % m32 ≡ (weighted a + weighted b) % m32
+weighted_add a b = grind_qf only
+pub add_bound : (a b : Six) → bound (add a b)
+add_bound a b = (F.zip_bound (λ x y. x + y) a.f0 b.f0, F.zip_bound (λ x y. x + y) a.f1 b.f1, F.zip_bound (λ x y. x + y) a.f2 b.f2, F.zip_bound (λ x y. x + y) a.f3 b.f3, F.zip_bound (λ x y. x + y) a.f4 b.f4, F.zip_bound (λ x y. x + y) a.f5 b.f5)
+pub zeros_bound : bound zeros
+zeros_bound = (F.dup_bound 0, F.dup_bound 0, F.dup_bound 0, F.dup_bound 0, F.dup_bound 0, F.dup_bound 0)
+abbrev seed0 : ℕ → ℕ
+seed0 s = s
+abbrev seed1 : ℕ → ℕ
+seed1 s = G.jump4 (seed0 s)
+abbrev seed2 : ℕ → ℕ
+seed2 s = G.jump4 (seed1 s)
+abbrev seed3 : ℕ → ℕ
+seed3 s = G.jump4 (seed2 s)
+abbrev seed4 : ℕ → ℕ
+seed4 s = G.jump4 (seed3 s)
+abbrev seed5 : ℕ → ℕ
+seed5 s = G.jump4 (seed4 s)
+abbrev seed6 : ℕ → ℕ
+seed6 s = G.jump4 (seed5 s)
+abbrev pub batch : ℕ → Six
+batch s = record {f0 = L.bytes_of (L.forward_four (seed0 s)); f1 = L.bytes_of (L.forward_four (seed1 s)); f2 = L.bytes_of (L.forward_four (seed2 s)); f3 = L.bytes_of (L.forward_four (seed3 s)); f4 = L.bytes_of (L.forward_four (seed4 s)); f5 = L.bytes_of (L.forward_four (seed5 s))}
+pub batch_bound : (s : ℕ) → bound (batch s)
+batch_bound s = (L.bytes_bound (L.forward_four (seed0 s)), L.bytes_bound (L.forward_four (seed1 s)), L.bytes_bound (L.forward_four (seed2 s)), L.bytes_bound (L.forward_four (seed3 s)), L.bytes_bound (L.forward_four (seed4 s)), L.bytes_bound (L.forward_four (seed5 s)))
+abbrev pub group24 : M.Scalar → M.Scalar
+group24 s = record {state = seed6 s.state; a = (s.a + sum (batch s.state)) % m32;
+ b = (s.b + 24 * s.a + weighted (batch s.state)) % m32; remaining = s.remaining - 24}
+pub group24_exact : (s : M.Scalar) → 24 ≤ s.remaining → s.remaining < m32 →
+ M.repeat_scalar 24 1664525 1013904223 s ≡ group24 s
+group24_exact s enough bounded =
+ sym (G.group_all 6 s enough bounded)
+ ∙ grind_qf only (enough)
+
+abbrev pub jumpmul : ℕ
+jumpmul = 0x125b8c61
+abbrev pub jumpinc : ℕ
+jumpinc = 0x3f469df8
+abbrev pub window : ℕ → Six
+window s = record {f0 = L.window (A.rev 20 s); f1 = L.window (A.rev 16 s); f2 = L.window (A.rev 12 s); f3 = L.window (A.rev 8 s); f4 = L.window (A.rev 4 s); f5 = L.window (A.rev 0 s)}
+pub window_bound : (s : ℕ) → bound (window s)
+window_bound s = (L.window_bound (A.rev 20 s), L.window_bound (A.rev 16 s), L.window_bound (A.rev 12 s), L.window_bound (A.rev 8 s), L.window_bound (A.rev 4 s), L.window_bound (A.rev 0 s))
+abbrev pub advance_lanes : Six → Six
+advance_lanes x = record {f0 = F.map (λ t. jumpinc + t * jumpmul) x.f0; f1 = F.map (λ t. jumpinc + t * jumpmul) x.f1; f2 = F.map (λ t. jumpinc + t * jumpmul) x.f2; f3 = F.map (λ t. jumpinc + t * jumpmul) x.f3; f4 = F.map (λ t. jumpinc + t * jumpmul) x.f4; f5 = F.map (λ t. jumpinc + t * jumpmul) x.f5}
+
+pub jump24_mod : (s : ℕ) → A.jump24 (s % m32) ≡ A.jump24 s
+jump24_mod s = G.unwrap_affine jumpinc s jumpmul
+pub seed1_exact : (s : ℕ) → seed1 s ≡ A.fwd 4 s
+seed1_exact s = sym (A.fwd4 s)
+pub seed2_exact : (s : ℕ) → seed2 s ≡ A.fwd 8 s
+seed2_exact s =
+ ap G.jump4 (seed1_exact s) ∙ sym (A.fwd4 (A.fwd 4 s)) ∙ A.fwd_add 4 4 s
+pub seed3_exact : (s : ℕ) → seed3 s ≡ A.fwd 12 s
+seed3_exact s =
+ ap G.jump4 (seed2_exact s) ∙ sym (A.fwd4 (A.fwd 8 s)) ∙ A.fwd_add 4 8 s
+pub seed4_exact : (s : ℕ) → seed4 s ≡ A.fwd 16 s
+seed4_exact s =
+ ap G.jump4 (seed3_exact s) ∙ sym (A.fwd4 (A.fwd 12 s)) ∙ A.fwd_add 4 12 s
+pub seed5_exact : (s : ℕ) → seed5 s ≡ A.fwd 20 s
+seed5_exact s =
+ ap G.jump4 (seed4_exact s) ∙ sym (A.fwd4 (A.fwd 16 s)) ∙ A.fwd_add 4 16 s
+pub seed6_exact : (s : ℕ) → seed6 s ≡ A.fwd 24 s
+seed6_exact s =
+ ap G.jump4 (seed5_exact s) ∙ sym (A.fwd4 (A.fwd 20 s)) ∙ A.fwd_add 4 20 s
+pub block0_advance : (s : ℕ) → (advance_lanes (window s)).f0 ≡ (window (seed6 s)).f0
+block0_advance s =
+ let x : (advance_lanes (window s)).f0.x ≡ (window (seed6 s)).f0.x =
+   sym (A.fwd24 (A.rev 23 s))
+   ∙ A.fwd_over_rev 1 23 s ∙ sym (ap (A.rev 23) (seed6_exact s) ∙ A.rev_over_fwd 1 23 s) in
+ let y : (advance_lanes (window s)).f0.y ≡ (window (seed6 s)).f0.y =
+   sym (A.fwd24 (A.rev 22 s))
+   ∙ A.fwd_over_rev 2 22 s ∙ sym (ap (A.rev 22) (seed6_exact s) ∙ A.rev_over_fwd 2 22 s) in
+ let z : (advance_lanes (window s)).f0.z ≡ (window (seed6 s)).f0.z =
+   sym (A.fwd24 (A.rev 21 s))
+   ∙ A.fwd_over_rev 3 21 s ∙ sym (ap (A.rev 21) (seed6_exact s) ∙ A.rev_over_fwd 3 21 s) in
+ let w : (advance_lanes (window s)).f0.w ≡ (window (seed6 s)).f0.w =
+   jump24_mod (A.rev 20 s) ∙ sym (A.fwd24 (A.rev 20 s))
+   ∙ A.fwd_over_rev 4 20 s ∙ sym (ap (λ t. t % m32) (ap (A.rev 20) (seed6_exact s) ∙ A.rev_over_fwd 4 20 s) ∙ A.fwd_result_mod 4 s) in
+ let lhs = (advance_lanes (window s)).f0 in let rhs = (window (seed6 s)).f0 in
+ ap (λ t. record lhs {x = t}) x
+ ∙ ap (λ t. record lhs {x = rhs.x;y = t}) y
+ ∙ ap (λ t. record lhs {x = rhs.x;y = rhs.y;z = t}) z
+ ∙ ap (λ t. record rhs {w = t}) w
+pub block1_advance : (s : ℕ) → (advance_lanes (window s)).f1 ≡ (window (seed6 s)).f1
+block1_advance s =
+ let x : (advance_lanes (window s)).f1.x ≡ (window (seed6 s)).f1.x =
+   sym (A.fwd24 (A.rev 19 s))
+   ∙ A.fwd_over_rev 5 19 s ∙ sym (ap (A.rev 19) (seed6_exact s) ∙ A.rev_over_fwd 5 19 s) in
+ let y : (advance_lanes (window s)).f1.y ≡ (window (seed6 s)).f1.y =
+   sym (A.fwd24 (A.rev 18 s))
+   ∙ A.fwd_over_rev 6 18 s ∙ sym (ap (A.rev 18) (seed6_exact s) ∙ A.rev_over_fwd 6 18 s) in
+ let z : (advance_lanes (window s)).f1.z ≡ (window (seed6 s)).f1.z =
+   sym (A.fwd24 (A.rev 17 s))
+   ∙ A.fwd_over_rev 7 17 s ∙ sym (ap (A.rev 17) (seed6_exact s) ∙ A.rev_over_fwd 7 17 s) in
+ let w : (advance_lanes (window s)).f1.w ≡ (window (seed6 s)).f1.w =
+   jump24_mod (A.rev 16 s) ∙ sym (A.fwd24 (A.rev 16 s))
+   ∙ A.fwd_over_rev 8 16 s ∙ sym (ap (λ t. t % m32) (ap (A.rev 16) (seed6_exact s) ∙ A.rev_over_fwd 8 16 s) ∙ A.fwd_result_mod 8 s) in
+ let lhs = (advance_lanes (window s)).f1 in let rhs = (window (seed6 s)).f1 in
+ ap (λ t. record lhs {x = t}) x
+ ∙ ap (λ t. record lhs {x = rhs.x;y = t}) y
+ ∙ ap (λ t. record lhs {x = rhs.x;y = rhs.y;z = t}) z
+ ∙ ap (λ t. record rhs {w = t}) w
+pub block2_advance : (s : ℕ) → (advance_lanes (window s)).f2 ≡ (window (seed6 s)).f2
+block2_advance s =
+ let x : (advance_lanes (window s)).f2.x ≡ (window (seed6 s)).f2.x =
+   sym (A.fwd24 (A.rev 15 s))
+   ∙ A.fwd_over_rev 9 15 s ∙ sym (ap (A.rev 15) (seed6_exact s) ∙ A.rev_over_fwd 9 15 s) in
+ let y : (advance_lanes (window s)).f2.y ≡ (window (seed6 s)).f2.y =
+   sym (A.fwd24 (A.rev 14 s))
+   ∙ A.fwd_over_rev 10 14 s ∙ sym (ap (A.rev 14) (seed6_exact s) ∙ A.rev_over_fwd 10 14 s) in
+ let z : (advance_lanes (window s)).f2.z ≡ (window (seed6 s)).f2.z =
+   sym (A.fwd24 (A.rev 13 s))
+   ∙ A.fwd_over_rev 11 13 s ∙ sym (ap (A.rev 13) (seed6_exact s) ∙ A.rev_over_fwd 11 13 s) in
+ let w : (advance_lanes (window s)).f2.w ≡ (window (seed6 s)).f2.w =
+   jump24_mod (A.rev 12 s) ∙ sym (A.fwd24 (A.rev 12 s))
+   ∙ A.fwd_over_rev 12 12 s ∙ sym (ap (λ t. t % m32) (ap (A.rev 12) (seed6_exact s) ∙ A.rev_over_fwd 12 12 s) ∙ A.fwd_result_mod 12 s) in
+ let lhs = (advance_lanes (window s)).f2 in let rhs = (window (seed6 s)).f2 in
+ ap (λ t. record lhs {x = t}) x
+ ∙ ap (λ t. record lhs {x = rhs.x;y = t}) y
+ ∙ ap (λ t. record lhs {x = rhs.x;y = rhs.y;z = t}) z
+ ∙ ap (λ t. record rhs {w = t}) w
+pub block3_advance : (s : ℕ) → (advance_lanes (window s)).f3 ≡ (window (seed6 s)).f3
+block3_advance s =
+ let x : (advance_lanes (window s)).f3.x ≡ (window (seed6 s)).f3.x =
+   sym (A.fwd24 (A.rev 11 s))
+   ∙ A.fwd_over_rev 13 11 s ∙ sym (ap (A.rev 11) (seed6_exact s) ∙ A.rev_over_fwd 13 11 s) in
+ let y : (advance_lanes (window s)).f3.y ≡ (window (seed6 s)).f3.y =
+   sym (A.fwd24 (A.rev 10 s))
+   ∙ A.fwd_over_rev 14 10 s ∙ sym (ap (A.rev 10) (seed6_exact s) ∙ A.rev_over_fwd 14 10 s) in
+ let z : (advance_lanes (window s)).f3.z ≡ (window (seed6 s)).f3.z =
+   sym (A.fwd24 (A.rev 9 s))
+   ∙ A.fwd_over_rev 15 9 s ∙ sym (ap (A.rev 9) (seed6_exact s) ∙ A.rev_over_fwd 15 9 s) in
+ let w : (advance_lanes (window s)).f3.w ≡ (window (seed6 s)).f3.w =
+   jump24_mod (A.rev 8 s) ∙ sym (A.fwd24 (A.rev 8 s))
+   ∙ A.fwd_over_rev 16 8 s ∙ sym (ap (λ t. t % m32) (ap (A.rev 8) (seed6_exact s) ∙ A.rev_over_fwd 16 8 s) ∙ A.fwd_result_mod 16 s) in
+ let lhs = (advance_lanes (window s)).f3 in let rhs = (window (seed6 s)).f3 in
+ ap (λ t. record lhs {x = t}) x
+ ∙ ap (λ t. record lhs {x = rhs.x;y = t}) y
+ ∙ ap (λ t. record lhs {x = rhs.x;y = rhs.y;z = t}) z
+ ∙ ap (λ t. record rhs {w = t}) w
+pub block4_advance : (s : ℕ) → (advance_lanes (window s)).f4 ≡ (window (seed6 s)).f4
+block4_advance s =
+ let x : (advance_lanes (window s)).f4.x ≡ (window (seed6 s)).f4.x =
+   sym (A.fwd24 (A.rev 7 s))
+   ∙ A.fwd_over_rev 17 7 s ∙ sym (ap (A.rev 7) (seed6_exact s) ∙ A.rev_over_fwd 17 7 s) in
+ let y : (advance_lanes (window s)).f4.y ≡ (window (seed6 s)).f4.y =
+   sym (A.fwd24 (A.rev 6 s))
+   ∙ A.fwd_over_rev 18 6 s ∙ sym (ap (A.rev 6) (seed6_exact s) ∙ A.rev_over_fwd 18 6 s) in
+ let z : (advance_lanes (window s)).f4.z ≡ (window (seed6 s)).f4.z =
+   sym (A.fwd24 (A.rev 5 s))
+   ∙ A.fwd_over_rev 19 5 s ∙ sym (ap (A.rev 5) (seed6_exact s) ∙ A.rev_over_fwd 19 5 s) in
+ let w : (advance_lanes (window s)).f4.w ≡ (window (seed6 s)).f4.w =
+   jump24_mod (A.rev 4 s) ∙ sym (A.fwd24 (A.rev 4 s))
+   ∙ A.fwd_over_rev 20 4 s ∙ sym (ap (λ t. t % m32) (ap (A.rev 4) (seed6_exact s) ∙ A.rev_over_fwd 20 4 s) ∙ A.fwd_result_mod 20 s) in
+ let lhs = (advance_lanes (window s)).f4 in let rhs = (window (seed6 s)).f4 in
+ ap (λ t. record lhs {x = t}) x
+ ∙ ap (λ t. record lhs {x = rhs.x;y = t}) y
+ ∙ ap (λ t. record lhs {x = rhs.x;y = rhs.y;z = t}) z
+ ∙ ap (λ t. record rhs {w = t}) w
+pub block5_advance : (s : ℕ) → (advance_lanes (window s)).f5 ≡ (window (seed6 s)).f5
+block5_advance s =
+ let x : (advance_lanes (window s)).f5.x ≡ (window (seed6 s)).f5.x =
+   sym (A.fwd24 (A.rev 3 s))
+   ∙ A.fwd_over_rev 21 3 s ∙ sym (ap (A.rev 3) (seed6_exact s) ∙ A.rev_over_fwd 21 3 s) in
+ let y : (advance_lanes (window s)).f5.y ≡ (window (seed6 s)).f5.y =
+   sym (A.fwd24 (A.rev 2 s))
+   ∙ A.fwd_over_rev 22 2 s ∙ sym (ap (A.rev 2) (seed6_exact s) ∙ A.rev_over_fwd 22 2 s) in
+ let z : (advance_lanes (window s)).f5.z ≡ (window (seed6 s)).f5.z =
+   sym (A.fwd24 (A.rev 1 s))
+   ∙ A.fwd_over_rev 23 1 s ∙ sym (ap (A.rev 1) (seed6_exact s) ∙ A.rev_over_fwd 23 1 s) in
+ let w : (advance_lanes (window s)).f5.w ≡ (window (seed6 s)).f5.w =
+   jump24_mod (A.rev 0 s) ∙ sym (A.fwd24 (A.rev 0 s))
+   ∙ A.fwd_over_rev 24 0 s ∙ sym (ap (λ t. t % m32) (ap (A.rev 0) (seed6_exact s) ∙ A.rev_over_fwd 24 0 s) ∙ A.fwd_result_mod 24 s) in
+ let lhs = (advance_lanes (window s)).f5 in let rhs = (window (seed6 s)).f5 in
+ ap (λ t. record lhs {x = t}) x
+ ∙ ap (λ t. record lhs {x = rhs.x;y = t}) y
+ ∙ ap (λ t. record lhs {x = rhs.x;y = rhs.y;z = t}) z
+ ∙ ap (λ t. record rhs {w = t}) w
+pub advance_exact : (s : ℕ) → advance_lanes (window s) ≡ window (seed6 s)
+advance_exact s =
+ let lhs = advance_lanes (window s) in let rhs = window (seed6 s) in
+ ap (λ t. record lhs {f0 = t}) (block0_advance s)
+ ∙ ap (λ t. record lhs {f0 = rhs.f0;f1 = t}) (block1_advance s)
+ ∙ ap (λ t. record lhs {f0 = rhs.f0;f1 = rhs.f1;f2 = t}) (block2_advance s)
+ ∙ ap (λ t. record lhs {f0 = rhs.f0;f1 = rhs.f1;f2 = rhs.f2;f3 = t}) (block3_advance s)
+ ∙ ap (λ t. record lhs {f0 = rhs.f0;f1 = rhs.f1;f2 = rhs.f2;f3 = rhs.f3;f4 = t}) (block4_advance s)
+ ∙ ap (λ t. record rhs {f5 = t}) (block5_advance s)
+
+pub block0_forward : (s : ℕ) → (advance_lanes (window s)).f0 ≡ L.forward_four (seed0 s)
+block0_forward s =
+ let x : (advance_lanes (window s)).f0.x ≡ (L.forward_four (seed0 s)).x =
+   sym (A.fwd24 (A.rev 23 s))
+   ∙ A.fwd_over_rev 1 23 s ∙ A.fwd1 s in
+ let y : (advance_lanes (window s)).f0.y ≡ (L.forward_four (seed0 s)).y =
+   sym (A.fwd24 (A.rev 22 s))
+   ∙ A.fwd_over_rev 2 22 s ∙ A.fwd2 s in
+ let z : (advance_lanes (window s)).f0.z ≡ (L.forward_four (seed0 s)).z =
+   sym (A.fwd24 (A.rev 21 s))
+   ∙ A.fwd_over_rev 3 21 s ∙ A.fwd3 s in
+ let w : (advance_lanes (window s)).f0.w ≡ (L.forward_four (seed0 s)).w =
+   jump24_mod (A.rev 20 s) ∙ sym (A.fwd24 (A.rev 20 s))
+   ∙ A.fwd_over_rev 4 20 s ∙ A.fwd4 s in
+ let lhs = (advance_lanes (window s)).f0 in let rhs = L.forward_four (seed0 s) in
+ ap (λ t. record lhs {x = t}) x
+ ∙ ap (λ t. record lhs {x = rhs.x;y = t}) y
+ ∙ ap (λ t. record lhs {x = rhs.x;y = rhs.y;z = t}) z
+ ∙ ap (λ t. record rhs {w = t}) w
+
+pub block1_forward : (s : ℕ) → (advance_lanes (window s)).f1 ≡ L.forward_four (seed1 s)
+block1_forward s =
+ let x : (advance_lanes (window s)).f1.x ≡ (L.forward_four (seed1 s)).x =
+   sym (A.fwd24 (A.rev 19 s))
+   ∙ A.fwd_over_rev 5 19 s ∙ sym (A.fwd_add 1 4 s) ∙ A.fwd1 (A.fwd 4 s) ∙ ap G.jump1 (sym (seed1_exact s)) in
+ let y : (advance_lanes (window s)).f1.y ≡ (L.forward_four (seed1 s)).y =
+   sym (A.fwd24 (A.rev 18 s))
+   ∙ A.fwd_over_rev 6 18 s ∙ sym (A.fwd_add 2 4 s) ∙ A.fwd2 (A.fwd 4 s) ∙ ap G.jump2 (sym (seed1_exact s)) in
+ let z : (advance_lanes (window s)).f1.z ≡ (L.forward_four (seed1 s)).z =
+   sym (A.fwd24 (A.rev 17 s))
+   ∙ A.fwd_over_rev 7 17 s ∙ sym (A.fwd_add 3 4 s) ∙ A.fwd3 (A.fwd 4 s) ∙ ap G.jump3 (sym (seed1_exact s)) in
+ let w : (advance_lanes (window s)).f1.w ≡ (L.forward_four (seed1 s)).w =
+   jump24_mod (A.rev 16 s) ∙ sym (A.fwd24 (A.rev 16 s))
+   ∙ A.fwd_over_rev 8 16 s ∙ sym (A.fwd_add 4 4 s) ∙ A.fwd4 (A.fwd 4 s) ∙ ap G.jump4 (sym (seed1_exact s)) in
+ let lhs = (advance_lanes (window s)).f1 in let rhs = L.forward_four (seed1 s) in
+ ap (λ t. record lhs {x = t}) x
+ ∙ ap (λ t. record lhs {x = rhs.x;y = t}) y
+ ∙ ap (λ t. record lhs {x = rhs.x;y = rhs.y;z = t}) z
+ ∙ ap (λ t. record rhs {w = t}) w
+
+pub block2_forward : (s : ℕ) → (advance_lanes (window s)).f2 ≡ L.forward_four (seed2 s)
+block2_forward s =
+ let x : (advance_lanes (window s)).f2.x ≡ (L.forward_four (seed2 s)).x =
+   sym (A.fwd24 (A.rev 15 s))
+   ∙ A.fwd_over_rev 9 15 s ∙ sym (A.fwd_add 1 8 s) ∙ A.fwd1 (A.fwd 8 s) ∙ ap G.jump1 (sym (seed2_exact s)) in
+ let y : (advance_lanes (window s)).f2.y ≡ (L.forward_four (seed2 s)).y =
+   sym (A.fwd24 (A.rev 14 s))
+   ∙ A.fwd_over_rev 10 14 s ∙ sym (A.fwd_add 2 8 s) ∙ A.fwd2 (A.fwd 8 s) ∙ ap G.jump2 (sym (seed2_exact s)) in
+ let z : (advance_lanes (window s)).f2.z ≡ (L.forward_four (seed2 s)).z =
+   sym (A.fwd24 (A.rev 13 s))
+   ∙ A.fwd_over_rev 11 13 s ∙ sym (A.fwd_add 3 8 s) ∙ A.fwd3 (A.fwd 8 s) ∙ ap G.jump3 (sym (seed2_exact s)) in
+ let w : (advance_lanes (window s)).f2.w ≡ (L.forward_four (seed2 s)).w =
+   jump24_mod (A.rev 12 s) ∙ sym (A.fwd24 (A.rev 12 s))
+   ∙ A.fwd_over_rev 12 12 s ∙ sym (A.fwd_add 4 8 s) ∙ A.fwd4 (A.fwd 8 s) ∙ ap G.jump4 (sym (seed2_exact s)) in
+ let lhs = (advance_lanes (window s)).f2 in let rhs = L.forward_four (seed2 s) in
+ ap (λ t. record lhs {x = t}) x
+ ∙ ap (λ t. record lhs {x = rhs.x;y = t}) y
+ ∙ ap (λ t. record lhs {x = rhs.x;y = rhs.y;z = t}) z
+ ∙ ap (λ t. record rhs {w = t}) w
+
+pub block3_forward : (s : ℕ) → (advance_lanes (window s)).f3 ≡ L.forward_four (seed3 s)
+block3_forward s =
+ let x : (advance_lanes (window s)).f3.x ≡ (L.forward_four (seed3 s)).x =
+   sym (A.fwd24 (A.rev 11 s))
+   ∙ A.fwd_over_rev 13 11 s ∙ sym (A.fwd_add 1 12 s) ∙ A.fwd1 (A.fwd 12 s) ∙ ap G.jump1 (sym (seed3_exact s)) in
+ let y : (advance_lanes (window s)).f3.y ≡ (L.forward_four (seed3 s)).y =
+   sym (A.fwd24 (A.rev 10 s))
+   ∙ A.fwd_over_rev 14 10 s ∙ sym (A.fwd_add 2 12 s) ∙ A.fwd2 (A.fwd 12 s) ∙ ap G.jump2 (sym (seed3_exact s)) in
+ let z : (advance_lanes (window s)).f3.z ≡ (L.forward_four (seed3 s)).z =
+   sym (A.fwd24 (A.rev 9 s))
+   ∙ A.fwd_over_rev 15 9 s ∙ sym (A.fwd_add 3 12 s) ∙ A.fwd3 (A.fwd 12 s) ∙ ap G.jump3 (sym (seed3_exact s)) in
+ let w : (advance_lanes (window s)).f3.w ≡ (L.forward_four (seed3 s)).w =
+   jump24_mod (A.rev 8 s) ∙ sym (A.fwd24 (A.rev 8 s))
+   ∙ A.fwd_over_rev 16 8 s ∙ sym (A.fwd_add 4 12 s) ∙ A.fwd4 (A.fwd 12 s) ∙ ap G.jump4 (sym (seed3_exact s)) in
+ let lhs = (advance_lanes (window s)).f3 in let rhs = L.forward_four (seed3 s) in
+ ap (λ t. record lhs {x = t}) x
+ ∙ ap (λ t. record lhs {x = rhs.x;y = t}) y
+ ∙ ap (λ t. record lhs {x = rhs.x;y = rhs.y;z = t}) z
+ ∙ ap (λ t. record rhs {w = t}) w
+
+pub block4_forward : (s : ℕ) → (advance_lanes (window s)).f4 ≡ L.forward_four (seed4 s)
+block4_forward s =
+ let x : (advance_lanes (window s)).f4.x ≡ (L.forward_four (seed4 s)).x =
+   sym (A.fwd24 (A.rev 7 s))
+   ∙ A.fwd_over_rev 17 7 s ∙ sym (A.fwd_add 1 16 s) ∙ A.fwd1 (A.fwd 16 s) ∙ ap G.jump1 (sym (seed4_exact s)) in
+ let y : (advance_lanes (window s)).f4.y ≡ (L.forward_four (seed4 s)).y =
+   sym (A.fwd24 (A.rev 6 s))
+   ∙ A.fwd_over_rev 18 6 s ∙ sym (A.fwd_add 2 16 s) ∙ A.fwd2 (A.fwd 16 s) ∙ ap G.jump2 (sym (seed4_exact s)) in
+ let z : (advance_lanes (window s)).f4.z ≡ (L.forward_four (seed4 s)).z =
+   sym (A.fwd24 (A.rev 5 s))
+   ∙ A.fwd_over_rev 19 5 s ∙ sym (A.fwd_add 3 16 s) ∙ A.fwd3 (A.fwd 16 s) ∙ ap G.jump3 (sym (seed4_exact s)) in
+ let w : (advance_lanes (window s)).f4.w ≡ (L.forward_four (seed4 s)).w =
+   jump24_mod (A.rev 4 s) ∙ sym (A.fwd24 (A.rev 4 s))
+   ∙ A.fwd_over_rev 20 4 s ∙ sym (A.fwd_add 4 16 s) ∙ A.fwd4 (A.fwd 16 s) ∙ ap G.jump4 (sym (seed4_exact s)) in
+ let lhs = (advance_lanes (window s)).f4 in let rhs = L.forward_four (seed4 s) in
+ ap (λ t. record lhs {x = t}) x
+ ∙ ap (λ t. record lhs {x = rhs.x;y = t}) y
+ ∙ ap (λ t. record lhs {x = rhs.x;y = rhs.y;z = t}) z
+ ∙ ap (λ t. record rhs {w = t}) w
+
+pub block5_forward : (s : ℕ) → (advance_lanes (window s)).f5 ≡ L.forward_four (seed5 s)
+block5_forward s =
+ let x : (advance_lanes (window s)).f5.x ≡ (L.forward_four (seed5 s)).x =
+   sym (A.fwd24 (A.rev 3 s))
+   ∙ A.fwd_over_rev 21 3 s ∙ sym (A.fwd_add 1 20 s) ∙ A.fwd1 (A.fwd 20 s) ∙ ap G.jump1 (sym (seed5_exact s)) in
+ let y : (advance_lanes (window s)).f5.y ≡ (L.forward_four (seed5 s)).y =
+   sym (A.fwd24 (A.rev 2 s))
+   ∙ A.fwd_over_rev 22 2 s ∙ sym (A.fwd_add 2 20 s) ∙ A.fwd2 (A.fwd 20 s) ∙ ap G.jump2 (sym (seed5_exact s)) in
+ let z : (advance_lanes (window s)).f5.z ≡ (L.forward_four (seed5 s)).z =
+   sym (A.fwd24 (A.rev 1 s))
+   ∙ A.fwd_over_rev 23 1 s ∙ sym (A.fwd_add 3 20 s) ∙ A.fwd3 (A.fwd 20 s) ∙ ap G.jump3 (sym (seed5_exact s)) in
+ let w : (advance_lanes (window s)).f5.w ≡ (L.forward_four (seed5 s)).w =
+   jump24_mod (A.rev 0 s) ∙ sym (A.fwd24 (A.rev 0 s))
+   ∙ A.fwd_over_rev 24 0 s ∙ sym (A.fwd_add 4 20 s) ∙ A.fwd4 (A.fwd 20 s) ∙ ap G.jump4 (sym (seed5_exact s)) in
+ let lhs = (advance_lanes (window s)).f5 in let rhs = L.forward_four (seed5 s) in
+ ap (λ t. record lhs {x = t}) x
+ ∙ ap (λ t. record lhs {x = rhs.x;y = t}) y
+ ∙ ap (λ t. record lhs {x = rhs.x;y = rhs.y;z = t}) z
+ ∙ ap (λ t. record rhs {w = t}) w
+
+pub record Delay : Type 0 where
+ pub seed : ℕ
+ pub groups : ℕ
+ pub sums : Six
+ pub priors : Six
+abbrev pub initial : ℕ → Delay
+initial s = record {seed = s % m32;groups = 0;sums = zeros;priors = zeros}
+abbrev pub advance : Delay → Delay
+advance d = record {seed = seed6 d.seed;groups = suc d.groups;sums = add d.sums (batch d.seed);priors = add d.priors d.sums}
+abbrev pub reconstruct : (a b count : ℕ) → Delay → M.Scalar
+reconstruct a b count d = record {state = d.seed;
+ a = (a + sum d.sums) % m32;
+ b = (b + 24 * d.groups * a + 24 * sum d.priors + weighted d.sums) % m32;
+ remaining = count - 24 * d.groups}
+pub initial_reconstruct : (s a b count : ℕ) → s < m32 → a < m32 → b < m32 →
+ reconstruct a b count (initial s) ≡ record {state = s;a = a;b = b;remaining = count}
+initial_reconstruct s a b count bs ba bb = grind_qf only (bs,ba,bb)
+pub state_step : (a b count : ℕ) (d : Delay) → (reconstruct a b count (advance d)).state ≡ (group24 (reconstruct a b count d)).state
+state_step a b count d = refl
+pub a_step : (a b count : ℕ) (d : Delay) → (reconstruct a b count (advance d)).a ≡ (group24 (reconstruct a b count d)).a
+a_step a b count d = grind_qf only
+pub groups_linear : (g a : ℕ) → 24 * suc g * a ≡ 24 * g * a + 24 * a
+groups_linear g a =
+ let h : 24 * suc g ≡ 24 * g + 24 = omega in
+ ap (λ n. n * a) h ∙ native.Nat.add-mul (24 * g) 24 a
+pub b_step : (a b count : ℕ) (d : Delay) → (reconstruct a b count (advance d)).b ≡ (group24 (reconstruct a b count d)).b
+b_step a b count d = grind_qf only (groups_linear d.groups a)
+pub count_step : (a b count : ℕ) (d : Delay) → (reconstruct a b count (advance d)).remaining ≡ (group24 (reconstruct a b count d)).remaining
+count_step a b count d = omega
+pub reconstruct_step : (a b count : ℕ) (d : Delay) →
+ reconstruct a b count (advance d) ≡ group24 (reconstruct a b count d)
+reconstruct_step a b count d =
+ let lhs = reconstruct a b count (advance d) in let rhs = group24 (reconstruct a b count d) in
+ ap (λ t. record lhs {state = t}) (state_step a b count d)
+ ∙ ap (λ t. record lhs {state = rhs.state;a = t}) (a_step a b count d)
+ ∙ ap (λ t. record lhs {state = rhs.state;a = rhs.a;b = t}) (b_step a b count d)
+ ∙ ap (λ t. record rhs {remaining = t}) (count_step a b count d)
+
+abbrev pub repeat_delay : ℕ → Delay → Delay
+repeat_delay zero d = d
+repeat_delay (suc n) d = repeat_delay n (advance d)
+pub delay_exact : (g a b count : ℕ) (d : Delay) →
+ 24 * (d.groups + g) ≤ count → count < m32 →
+ reconstruct a b count (repeat_delay g d) ≡ M.repeat_scalar (24 * g) 1664525 1013904223 (reconstruct a b count d)
+delay_exact zero a b count d enough bounded = refl
+delay_exact (suc g) a b count d enough bounded =
+ let below : 24 ≤ (reconstruct a b count d).remaining = omega only enough in
+ let limit : (reconstruct a b count d).remaining < m32 = omega only bounded in
+ let first : reconstruct a b count (advance d) ≡ M.repeat_scalar 24 1664525 1013904223 (reconstruct a b count d) =
+   reconstruct_step a b count d ∙ sym (group24_exact (reconstruct a b count d) below limit) in
+ delay_exact g a b count (advance d) (omega only enough) bounded
+ ∙ ap (M.repeat_scalar (24 * g) 1664525 1013904223) first
+ ∙ G.repeat_append 24 (24 * g) (reconstruct a b count d)
+ ∙ ap (λ n. M.repeat_scalar n 1664525 1013904223 (reconstruct a b count d)) {x = 24 + 24 * g} {y = 24 * suc g} omega
+pub groups_exact : (g : ℕ) (d : Delay) → (repeat_delay g d).groups ≡ d.groups + g
+groups_exact zero d = omega
+groups_exact (suc g) d = groups_exact g (advance d) ∙ omega
+pub initial_exact : (s a b n : ℕ) → s < m32 → a < m32 → b < m32 → n < m32 →
+ reconstruct a b n (repeat_delay (n / 24) (initial s)) ≡ M.repeat_scalar (24 * (n / 24)) 1664525 1013904223 (record {state = s;a = a;b = b;remaining = n})
+initial_exact s a b n bs ba bb bn =
+ delay_exact (n / 24) a b n (initial s) omega bn
+ ∙ ap (M.repeat_scalar (24 * (n / 24)) 1664525 1013904223) (initial_reconstruct s a b n bs ba bb)

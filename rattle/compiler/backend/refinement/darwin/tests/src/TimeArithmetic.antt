@@ -1,0 +1,24 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Integer arithmetic behind Apple elapsed_ns, independent of host-time values.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌^◌, ◌<◌, ◌≤◌
+from std.Path use refl, ◌≡◌
+
+pub elapsed_no_borrow :
+    (s1 n1 s2 n2 : ℕ) → s1 ≤ s2 → n1 ≤ n2
+    → (s2 - s1) * 1000000000 + (n2 - n1)
+      ≡ (s2 * 1000000000 + n2) - (s1 * 1000000000 + n1)
+elapsed_no_borrow s1 n1 s2 n2 seconds nanos = omega only (seconds, nanos)
+
+pub elapsed_borrow :
+    (s1 n1 s2 n2 : ℕ) → s1 < s2 → n2 < n1 → n1 < 1000000000
+    → (s2 - s1 - 1) * 1000000000 + (1000000000 + n2 - n1)
+      ≡ (s2 * 1000000000 + n2) - (s1 * 1000000000 + n1)
+elapsed_borrow s1 n1 s2 n2 seconds nanos normalized = omega only (seconds, nanos, normalized)
+
+pub largest_u64_elapsed :
+    18446744073 * 1000000000 + 709551615 ≡ 2 ^ 64 - 1
+largest_u64_elapsed = refl
+
+pub next_ns_overflows :
+    2 ^ 64 - 1 < 18446744073 * 1000000000 + 709551616
+next_ns_overflows = omega

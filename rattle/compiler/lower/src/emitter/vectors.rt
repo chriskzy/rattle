@@ -23,6 +23,7 @@ enum OnLanes {
     SelectBits,
     ToBitmask,
     Cast,
+    RoundCast,
     MulAdd,
     Unary(UnaryOp),
     Binary(BinaryOp),
@@ -43,6 +44,7 @@ fn on_lanes_named(name: &str) -> Option<OnLanes>
         "simd_select_bits" => Some(OnLanes::SelectBits),
         "simd_to_bitmask" => Some(OnLanes::ToBitmask),
         "simd_truncating_cast" => Some(OnLanes::Cast),
+        "simd_rounding_cast" => Some(OnLanes::RoundCast),
         "simd_not" => Some(OnLanes::Unary(UnaryOp::Not)),
         "simd_wrapping_abs" => Some(OnLanes::Unary(UnaryOp::Abs(Mode::Wrapping))),
         "simd_wrapping_add" => Some(OnLanes::Binary(BinaryOp::Add(Mode::Wrapping))),
@@ -155,6 +157,11 @@ fn of_one<'t>(it: OnLanes, lane: Ty, other: Ty, a: Operand) -> Option<VectorOp<'
         OnLanes::Splat => Some(VectorOp::EachLane(Rvalue::Operand(a))),
         OnLanes::ToBitmask => Some(VectorOp::ToBitmask(a)),
         OnLanes::Cast => Some(VectorOp::EachLane(Rvalue::TruncatingCast(lane, other, a))),
+        OnLanes::RoundCast => match (lane, other) {
+            (Ty::Int(mir::IntTy::I32 | mir::IntTy::U32), Ty::Float(mir::Format::Binary32)) =>
+                Some(VectorOp::EachLane(Rvalue::RoundingCast(Mode::Strict, lane, other, a))),
+            _ => None,
+        },
         OnLanes::Unary(op) => Some(VectorOp::EachLane(Rvalue::Unary(op, lane, a))),
         _ => None,
     }

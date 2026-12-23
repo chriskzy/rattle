@@ -1,0 +1,32 @@
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ℕ, ◌-◌, ◌^◌
+from RattleReference.Prelude use all, count_from
+from RattleApple.Word use low_mask_width
+from native.Bool use eqb
+from std.Bool use Bool, false, true
+from std.Option use none, some
+from std.Path use ◌≡◌, refl
+
+abbrev selects : (bits k : ℕ) → Bool
+selects bits k = elim (low_mask_width bits (2 ^ k - 1)) [
+  | some got ↦ eqb got k
+  | none ↦ false
+]
+pub all_masks32 : all (selects 32) (count_from 1 31) ≡ true
+all_masks32 = refl
+pub all_masks64 : all (selects 64) (count_from 1 63) ≡ true
+all_masks64 = refl
+pub zero_kept : low_mask_width 32 0 ≡ none
+zero_kept = refl
+pub all_ones32_kept : low_mask_width 32 0xffffffff ≡ none
+all_ones32_kept = refl
+pub all_ones64_kept : low_mask_width 64 0xffffffffffffffff ≡ none
+all_ones64_kept = refl
+pub overflow_kept : low_mask_width 32 0x1ffffffff ≡ none
+overflow_kept = refl
+pub sparse_kept : low_mask_width 64 0x00ff00ff00ff00ff ≡ none
+sparse_kept = refl
+pub shifted_kept : low_mask_width 64 0xffff0000 ≡ none
+shifted_kept = refl
+pub near_mask_kept : low_mask_width 32 0x1ffe ≡ none
+near_mask_kept = refl

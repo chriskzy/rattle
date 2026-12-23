@@ -11,7 +11,7 @@ from RattleLanguage.Bytes use Range, end_of, in_range
 from RattleLanguage.Options use any, is_some
 from RattleLanguage.Value use BlockId
 from RattleMemory.Memory use
-    Block, BlockKind, Memory, ThreadId, has_address, pages, stack, static, thread_local
+    Block, BlockKind, Memory, ThreadId, has_address, pages, stack, static, thread_local, file_pages
 from RattleThreads.Buffers use Store
 from RattleThreads.Build use ArePages, Build, Region, in_region, setting_of
 from RattleThreads.Kernel use whole_pages
@@ -391,6 +391,7 @@ mod _ {processor : Processor} (build : Build processor) where
         λ address inside.
           let old = lies.1 address inside in
           (keeps_owner _ it.not_fixed.0 address old.0, old.1, old.2))
+    still_lies _ (file_pages _) _ _ never = absurd never
     still_lies block pages _ live lies = λ address neighbor inside is_there same_page.
         let owned = lies address neighbor inside is_there same_page in
         by_test (area neighbor)

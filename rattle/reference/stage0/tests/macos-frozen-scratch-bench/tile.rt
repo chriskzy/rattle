@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: Apache-2.0
+// 16,384 exact 256-byte reads. Same source owner, sampling and clock.
+use core::{darwin, frozen_file, time};
+
+fn main() -> u8 {
+    let directory = b"frozen-bench\0";
+    if unsafe { darwin::mkdir(&raw const directory[0], 0x1c0, 13) } != 0 { return 3; }
+    let d = unsafe { darwin::open(&raw const directory[0], 0x01100000, 0, 13) };
+    if d < 0 { return 4; }
+    let dir = d as i32;
+    let mut data = [0u8; 256];
+    let mut i = 0usize;
+    while i < 256 { data[i] = ((i * 17 + 3) % 256) as u8; i = i + 1; }
+    let frozen = match unsafe { frozen_file::create(dir, &data) } { Ok(f) => f, _ => return 5 };
+    let plan = match frozen.prepare_map(0, 256) { Ok(r) => r, _ => return 6 };
+    let tile = match plan.prepare_tile::<256>(0) { Ok(t) => t, _ => return 1 };
+    let mut scratch = [0u8; 256];
+    let mut sum = 0u64;
+    let mut j = 0usize;
+    let wall_start = match time::now(time::MONOTONIC) { Ok(t) => t, _ => return 7 };
+    let cpu_start = match time::now(time::PROCESS_CPU) { Ok(t) => t, _ => return 8 };
+    while j < 16384 {
+        let index = (j * 29 + 7) % 256;
+        if tile.read_into_status(&mut scratch) != 0 { return 9; }
+        let sample = scratch[index];
+        if sample != data[index] { return 12; }
+        sum = sum + sample as u64;
+        j = j + 1;
+    }
+    let cpu_end = match time::now(time::PROCESS_CPU) { Ok(t) => t, _ => return 13 };
+    let wall_end = match time::now(time::MONOTONIC) { Ok(t) => t, _ => return 14 };
+    let cpu = match cpu_end.elapsed_since(&cpu_start) { Ok(t) => t, _ => return 15 };
+    let wall = match wall_end.elapsed_since(&wall_start) { Ok(t) => t, _ => return 16 };
+    let result = [cpu, wall, sum];
+    if tile.into_request().into_file().release() != 0 { return 17; }
+    if unsafe { darwin::close(dir) } != 0 { return 18; }
+    if unsafe { darwin::rmdir(&raw const directory[0], 13) } != 0 { return 19; }
+    if unsafe { darwin::write(1, &raw const result[0] as *const u8, 24) } != 24 { return 20; }
+    37
+}

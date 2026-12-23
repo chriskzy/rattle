@@ -1,0 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+#[unsafe(no_mangle)] pub extern "C" fn nested(x:u32)->u32 {
+    let pair=(Some(4u32),x); match pair.0 { Some(k)=>core::intrinsics::wrapping_mul::<u32>(pair.1,k), None=>0 }
+}

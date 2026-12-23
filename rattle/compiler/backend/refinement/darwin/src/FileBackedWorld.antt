@@ -1,0 +1,237 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Explicit file-event source-world semantics. This layer shares the actual
+-- MiniRust World and access history; no file pointer is returned as an integer.
+-- It is deliberately separate from legacy MIR Request and DarwinRun until
+-- the compiler/lowering and full interleaving simulation are implemented.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from RattleArm64.Step use Registers
+use RattleArm64.Step as A64
+from RattleArm64.Memory use seen_by
+from RattleArm64.Decode use decode
+from RattleArm64.Syntax use Instr, a1, load_u, load_store, unsigned_off, mov_wide, branch_reg
+from RattleFunction.Processor use Cpu
+from RattleDarwinProcess.Process use DarwinStep, advancing, MemStep, ready, set_task, fetch_exec_word, image_of_process, instruction_rights
+use RattleDarwinProcess.FileBacked as F
+use RattleDarwinProcess.FileBackedMemory as M
+use RattleDarwinProcess.FileBackedProcess as P
+from RattleLanguage.Bytes use range
+from RattleLanguage.Target use apple_arm64
+from RattleLanguage.MemoryOp use load
+from RattleLanguage.Value use byte, no_provenance
+from RattleMachine.History use Access, History, record_access
+from RattleMachine.World use World, perform_plain
+from RattleMemory.Result use Result, done, required, require, undefined, ◌>>=◌, ◌>>◌
+from native.Bool use eqb, ltb
+from native.List use get_elem?
+from RattleMemory.Memory use matches_file_pages
+from std.Bool use Bool, false, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
+
+pub data Event : Type 0 where
+  installed : F.MapRequest → (token : ℕ) → Event
+  refused : F.MapRequest → (errno : ℕ) → Event
+  acquired : (map off len loan : ℕ) → Event
+  read : (map loan index value : ℕ) → Event
+  returned : (map loan : ℕ) → Event
+  retired : (map : ℕ) → Event
+
+pub record State : Type 0 where
+  pub host : P.Extended
+  pub world : World
+  pub owner : Option M.Owner
+  pub events : List Event
+
+abbrev pub paired : State → M.Paired
+paired s = record { host = s.host; memory = s.world.memory; owner = s.owner }
+
+abbrev pub from_pair : State → M.Paired → History → Event → State
+from_pair s next history event = record s {
+    host = next.host; world = record s.world {memory = next.memory; history = history};
+    owner = next.owner; events = s.events ++ [ event ]
+}
+
+abbrev pub whole_access : M.Owner → Access
+whole_access owner = record {
+    location = record {block = owner.id; addresses = range owner.base owner.length};
+    writes = true; is_atomic = false
+}
+
+-- Allocation and retirement are writes in the existing source memory
+-- history. If an earlier conflicting access is not visible, this is not
+-- an admitted event; a mere VM success cannot erase a source data race.
+pub data Boundary (s : State) : State → Type 0 where
+  map_boundary :
+    (tid : ℕ) (req : F.MapRequest) (m : M.Paired) (own : M.Owner) (h : History)
+    → (backing : F.PinnedBacking)
+    → P.lookup s.host.registry req ≡ some backing
+    → M.PairedStep (paired s) m
+    → m.owner ≡ some own
+    → m.host.file_trace ≡ s.host.file_trace ++
+       [ P.map_installed req.identity own.generation req.offset req.length own.base ]
+    → record_access tid (whole_access own) s.world.history ≡ done h
+    → Boundary s (from_pair s m h (installed req own.generation))
+  refusal :
+    (req : F.MapRequest) (errno : ℕ) (m : M.Paired)
+    → (backing : F.PinnedBacking)
+    → P.lookup s.host.registry req ≡ some backing
+    → M.PairedStep (paired s) m
+    → m.host.file_trace ≡ s.host.file_trace ++
+       [ P.map_refused req.identity req.generation req.offset req.length errno ]
+    → m.memory ≡ s.world.memory → m.owner ≡ none
+    → Boundary s (from_pair s m s.world.history (refused req errno))
+  unmap :
+    (tid : ℕ) (m : M.Paired) (own : M.Owner) (h : History)
+    → s.owner ≡ some own
+    → M.PairedStep (paired s) m
+    → m.owner ≡ none
+    → m.host.file_trace ≡ s.host.file_trace ++ [ P.map_retired own.generation ]
+    → record_access tid (whole_access own) s.world.history ≡ done h
+    → Boundary s (from_pair s m h (retired own.generation))
+
+abbrev pub acquire : State → (map off len : ℕ) → Result State
+acquire s map off len = do
+  own ← required s.owner
+  require (eqb map own.generation)
+  next ← required (P.begin_loan s.host map off len)
+  done (record s {host = next; events = s.events ++ [ acquired map off len next.files.loan_generation ]})
+
+abbrev pub give_back : State → (map loan : ℕ) → Result State
+give_back s map loan = do
+  own ← required s.owner
+  require (eqb map own.generation)
+  next ← required (P.end_loan s.host map loan)
+  done (record s {host = next; events = s.events ++ [ returned map loan ]})
+
+abbrev pub read_allowed : M.Owner → F.Mapping → F.Loan → (map loan index : ℕ) → Bool
+read_allowed own m l map loan index =
+    M.owner_matches own m && eqb map own.generation && eqb map l.map_generation &&
+    eqb loan l.generation && F.loan_allowed m map l.offset l.length && ltb index l.length
+
+-- The only read offered by this typed event uses the exact live loan and
+-- owner. It logs a true MiniRust load (not an external byte oracle).
+abbrev pub read_byte : (tid : ℕ) → State → (map loan index : ℕ) → Result (ℕ × State)
+read_byte tid s map loan index = elim s.host.files.phase [
+  | F.lent m l ↦ do
+      own ← required s.owner
+      require (read_allowed own m l map loan index)
+      block ← required (get_elem? s.world.memory own.id)
+      require (matches_file_pages own.generation block.kind)
+      let pointer = record (M.owner_pointer own) { address = own.base + l.offset + index }
+      loaded ← perform_plain apple_arm64 tid (load pointer 1 1) tt s.world
+      elim (loaded.0 0) [
+        | byte n no_provenance ↦ require (ltb n 256) >> done (n, record s {
+            world = loaded.1; events = s.events ++ [ read map loan index n ]
+          })
+        | _ ↦ undefined
+      ]
+  | _ ↦ undefined
+]
+
+pub cannot_read_unborrowed :
+    (tid : ℕ) (s : State) (m : F.Mapping) (t l i : ℕ)
+    → read_byte tid (record s {
+        host = record s.host {files = record s.host.files {phase = F.mapped m}}
+      }) t l i ≡ undefined
+cannot_read_unborrowed tid s m t l i = refl
+
+pub read_stays_inside_loan :
+    (own : M.Owner) (m : F.Mapping) (l : F.Loan) (map loan index : ℕ)
+    → read_allowed own m l map loan index ≡ true
+    → index < l.length
+read_stays_inside_loan own m l map loan index valid = grind_qf only valid
+
+-- Connect a typed source byte-read to a real ordinary DarwinStep instruction.
+-- No host register or native buffer pointer is synthesized by the source
+-- operation: both executions must reach the same scalar byte.
+abbrev pub with_registers : State → ℕ → Registers → State
+with_registers s tid after = record s {
+  host = record s.host { process = record s.host.process {
+    tasks = set_task tid (ready after) s.host.process.tasks
+  }}
+}
+
+pub data NativeRead (s : State) : State → Type 0 where
+  byte_load :
+    (tid map loan index value : ℕ) (source_next : State)
+    (own : M.Owner) (m : F.Mapping) (l : F.Loan)
+    (before : Registers) (after_cpu : Cpu Registers) (word imm rn rt : ℕ)
+    → s.owner ≡ some own
+    → s.host.files.phase ≡ F.lent m l
+    → read_byte tid s map loan index ≡ done (value, source_next)
+    → source_next.host ≡ s.host
+    → rn < 31 → rt < 31
+    → before.x rn + imm ≡ own.base + l.offset + index
+    → after_cpu.registers.x rt ≡ value
+    → s.host.process.ended ≡ none
+    → s.host.process.tasks tid ≡ ready before
+    → s.host.process.loaded.table.resolve before.pc ≡ none
+    → fetch_exec_word s.host.process before.pc ≡ some word
+    → decode word ≡ some (load_store a1 load_u (unsigned_off imm) rn rt)
+    → A64.Step (image_of_process s.host.process)
+        (instruction_rights s.host.process.perms before (load_store a1 load_u (unsigned_off imm) rn rt))
+        (record {registers = before; bytes = seen_by s.host.process.mem tid}) after_cpu
+    → MemStep s.host.process.mem tid (load_store a1 load_u (unsigned_off imm) rn rt)
+        before after_cpu.registers s.host.process.mem
+    → NativeRead s (with_registers source_next tid after_cpu.registers)
+
+-- A native move/branch does not change the file allocation, descriptor
+-- registry or source access history. Only these narrow instructions are
+-- silent in this miniature model, not arbitrary syscalls or memory effects.
+abbrev pub quiet_instruction : Instr → Bool
+quiet_instruction (mov_wide _ _ _ _ _) = true
+quiet_instruction (branch_reg _ _) = true
+quiet_instruction _ = false
+
+pub data QuietStep (s : State) : State → Type 0 where
+  user_instruction :
+    (tid : ℕ) (before : Registers) (after_cpu : Cpu Registers) (word : ℕ) (instr : Instr)
+    → quiet_instruction instr ≡ true
+    → s.host.process.ended ≡ none
+    → s.host.process.tasks tid ≡ ready before
+    → s.host.process.loaded.table.resolve before.pc ≡ none
+    → fetch_exec_word s.host.process before.pc ≡ some word
+    → decode word ≡ some instr
+    → A64.Step (image_of_process s.host.process) (instruction_rights s.host.process.perms before instr)
+        (record {registers = before; bytes = seen_by s.host.process.mem tid}) after_cpu
+    → MemStep s.host.process.mem tid instr before after_cpu.registers s.host.process.mem
+    → QuietStep s (with_registers s tid after_cpu.registers)
+
+-- A finite file-event execution can alternate the typed boundary with
+-- genuine native instructions. This is not the general MIR Run relation.
+pub data ExecutionStep (s : State) : State → Type 0 where
+  boundary : (next : State) → Boundary s next → ExecutionStep s next
+  loan : (map off len : ℕ) (next : State) → acquire s map off len ≡ done next → ExecutionStep s next
+  give : (map key : ℕ) (next : State) → give_back s map key ≡ done next → ExecutionStep s next
+  native_read : (next : State) → NativeRead s next → ExecutionStep s next
+  quiet : (next : State) → QuietStep s next → ExecutionStep s next
+
+pub data Execution : State → State → Type 0 where
+  stays : {s : State} → Execution s s
+  then : {a b c : State} → ExecutionStep a b → Execution b c → Execution a c
+
+pub native_read_projects_step : {a b : State} → NativeRead a b
+    → (tid : ℕ) × DarwinStep a.host.process (advancing tid) b.host.process
+native_read_projects_step {a} (byte_load tid map key index value next own m l before after word imm rn rt
+    owns lent read_ok same_host rn_valid rt_valid address observed live task user fetched decoded step mem) =
+    (tid, rw same_host (DarwinStep.exec_user tid before word
+      (load_store a1 load_u (unsigned_off imm) rn rt) after a.host.process.mem
+      live task user fetched decoded step mem))
+
+pub quiet_projects_step : {a b : State} → QuietStep a b
+    → (tid : ℕ) × DarwinStep a.host.process (advancing tid) b.host.process
+quiet_projects_step {a} (user_instruction tid before after word instr allowed live task user fetched decoded step mem) =
+    (tid, DarwinStep.exec_user tid before word instr after a.host.process.mem
+      live task user fetched decoded step mem)
+
+pub read_stays_inside_mapping :
+    (own : M.Owner) (m : F.Mapping) (l : F.Loan) (map key index : ℕ)
+    → read_allowed own m l map key index ≡ true
+    → l.offset + index < own.length
+read_stays_inside_mapping own m l map key index valid =
+    let allowed : F.loan_allowed m map l.offset l.length ≡ true = grind_qf only valid in
+    let bound = F.loan_within_logical_extent m map l.offset l.length allowed in
+    let within = read_stays_inside_loan own m l map key index valid in
+    let exact : m.logical_length ≡ own.length = grind_qf only valid in
+    omega only (bound, within, exact)

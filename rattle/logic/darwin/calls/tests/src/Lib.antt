@@ -3,16 +3,17 @@
 
 -- Tests for `RattleDarwin` lookup, exit flags, `errno` replies, and refusal independence.
 
+from Prim.Native.Nat use ℕ
 from Prim.Native.String use String
 from RattleDarwin.SystemCalls use darwin_calls
-from RattleDenotation.Platform use SystemCall, map_refused
-from RattleIntegers.Integer use negsuc, pos
+from RattleDenotation.Platform use Footprint, SystemCall, map_refused
+from RattleIntegers.Integer use negsuc, pos, ℤ
 from RattleLanguage.Options use bind, is_some
 from RattleLanguage.Syntax use u64
 from RattleLanguage.Value use Pointer, Value, no_provenance, ptr, uninit
 from std.Bool use false, true
 from std.List use List, [], ◌∷◌
-from std.Option use none, some
+from std.Option use Option, none, some
 from std.Path use refl, ◌≡◌
 
 abbrev has_call : String → Type 0
@@ -154,3 +155,162 @@ open_accepts_a_path_ending_in_zero = refl
 pub open_refuses_a_path_without_its_zero :
     elim (darwin_calls "open") [ some call ↦ call.accepts [ [ 47, 116, 109, 112 ] ] | none ↦ true ] ≡ false
 open_refuses_a_path_without_its_zero = refl
+
+-- Source Apple core exposes these Stage 0 calls. The runtime must preserve
+-- positioned-I/O arguments and distinguish read vs write buffer footprints.
+abbrev positioned_ops : List Value
+positioned_ops = [ Value.int u64 (pos 7), ptr path_at, Value.int u64 (pos 4), Value.int u64 (pos 12345) ]
+
+pub pread_fills_the_requested_range :
+    bind (darwin_calls "pread") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit) positioned_ops)
+    ≡ some (record { arguments = [ 7, 4096, 4, 12345 ]; sent = []; filled = [ record { start = path_at; size = 4 } ] })
+pread_fills_the_requested_range = refl
+
+pub pwrite_sends_the_requested_range :
+    bind (darwin_calls "pwrite") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit) positioned_ops)
+    ≡ some (record { arguments = [ 7, 4096, 4, 12345 ]; sent = [ record { start = path_at; size = 4 } ]; filled = [] })
+pwrite_sends_the_requested_range = refl
+
+pub pipe_fills_two_darwin_ints :
+    bind (darwin_calls "pipe") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit) [ ptr path_at ])
+    ≡ some (record { arguments = [ 4096 ]; sent = []; filled = [ record { start = path_at; size = 8 } ] })
+pipe_fills_two_darwin_ints = refl
+
+-- The path's byte count is a MIR-only operand; the mode is the final
+-- positional argument and enters the Darwin variadic stack separately.
+pub openat_uses_four_posix_arguments :
+    bind (darwin_calls "openat") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ Value.int u64 (pos 4294967294), ptr path_at, Value.int u64 (pos 0xa02), Value.int u64 (pos 0x180), Value.int u64 (pos 16) ])
+    ≡ some (record { arguments = [ 4294967294, 4096, 0xa02, 0x180 ]; sent = [ record { start = path_at; size = 16 } ]; filled = [] })
+openat_uses_four_posix_arguments = refl
+
+pub oversized_pread_has_no_footprint :
+    bind (darwin_calls "pread") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ Value.int u64 (pos 7), ptr path_at, Value.int u64 (pos 67108865), Value.int u64 (pos 0) ])
+    ≡ none
+oversized_pread_has_no_footprint = refl
+
+-- Metadata output sizes and both path lengths are part of the MIR contract,
+-- separate from the positional Darwin ABI.
+abbrev metadata_at : Pointer
+metadata_at = record { address = 8192; provenance = no_provenance }
+
+pub stat_fills_exact_darwin_object :
+    bind (darwin_calls "stat") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ ptr path_at, ptr metadata_at, Value.int u64 (pos 7) ])
+    ≡ some (record { arguments = [ 4096, 8192 ]; sent = [ record { start = path_at; size = 7 } ];
+          filled = [ record { start = metadata_at; size = 144 } ] })
+stat_fills_exact_darwin_object = refl
+
+pub renameat_sends_both_paths :
+    bind (darwin_calls "renameat") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ Value.int u64 (pos 3), ptr path_at, Value.int u64 (pos 4), ptr metadata_at,
+        Value.int u64 (pos 7), Value.int u64 (pos 11) ])
+    ≡ some (record { arguments = [ 3, 4096, 4, 8192 ];
+          sent = [ record { start = path_at; size = 7 }, record { start = metadata_at; size = 11 } ]; filled = [] })
+renameat_sends_both_paths = refl
+
+pub renameat_rejects_missing_second_length :
+    bind (darwin_calls "renameat") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ Value.int u64 (pos 3), ptr path_at, Value.int u64 (pos 4), ptr metadata_at,
+        Value.int u64 (pos 7) ]) ≡ none
+renameat_rejects_missing_second_length = refl
+
+pub fstatat_preserves_no_follow_flag :
+    bind (darwin_calls "fstatat") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ Value.int u64 (pos 3), ptr path_at, ptr metadata_at, Value.int u64 (pos 0x20), Value.int u64 (pos 7) ])
+    ≡ some (record { arguments = [ 3, 4096, 8192, 32 ];
+          sent = [ record { start = path_at; size = 7 } ]; filled = [ record { start = metadata_at; size = 144 } ] })
+fstatat_preserves_no_follow_flag = refl
+
+pub getattrlistbulk_exact_extent :
+    bind (darwin_calls "getattrlistbulk") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ Value.int u64 (pos 7), ptr path_at, ptr metadata_at, Value.int u64 (pos 4096), Value.int u64 (pos 0) ])
+    ≡ some (record { arguments = [ 7, 4096, 8192, 4096, 0 ];
+          sent = [ record { start = path_at; size = 24 } ]; filled = [ record { start = metadata_at; size = 4096 } ] })
+getattrlistbulk_exact_extent = refl
+
+pub getattrlistbulk_rejects_oversized_extent :
+    bind (darwin_calls "getattrlistbulk") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ Value.int u64 (pos 7), ptr path_at, ptr metadata_at, Value.int u64 (pos 67108865), Value.int u64 (pos 0) ])
+    ≡ none
+getattrlistbulk_rejects_oversized_extent = refl
+
+pub clock_getres_exact_timespec :
+    bind (darwin_calls "clock_getres") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ Value.int u64 (pos 6), ptr metadata_at ])
+    ≡ some (record { arguments = [ 6, 8192 ]; sent = []; filled = [ record { start = metadata_at; size = 16 } ] })
+clock_getres_exact_timespec = refl
+
+abbrev no_remainder : Pointer
+no_remainder = record { address = 0; provenance = no_provenance }
+
+pub nanosleep_null_remainder_sends_only_request :
+    bind (darwin_calls "nanosleep") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ ptr metadata_at, ptr no_remainder ])
+    ≡ some (record { arguments = [ 8192, 0 ]; sent = [ record { start = metadata_at; size = 16 } ]; filled = [] })
+nanosleep_null_remainder_sends_only_request = refl
+
+pub getentropy_output_extent :
+    bind (darwin_calls "getentropy") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ ptr metadata_at, Value.int u64 (pos 256) ])
+    ≡ some (record { arguments = [ 8192, 256 ]; sent = []; filled = [ record { start = metadata_at; size = 256 } ] })
+getentropy_output_extent = refl
+
+abbrev entropy_allows : ℕ → List (List ℕ) → ℤ → Type 0
+entropy_allows requested received result = elim (darwin_calls "getentropy") [
+  | some c ↦ c.allows [] (record {
+        request = record { name = "getentropy"; arguments = [ 8192, requested ]; sent = [] };
+        received = received; result = result
+      }) ≡ true
+  | none ↦ ⊥
+]
+
+pub entropy_success_requires_full_extent : entropy_allows 3 [ [ 4, 5, 6 ] ] (pos 0)
+entropy_success_requires_full_extent = refl
+
+pub entropy_error_has_no_received_data : entropy_allows 257 [] (negsuc 4)
+entropy_error_has_no_received_data = refl
+
+abbrev entropy_result : ℕ → List (List ℕ) → ℤ → Type 0
+entropy_result requested received result = elim (darwin_calls "getentropy") [
+  | some c ↦ c.allows [] (record {
+        request = record { name = "getentropy"; arguments = [ 8192, requested ]; sent = [] };
+        received = received; result = result
+      }) ≡ false
+  | none ↦ ⊥
+]
+pub entropy_rejects_short_success : entropy_result 3 [ [ 4, 5 ] ] (pos 0)
+entropy_rejects_short_success = refl
+
+pub entropy_rejects_byte_count_return : entropy_result 3 [ [ 4, 5, 6 ] ] (pos 3)
+entropy_rejects_byte_count_return = refl
+
+abbrev fcntl_footprint : ℕ → ℕ → Option Footprint
+fcntl_footprint command value =
+    bind (darwin_calls "fcntl") (λ (call : SystemCall). call.footprint (λ _. uninit) (λ _. uninit)
+      [ Value.int u64 (pos 7), Value.int u64 (pos command), Value.int u64 (pos value) ])
+
+pub fcntl_getfd_scalar :
+    fcntl_footprint 1 0 ≡ some (record { arguments = [ 7, 1, 0 ]; sent = []; filled = [] })
+fcntl_getfd_scalar = refl
+
+pub fcntl_setfd_preserves_known_bits :
+    fcntl_footprint 2 3 ≡ some (record { arguments = [ 7, 2, 3 ]; sent = []; filled = [] })
+fcntl_setfd_preserves_known_bits = refl
+
+pub fcntl_dup_cloexec_scalar :
+    fcntl_footprint 67 20 ≡ some (record { arguments = [ 7, 67, 20 ]; sent = []; filled = [] })
+fcntl_dup_cloexec_scalar = refl
+
+pub fcntl_rejects_getlk_pointer_command : fcntl_footprint 7 4096 ≡ none
+fcntl_rejects_getlk_pointer_command = refl
+
+pub fcntl_rejects_setlk_pointer_command : fcntl_footprint 8 4096 ≡ none
+fcntl_rejects_setlk_pointer_command = refl
+
+pub fcntl_rejects_nonzero_getter_argument : fcntl_footprint 1 1 ≡ none
+fcntl_rejects_nonzero_getter_argument = refl
+
+pub fcntl_rejects_unknown_fd_bits : fcntl_footprint 2 4 ≡ none
+fcntl_rejects_unknown_fd_bits = refl

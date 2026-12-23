@@ -19,7 +19,8 @@
     "RattleLinux": "../../logic/linux/calls",
     "RattleMachine": "../../logic/semantics/machine",
     "native": "../../antt/lib/native",
-    "std": "../../antt/lib"
+    "std": "../../antt/lib",
+    "RattleMirOptimizer": "../../compiler/backend/passes/common/theory"
   },
   "native-extensions": [
     "nat",

@@ -31,6 +31,7 @@ from RattleLanguage.MemoryOp use allocate_stack, free_stack
 from RattleLanguage.Options use bind, only_if
 from RattleLanguage.Proofs.Options use bind_found, only_if_found
 from RattleLanguage.Syntax use Body, Local, Ty, local_types, with_storage
+from RattleLanguage.Types use Concrete
 from RattleLanguage.Value use BlockId, Pointer, Value, ptr, uninit, unit
 from RattleMachine.Thread use Computation
 from RattleMachine.World use plain_access
@@ -171,6 +172,11 @@ pub storage_found :
           ≡ performs (on_memory (allocate_stack layout.size layout.align)) λ it. some (ptr it))
       × (depth ≤ plan.limit)
       × IsPlace frame top layout.size layout.align depth word
+      × ((own : Concrete) × (bytes align : ℕ)
+        × (concrete context ty ≡ some own)
+        × (size context.declarations own ≡ some bytes)
+        × (alignment context.declarations own ≡ some align)
+        × (storage_at context top bytes align ≡ (depth, word)))
 unfolding begin_storage
 storage_found encode context plan frame pointer ty top depth code compiled aligned low room =
     let d = context.declarations in
@@ -192,7 +198,8 @@ storage_found encode context plan frame pointer ty top depth code compiled align
       place_for frame top bytes align fits.1 aligned low context (omega only (fits, room)) in
     (home, at.1, layout, listed, λ i. (same i).0,
       ap (λ found. bind found (layout_of d)) concrete_ty ∙ has_layout, rw (concrete_ty, has_layout),
-      rw is_depth at fits.0, rw (is_size, same_align, ← is_depth) place)
+      rw is_depth at fits.0, rw (is_size, same_align, ← is_depth) place,
+      (own, bytes, align, concrete_ty, sized, alignment_ok, ap (λ n. (n, at.1)) is_depth))
 
 pub in_slots : (blocks : Slots) (id other : BlockId) (new part : Block)
     → with_slot blocks id (some new) other ≡ some part
@@ -410,7 +417,7 @@ mod _ {linked : Linked} (this : Activation linked) (goal : Goal (runner_of this.
   storage_begins pointer ty body code depth is_code is_at ready then =
       let declarations = this.context.declarations in
       let order = is_ordered this in
-      let (home, word, layout, is_home, is_command, typed, is_action, fits, place) =
+      let (home, word, layout, is_home, is_command, typed, is_action, fits, place, shape) =
         storage_found (command_code this.host.places) this.context this.plan (the_frame this)
           pointer ty scope.top depth code is_code
           (omega only (this.is_entry.is_call.passes.is_aligned, order.has_frame, order.has_return,

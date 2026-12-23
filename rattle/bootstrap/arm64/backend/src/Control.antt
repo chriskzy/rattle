@@ -14,12 +14,13 @@ from RattleLanguage.Syntax use
     Arms, Body, Function, FunctionId, FunctionRef, Intrinsic, Operand, Rvalue, Statement, abort,
     arm, assign, atomic_load, atomic_store, block, call, compare_exchange, exit, fence, fetch,
     intrinsic, label, loop, otherwise, return, skip, swap, switch, unreachable, with_storage,
-    with_witness, ◌⨾◌
+    with_witness, vector, ◌⨾◌
 from RattleLanguage.Types use Concrete, Declarations
 from RattleLanguage.Value use Callee
 from RattleMini.Control use
     begin_storage, bits_of, in_words, is_one_of, plan_for, runtime_code, trap_for
 from RattleMini.Frames use Home, Plan
+from RattleMini.DeadScan use mask_of
 from RattleMini.Item use Places, routine_item
 from RattleMini.Numbers use Number
 from RattleMini.Objects use size
@@ -28,12 +29,21 @@ use RattleMini.Simple
 from RattleMini.Statements.Calls use or_invalid
 from RattleMiniArm64.Code use
     Code, given, invalid, is_valid, jump, jump_back, jump_size, nothing, size_of, ◌++◌
-from RattleMiniArm64.Commands use branch_code, command_code, jump_over
+from RattleMiniArm64.FrameAliases use FrameAlias, alias_command, alias_survives, storage_alias_for
+from RattleMini.Words use Command
+from RattleMiniArm64.Commands use branch_code, frame_command_code, jump_over
 from RattleMiniArm64.Statements.Atomics use
     exchange_code, fence_code, fetch_code, load_code, update_code
 from RattleMiniArm64.Statements.Calls use
     function_call, go_to, keep_result, prologue, return_code, routine_call, stub
 from RattleMiniArm64.Statements.Floats use float_code
+from RattleMiniArm64.Statements.PackedCasts use recognize, packed_code
+use RattleMiniArm64.Statements.ScalarCasts as SC
+use RattleMiniArm64.Statements.SingleWiden as SW
+use RattleMiniArm64.Statements.DoubleNarrow as DN
+use RattleMiniArm64.Statements.FloatRoot as FR
+use RattleMiniArm64.Statements.FloatFused as FF
+use RattleMiniArm64.Statements.FloatArithmetic as FA
 from native.Bool use leb
 from native.List use get_elem?, length
 from std.Bool use Bool, false, true
@@ -62,9 +72,20 @@ mod _ (places : Places) (context : Context) (plan : Plan) (result : Concrete) wh
   special (intrinsic name operands) home top = intrinsic_code name operands home top
   special rvalue home _ = float_code context plan rvalue home
 
+  -- Only statements whose preparation is proved to preserve the concrete
+  -- CPU and whose effects are described by a simple command may use aliases.
+  unfoldable pub alias_candidate : Statement → Option Command
+  alias_candidate (assign to (Rvalue.operand operand)) =
+      Simple.simple context plan places (assign to (Rvalue.operand operand))
+  alias_candidate (assign to (Rvalue.load place)) =
+      Simple.simple context plan places (assign to (Rvalue.load place))
+  alias_candidate (Statement.store place value) =
+      Simple.simple context plan places (Statement.store place value)
+  alias_candidate _ = none
+
   unfoldable pub simply : Statement → (otherwise_try : Unit {0} → Option Code) → Code
   simply statement other = elim (Simple.simple context plan places statement) [
-    | some command ↦ command_code places command
+    | some command ↦ frame_command_code places plan.size command
     | none ↦ or_invalid (other tt)
   ]
 
@@ -77,12 +98,36 @@ mod _ (places : Places) (context : Context) (plan : Plan) (result : Concrete) wh
   unfoldable mutual
     pub run_statement : Statement → (top : ℕ) (exits : List ℕ) (position : ℕ) → Code
     run_statement (assign to rvalue) top _ _ =
-        simply (assign to rvalue) λ _. bind (plan.home to) λ home. special rvalue home top
+        simply (assign to rvalue) λ _. elim (SC.recognize plan (assign to rvalue)) [
+          | some candidate ↦ some (SC.scalar_code candidate)
+          | none ↦ elim (SW.recognize plan (assign to rvalue)) [
+              | some candidate ↦ some (SW.code candidate)
+              | none ↦ elim (FA.recognize plan (assign to rvalue)) [
+                  | some candidate ↦ some (FA.code candidate)
+                  | none ↦ elim (DN.recognize plan (assign to rvalue)) [
+                      | some candidate ↦ some (DN.code candidate)
+                      | none ↦ elim (FR.recognize plan (assign to rvalue)) [
+                          | some candidate ↦ some (FR.code candidate)
+                          | none ↦ elim (FF.recognize plan (assign to rvalue)) [
+                              | some candidate ↦ some (FF.code candidate)
+                              | none ↦ bind (plan.home to) λ home. special rvalue home top
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ]
     run_statement (call to name arguments) top _ _ =
         or_invalid (call_statement to name arguments top)
     run_statement (with_storage pointer ty body) top exits position =
-        elim (begin_storage (command_code places) context plan pointer ty top) [
-          | some it ↦ it.0 ++ run_body body it.1 exits position
+        elim (begin_storage (frame_command_code places plan.size) context plan pointer ty top) [
+          | some it ↦ elim (mask_of plan.dead_storage pointer) [
+            | true ↦ run_body body it.1 exits position
+            | false ↦ it.0 ++ elim (storage_alias_for context plan pointer ty top body) [
+                | some a ↦ run_alias_body a body it.1 exits position
+                | none ↦ run_body body it.1 exits position
+              ]
+          ]
           | none ↦ invalid
         ]
     run_statement (with_witness _ _ _ _ _) _ _ _ = go_to places (routine_item Runtime.Overflow)
@@ -106,6 +151,8 @@ mod _ (places : Places) (context : Context) (plan : Plan) (result : Concrete) wh
       | none ↦ invalid
     ]
     run_statement (return a) _ _ _ = or_invalid (return_code context plan places result a)
+    run_statement (vector target kind) _ _ _ =
+        simply (vector target kind) λ _. bind (recognize plan (vector target kind)) λ candidate. some (packed_code candidate)
     run_statement (label _) _ _ _ = nothing
     run_statement (abort kind) _ _ _ = go_to places (trap_for kind)
     run_statement unreachable _ _ _ = nothing
@@ -119,6 +166,27 @@ mod _ (places : Places) (context : Context) (plan : Plan) (result : Concrete) wh
           let later = run_body rest top exits position in
           run_statement first top exits (position + size_of later) ++ later
     ]
+
+    -- An alias is used only along an uninterrupted prefix of proved simple
+    -- statements. A call, rebinding, unknown memory effect or control-flow
+    -- edge switches immediately to the ordinary body compiler.
+    pub run_alias_body : FrameAlias → Body → (top : ℕ) (exits : List ℕ) (position : ℕ) → Code
+    run_alias_body _ skip top exits position = nothing
+    run_alias_body a (first ⨾ rest) top exits position =
+      elim (alias_candidate first) [
+        | none ↦ elim (late_method first) [
+            | some _ ↦ go_to places (routine_item Runtime.Overflow)
+            | none ↦ let later = run_body rest top exits position in
+                run_statement first top exits (position + size_of later) ++ later
+          ]
+        | some command ↦
+            let rewritten = alias_command a command in
+            let later : Code = elim (alias_survives a rewritten) [
+                | true ↦ run_alias_body a rest top exits position
+                | false ↦ run_body rest top exits position
+              ] in
+            frame_command_code places plan.size rewritten ++ later
+      ]
 
     pub run_arms :
         Arms → (is_long : Bool) → Number → (top : ℕ) (exits : List ℕ) (position : ℕ) → Code

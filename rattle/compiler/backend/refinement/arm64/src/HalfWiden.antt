@@ -1,0 +1,79 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Native IEEE half-storage widening; no FP16 MIR type or unchecked FFI.
+from Prim.Native.Nat use ℕ
+from RattleArm64.Step use Registers, advance, exec_instr, write_vec
+from RattleArm64.Syntax use fp_widen_half, vec_widen_half
+from RattleArm64.Simd use widen_half_status, vec_half_widen, vec_half_status
+from RattleArm64.Words use trunc
+from RattleIeee.Mixed16 use widen_half
+from RattleFunction.Processor use Cpu, Rights
+from native.Bool use eqb
+from std.Bool use Bool, true, false
+from std.Option use some, none
+from std.Path use refl, ◌≡◌
+
+abbrev pub half_after : (rn rd : ℕ) → Cpu Registers → Cpu Registers
+half_after rn rd before =
+    let r = before.registers in
+    let bits = trunc 16 (r.v rn) in
+    record before { registers = advance (write_vec rd (widen_half bits)
+      (record r { fpsr = widen_half_status bits r.fpsr })) }
+
+abbrev pub vector_after : Bool → (rn rd : ℕ) → Cpu Registers → Cpu Registers
+vector_after upper rn rd before =
+    let r = before.registers in
+    let bits = r.v rn in
+    record before { registers = advance (write_vec rd (vec_half_widen upper bits)
+      (record r { fpsr = vec_half_status upper bits r.fpsr })) }
+
+pub scalar_exact : (rights : Rights) (rn rd : ℕ) (before : Cpu Registers)
+    → eqb before.registers.fpcr 0 ≡ true
+    → exec_instr rights (fp_widen_half rn rd) before ≡ some (half_after rn rd before)
+scalar_exact rights rn rd before def = rw def refl
+
+pub vector_exact : (rights : Rights) (upper : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → eqb before.registers.fpcr 0 ≡ true
+    → exec_instr rights (vec_widen_half upper rn rd) before ≡ some (vector_after upper rn rd before)
+vector_exact rights upper rn rd before def = rw def refl
+
+pub scalar_nondefault : (rights : Rights) (rn rd : ℕ) (before : Cpu Registers)
+    → eqb before.registers.fpcr 0 ≡ false
+    → exec_instr rights (fp_widen_half rn rd) before ≡ none
+scalar_nondefault rights rn rd before def = rw def refl
+
+pub vector_nondefault : (rights : Rights) (upper : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → eqb before.registers.fpcr 0 ≡ false
+    → exec_instr rights (vec_widen_half upper rn rd) before ≡ none
+vector_nondefault rights upper rn rd before def = rw def refl
+
+pub scalar_keeps : (rn rd : ℕ) (before : Cpu Registers)
+    → let after = half_after rn rd before in
+      (after.registers.x ≡ before.registers.x)
+      × (after.bytes ≡ before.bytes)
+      × (after.registers.sp ≡ before.registers.sp)
+      × (after.registers.nzcv ≡ before.registers.nzcv)
+      × (after.registers.fpcr ≡ before.registers.fpcr)
+      × (after.registers.tpidrro ≡ before.registers.tpidrro)
+      × (after.registers.exclusive ≡ before.registers.exclusive)
+scalar_keeps _ _ _ = (refl, refl, refl, refl, refl, refl, refl)
+
+pub vector_keeps : (upper : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → let after = vector_after upper rn rd before in
+      (after.registers.x ≡ before.registers.x)
+      × (after.bytes ≡ before.bytes)
+      × (after.registers.sp ≡ before.registers.sp)
+      × (after.registers.nzcv ≡ before.registers.nzcv)
+      × (after.registers.fpcr ≡ before.registers.fpcr)
+      × (after.registers.tpidrro ≡ before.registers.tpidrro)
+      × (after.registers.exclusive ≡ before.registers.exclusive)
+vector_keeps _ _ _ _ = (refl, refl, refl, refl, refl, refl, refl)
+
+pub scalar_keeps_other : (rn rd other : ℕ) (before : Cpu Registers)
+    → eqb other rd ≡ false
+    → (half_after rn rd before).registers.v other ≡ before.registers.v other
+scalar_keeps_other rn rd other before distinct = rw distinct refl
+
+pub vector_keeps_other : (upper : Bool) (rn rd other : ℕ) (before : Cpu Registers)
+    → eqb other rd ≡ false
+    → (vector_after upper rn rd before).registers.v other ≡ before.registers.v other
+vector_keeps_other upper rn rd other before distinct = rw distinct refl

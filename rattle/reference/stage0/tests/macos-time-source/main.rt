@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: Apache-2.0
+use core::time;
+
+fn main() -> u8 {
+    match time::now(0xffffffff) { Err(-22) => {}, _ => return 1 }
+    match time::resolution_ns(0xffffffff) { Err(-22) => {}, _ => return 2 }
+    match time::resolution_ns(time::MONOTONIC) {
+        Ok(n) => { if n == 0 { return 3; } }, Err(_) => return 4,
+    }
+    match time::checked_elapsed(5, 999999999, 6, 0) { Ok(1) => {}, _ => return 5 }
+    match time::checked_elapsed(7, 1, 7, 0) { Err(-22) => {}, _ => return 6 }
+    match time::checked_elapsed(1, 1000000000, 2, 0) { Err(-22) => {}, _ => return 7 }
+    match time::checked_elapsed(0, 0, 18446744073, 709551615) {
+        Ok(18446744073709551615) => {}, _ => return 8,
+    }
+    match time::checked_elapsed(0, 0, 18446744073, 709551616) {
+        Err(-84) => {}, _ => return 9,
+    }
+    match time::checked_elapsed(0, 0, 18446744074, 0) { Err(-84) => {}, _ => return 10 }
+    let start = match time::now(time::MONOTONIC) { Ok(x) => x, _ => return 11 };
+    if start.nanoseconds() >= 1000000000 { return 12; }
+    if time::sleep_for_ns(2000000) != 0 { return 13; }
+    let end = match time::now(time::MONOTONIC) { Ok(x) => x, _ => return 14 };
+    match end.elapsed_since(&start) {
+        Ok(n) => { if n < 2000000 { return 15; } }, _ => return 16,
+    }
+    match start.elapsed_since(&end) { Err(-22) => {}, _ => return 17 }
+    let raw = match time::now(time::MONOTONIC_RAW) { Ok(x) => x, _ => return 18 };
+    match end.elapsed_since(&raw) { Err(-22) => {}, _ => return 19 }
+    match time::now(time::UPTIME_RAW) { Ok(_) => {}, _ => return 20 }
+    let cpu = match time::now(time::PROCESS_CPU) { Ok(x) => x, _ => return 21 };
+    let thread = match time::now(time::THREAD_CPU) { Ok(x) => x, _ => return 22 };
+    let mut i = 0u64;
+    let mut sum = 5u64;
+    while i < 1000 {
+        sum = core::hint::black_box(core::intrinsics::wrapping_mul(sum, i + 1));
+        i = i + 1;
+    }
+    let cpu_end = match time::now(time::PROCESS_CPU) { Ok(x) => x, _ => return 23 };
+    let thread_end = match time::now(time::THREAD_CPU) { Ok(x) => x, _ => return 24 };
+    match cpu_end.elapsed_since(&cpu) { Ok(_) => {}, _ => return 25 }
+    match thread_end.elapsed_since(&thread) { Ok(_) => {}, _ => return 26 }
+    match cpu_end.elapsed_since(&thread) { Err(-22) => {}, _ => return 27 }
+    if unsafe { core::darwin::getpid() } <= 0 { return 28; }
+    37
+}

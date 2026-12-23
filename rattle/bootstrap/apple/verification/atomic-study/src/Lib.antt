@@ -1,0 +1,92 @@
+pub mod History
+pub mod Bridge
+from std.Bool use true
+from RattleArm64.Decode use encode, decode
+from RattleArm64.Syntax use a1, a2, a4, a8, atomic_cas, atomic_rmw, load_acquire, store_release, ldadd, swp, dmb, ish
+from std.Option use some
+from std.Path use refl, ◌≡◌
+pub load8_encode : encode (load_acquire a1 0 0) ≡ some 148896768
+load8_encode = refl
+pub load8_decode : decode 148896768 ≡ some (load_acquire a1 0 0)
+load8_decode = refl
+pub store8_encode : encode (store_release a1 0 1) ≡ some 144702465
+store8_encode = refl
+pub store8_decode : decode 144702465 ≡ some (store_release a1 0 1)
+store8_decode = refl
+pub cas8_encode : encode (atomic_cas a1 true true 1 0 2) ≡ some 149027842
+cas8_encode = refl
+pub cas8_decode : decode 149027842 ≡ some (atomic_cas a1 true true 1 0 2)
+cas8_decode = refl
+pub add8_encode : encode (atomic_rmw a1 ldadd true true 1 0 2) ≡ some 954269698
+add8_encode = refl
+pub add8_decode : decode 954269698 ≡ some (atomic_rmw a1 ldadd true true 1 0 2)
+add8_decode = refl
+pub swap8_encode : encode (atomic_rmw a1 swp true true 1 0 2) ≡ some 954302466
+swap8_encode = refl
+pub swap8_decode : decode 954302466 ≡ some (atomic_rmw a1 swp true true 1 0 2)
+swap8_decode = refl
+pub load16_encode : encode (load_acquire a2 0 0) ≡ some 1222638592
+load16_encode = refl
+pub load16_decode : decode 1222638592 ≡ some (load_acquire a2 0 0)
+load16_decode = refl
+pub store16_encode : encode (store_release a2 0 1) ≡ some 1218444289
+store16_encode = refl
+pub store16_decode : decode 1218444289 ≡ some (store_release a2 0 1)
+store16_decode = refl
+pub cas16_encode : encode (atomic_cas a2 true true 1 0 2) ≡ some 1222769666
+cas16_encode = refl
+pub cas16_decode : decode 1222769666 ≡ some (atomic_cas a2 true true 1 0 2)
+cas16_decode = refl
+pub add16_encode : encode (atomic_rmw a2 ldadd true true 1 0 2) ≡ some 2028011522
+add16_encode = refl
+pub add16_decode : decode 2028011522 ≡ some (atomic_rmw a2 ldadd true true 1 0 2)
+add16_decode = refl
+pub swap16_encode : encode (atomic_rmw a2 swp true true 1 0 2) ≡ some 2028044290
+swap16_encode = refl
+pub swap16_decode : decode 2028044290 ≡ some (atomic_rmw a2 swp true true 1 0 2)
+swap16_decode = refl
+pub load32_encode : encode (load_acquire a4 0 0) ≡ some 2296380416
+load32_encode = refl
+pub load32_decode : decode 2296380416 ≡ some (load_acquire a4 0 0)
+load32_decode = refl
+pub store32_encode : encode (store_release a4 0 1) ≡ some 2292186113
+store32_encode = refl
+pub store32_decode : decode 2292186113 ≡ some (store_release a4 0 1)
+store32_decode = refl
+pub cas32_encode : encode (atomic_cas a4 true true 1 0 2) ≡ some 2296511490
+cas32_encode = refl
+pub cas32_decode : decode 2296511490 ≡ some (atomic_cas a4 true true 1 0 2)
+cas32_decode = refl
+pub add32_encode : encode (atomic_rmw a4 ldadd true true 1 0 2) ≡ some 3101753346
+add32_encode = refl
+pub add32_decode : decode 3101753346 ≡ some (atomic_rmw a4 ldadd true true 1 0 2)
+add32_decode = refl
+pub swap32_encode : encode (atomic_rmw a4 swp true true 1 0 2) ≡ some 3101786114
+swap32_encode = refl
+pub swap32_decode : decode 3101786114 ≡ some (atomic_rmw a4 swp true true 1 0 2)
+swap32_decode = refl
+pub load64_encode : encode (load_acquire a8 0 0) ≡ some 3370122240
+load64_encode = refl
+pub load64_decode : decode 3370122240 ≡ some (load_acquire a8 0 0)
+load64_decode = refl
+pub store64_encode : encode (store_release a8 0 1) ≡ some 3365927937
+store64_encode = refl
+pub store64_decode : decode 3365927937 ≡ some (store_release a8 0 1)
+store64_decode = refl
+pub cas64_encode : encode (atomic_cas a8 true true 1 0 2) ≡ some 3370253314
+cas64_encode = refl
+pub cas64_decode : decode 3370253314 ≡ some (atomic_cas a8 true true 1 0 2)
+cas64_decode = refl
+pub add64_encode : encode (atomic_rmw a8 ldadd true true 1 0 2) ≡ some 4175495170
+add64_encode = refl
+pub add64_decode : decode 4175495170 ≡ some (atomic_rmw a8 ldadd true true 1 0 2)
+add64_decode = refl
+pub swap64_encode : encode (atomic_rmw a8 swp true true 1 0 2) ≡ some 4175527938
+swap64_encode = refl
+pub swap64_decode : decode 4175527938 ≡ some (atomic_rmw a8 swp true true 1 0 2)
+swap64_decode = refl
+pub barrier_encode : encode (dmb ish) ≡ some 3573758911
+barrier_encode = refl
+pub barrier_decode : decode 3573758911 ≡ some (dmb ish)
+barrier_decode = refl
+

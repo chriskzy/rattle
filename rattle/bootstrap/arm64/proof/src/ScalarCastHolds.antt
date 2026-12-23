@@ -1,0 +1,142 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Exact typed input and output frame words across all eight scalar casts.
+from Prim.Native.Nat use ℕ, ◌^◌, ◌<◌, ◌/◌, ◌+◌, ◌%◌, ◌*◌
+from Rattle.assembler.specs.Machine use load, stored
+from Rattle.assembler.specs.Lemmas.Bytes use load-lt, load-stored
+from Rattle.x64_refinement.specs.Convention use Holds, bytes_from, word_bytes
+from Rattle.x64_refinement.specs.Lemmas.Values use holds_moves, holds_int, holds_of_represents, word_bytes-load
+from RattleFunction.Agreement use Encodes
+from RattleIntegers.Integer use ℤ, pos
+from RattleLanguage.Syntax use Ty, strict, IntTy
+from RattleLanguage.Target use apple_arm64
+from RattleLanguage.Types use Declarations
+from RattleLanguage.Value use int, Provenance, fits, float, to_bits, from_bits, width
+from RattleLanguage.Proofs.Value use to_bits-lt, from_bits-to_bits
+from RattleLanguage.Operators use rounded_value
+from RattleMemory.Memory use Memory
+from RattleArm64.Step use bits_of
+from RattleArm64.Words use trunc, read_le, to_signed
+from RattleArm64.ScalarCast use scalar_result, scalar_mir, source_ty, source_value, int_to_float_not_nan
+from RattleArm64.Simd use fp_bits
+from RattleIeee.Float use Format, binary32, binary64
+from RattleIeee.Bits use to_bits as ieee_bits, top
+from RattleIeee.Convert use of_int
+from RattleSep.Proofs.Ieee.Bits use to_bits-lt as ieee_bits_lt
+from RattleSep.Proofs.Ieee.Fits use of_int-fits
+from RattleMiniArm64.Statements.ScalarCasts use input_bytes, output_bytes
+from RattleMiniArm64Proof.Step use read_le_eq_load
+from RattleMiniArm64Proof.A64.State use BytesWellFormed, stored_is_bytes
+from RattleMiniArm64Proof.TargetBridge use as_x86, as_x86_target, holds_to_x86, holds_as_x86
+from native.Nat use mod-eq_of_lt, mod-mod
+from std.Bool use Bool, true, false
+from std.Path use ap, subst, refl, sym, ◌∙◌, ◌≡◌
+from std.Option use some, some-injective
+
+pub in_modulus : (wide : Bool) → 256 ^ input_bytes wide ≡ 2 ^ bits_of wide
+in_modulus true = refl
+in_modulus false = refl
+pub out_modulus : (fmt : Format) → 256 ^ output_bytes fmt ≡ 2 ^ fp_bits fmt
+out_modulus binary32 = refl
+out_modulus binary64 = refl
+pub input_width : (wide signed : Bool) → width (source_ty wide signed) ≡ bits_of wide
+input_width true true = refl
+input_width true false = refl
+input_width false true = refl
+input_width false false = refl
+pub input_size : (wide signed : Bool) → width (source_ty wide signed) / 8 ≡ input_bytes wide
+input_size true true = refl
+input_size true false = refl
+input_size false true = refl
+input_size false false = refl
+
+pub scalar_read_word : (wide : Bool) (address : ℕ) (bytes : ℕ → ℕ)
+    → trunc (bits_of wide) (read_le (input_bytes wide) bytes address) ≡ load (input_bytes wide) address bytes
+scalar_read_word wide address bytes =
+    ap (trunc (bits_of wide)) (read_le_eq_load (input_bytes wide) address bytes)
+    ∙ mod-eq_of_lt (rw (← in_modulus wide) (load-lt (input_bytes wide) address bytes))
+
+pub input_value : (wide signed : Bool) (n : ℤ) → fits (source_ty wide signed) n ≡ true
+    → source_value wide signed (to_bits (source_ty wide signed) n) ≡ n
+input_value true true n valid =
+    let small = to_bits-lt (source_ty true true) n in
+    (grind_qf only small) ∙ from_bits-to_bits (source_ty true true) n valid
+input_value true false n valid =
+    let small = to_bits-lt (source_ty true false) n in
+    (grind_qf only small) ∙ from_bits-to_bits (source_ty true false) n valid
+input_value false true n valid =
+    let small = to_bits-lt (source_ty false true) n in
+    (grind_qf only small) ∙ from_bits-to_bits (source_ty false true) n valid
+input_value false false n valid =
+    let small = to_bits-lt (source_ty false false) n in
+    (grind_qf only small) ∙ from_bits-to_bits (source_ty false false) n valid
+
+pub rounded_bound : (fmt : Format) (ty : IntTy) (n : ℤ) (bits : ℕ)
+    → rounded_value strict (Ty.float fmt) (int ty n) ≡ some (float fmt bits)
+    → bits < 2 ^ fp_bits fmt
+rounded_bound fmt ty n bits exact =
+    let own : rounded_value strict (Ty.float fmt) (int ty n) ≡ some (float fmt (ieee_bits fmt (of_int fmt n))) =
+        rw (int_to_float_not_nan fmt n) refl in
+    let equal : bits ≡ ieee_bits fmt (of_int fmt n) = cc only (some-injective _ _ (sym exact ∙ own)) in
+    rw equal (rw (← width_fmt fmt) (ieee_bits_lt fmt _ (of_int-fits fmt n)))
+  where
+    width_fmt : (fmt : Format) → 2 * top fmt ≡ 2 ^ fp_bits fmt
+    width_fmt binary32 = refl
+    width_fmt binary64 = refl
+
+mod _ (d : Declarations) (arm : d.target ≡ apple_arm64) (Describes : Provenance → Type 0) (memory : Memory) where
+  pub scalar_input_holds : (wide signed : Bool) (n : ℤ) (address : ℕ) (bytes : ℕ → ℕ)
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory) (int (source_ty wide signed) n) (bytes_from address bytes)
+      → (fits (source_ty wide signed) n ≡ true) × (load (input_bytes wide) address bytes ≡ to_bits (source_ty wide signed) n)
+  scalar_input_holds wide signed n address bytes bf held =
+      let ty = source_ty wide signed in
+      let word = load (input_bytes wide) address bytes in
+      let word_holds : Holds (as_x86 d) (Encodes Describes memory) (int ty n) (word_bytes word) =
+          holds_moves (word_bytes word) (holds_to_x86 arm held) λ i low.
+            let inside : i < input_bytes wide = rw (← input_size wide signed) low in
+            word_bytes-load (input_bytes wide) address i bytes inside ∙ mod-eq_of_lt (bf (address + i)) in
+      let (in_range, eq) = (holds_int (as_x86 d) (as_x86_target d) Describes memory ty n word).0 word_holds in
+      let modulus = ap (λ size. 256 ^ size) (input_size wide signed) ∙ in_modulus wide in
+      let same : word % 2 ^ bits_of wide ≡ to_bits ty n % 2 ^ bits_of wide = subst (λ m. word % m ≡ to_bits ty n % m) modulus eq in
+      let small : to_bits ty n < 2 ^ bits_of wide = rw (← input_width wide signed) (to_bits-lt ty n) in
+      let small_word : word < 2 ^ bits_of wide = rw (← in_modulus wide) (load-lt (input_bytes wide) address bytes) in
+      (in_range, sym (mod-eq_of_lt small_word) ∙ same ∙ mod-eq_of_lt small)
+
+  pub scalar_output_holds : (fmt : Format) (bits address : ℕ) (bytes : ℕ → ℕ)
+      → BytesWellFormed bytes
+      → load (output_bytes fmt) address bytes ≡ bits
+      → Holds d (Encodes Describes memory) (float fmt bits) (bytes_from address bytes)
+  scalar_output_holds binary32 bits address bytes bf eq =
+      let small : bits < 2 ^ 32 = rw (← eq) (load-lt 4 address bytes) in
+      let h = holds_of_represents (as_x86 d) (as_x86_target d) Describes memory bits (float binary32 bits)
+        (grind_qf only small, refl) in
+      holds_moves (bytes_from address bytes) (holds_as_x86 arm h) λ i inside.
+          sym (ap (λ x. word_bytes x i) (sym eq) ∙ word_bytes-load 4 address i bytes inside ∙ mod-eq_of_lt (bf (address + i)))
+  scalar_output_holds binary64 bits address bytes bf eq =
+      let small : bits < 2 ^ 64 = rw (← eq) (load-lt 8 address bytes) in
+      let h = holds_of_represents (as_x86 d) (as_x86_target d) Describes memory bits (float binary64 bits)
+        (grind_qf only small, refl) in
+      holds_moves (bytes_from address bytes) (holds_as_x86 arm h) λ i inside.
+          sym (ap (λ x. word_bytes x i) (sym eq) ∙ word_bytes-load 8 address i bytes inside ∙ mod-eq_of_lt (bf (address + i)))
+
+  pub scalar_cast_holds : (wide signed : Bool) (fmt : Format) (n : ℤ) (src dst : ℕ) (bytes : ℕ → ℕ)
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory) (int (source_ty wide signed) n) (bytes_from src bytes)
+      → (fits (source_ty wide signed) n ≡ true) × (out : ℕ)
+        × (rounded_value strict (Ty.float fmt) (int (source_ty wide signed) n) ≡ some (float fmt out))
+        × Holds d (Encodes Describes memory) (float fmt out)
+          (bytes_from dst (stored (output_bytes fmt) dst (trunc (fp_bits fmt) (scalar_result wide signed fmt (trunc (bits_of wide) (read_le (input_bytes wide) bytes src)))) bytes))
+  scalar_cast_holds wide signed fmt n src dst bytes bf held =
+      let ty = source_ty wide signed in
+      let word = trunc (bits_of wide) (read_le (input_bytes wide) bytes src) in
+      let (valid, same) = scalar_input_holds wide signed n src bytes bf held in
+      let value : source_value wide signed word ≡ n = ap (source_value wide signed) (scalar_read_word wide src bytes ∙ same) ∙ input_value wide signed n valid in
+      let (out, result, bits) = scalar_mir wide signed fmt word in
+      let exact = subst (λ v. rounded_value strict (Ty.float fmt) (int ty v) ≡ some (float fmt out)) value result in
+      let small = rounded_bound fmt ty n out exact in
+      let raw = trunc (fp_bits fmt) (scalar_result wide signed fmt word) in
+      let raw_exact : raw ≡ out = ap (trunc (fp_bits fmt)) bits ∙ mod-mod out (2 ^ fp_bits fmt) ∙ mod-eq_of_lt small in
+      let new = stored (output_bytes fmt) dst raw bytes in
+      let stored_exact : load (output_bytes fmt) dst new ≡ out =
+          load-stored (output_bytes fmt) dst raw bytes ∙ ap (λ m. raw % m) (out_modulus fmt) ∙ mod-mod (scalar_result wide signed fmt word) (2 ^ fp_bits fmt) ∙ raw_exact in
+      (valid, out, exact, scalar_output_holds fmt out dst new (stored_is_bytes (output_bytes fmt) dst raw bytes bf) stored_exact)

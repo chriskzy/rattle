@@ -1,0 +1,17 @@
+--- stock-scale-loop
++++ unrolled-scale-loop
+@@ -85,9 +85,11 @@
+     for (int y=y0;y<y0+len;y+=2) {
+         const uint8_t *a=in+(size_t)y*ss,*b=a+ss;
+         uint8_t *d=out+(size_t)(y/2)*ds;
+-        for(int x=0;x<w;x+=16) {
+-            uint16x8_t v=vaddq_u16(vpaddlq_u8(vld1q_u8(a+x)),vpaddlq_u8(vld1q_u8(b+x)));
+-            vst1_u8(d+x/2,vrshrn_n_u16(v,2));
++        // Fixed positive 3840/1920-pixel plane widths are multiples of 32.
++        for(int x=0;x<w;x+=32) {
++            uint16x8_t lo=vpadalq_u8(vpaddlq_u8(vld1q_u8(a+x)),vld1q_u8(b+x));
++            uint16x8_t hi=vpadalq_u8(vpaddlq_u8(vld1q_u8(a+x+16)),vld1q_u8(b+x+16));
++            vst1q_u8(d+x/2,vrshrn_high_n_u16(vrshrn_n_u16(lo,2),hi,2));
+         }
+     }
+ }

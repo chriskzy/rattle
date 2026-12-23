@@ -1,0 +1,198 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ, zero, suc, ◌<◌
+from FmaStoragePromotion.ActualMir use types, source_fragment, source_stmt
+from RattleDenotation.Context use Context
+from RattleLanguage.Target use apple_arm64, Endianness, little_endian, big_endian
+from RattleIeee.Float use binary32
+from RattleLanguage.Syntax use Body, Ty, Local, Statement, assign, copy, deref, load, operand, mul_add, strict, skip, with_storage, ◌⨾◌
+from RattleLanguage.Types use scalar
+from RattleMirOptimizer.Promote use IsLaidOut, Known, Promotion, Storage, Promotes, promoting, storing, loading, same_leaf, at_end, forgetting, the_storage
+from RattleMirOptimizer.Promote.Parts use whole, Fits, InStructs, Uses, blank_value
+from native.Bool use eqb
+from native.List use length, get_elem?
+from std.Bool use cond, false
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none, some
+from std.Path use refl, ◌≡◌
+
+abbrev pub context : Context
+context = record { declarations = record {
+    target = apple_arm64; limits = record {max_type_depth = 128};
+    types = λ _. none; impls = λ _. none; any_trait = 0; thread_locals = λ _. none
+}; environment = [] }
+abbrev pub ty : Ty
+ty = Ty.float binary32
+
+abbrev pub nothing : Known
+nothing _ _ _ = false
+
+mod _ (ctx : Context) where
+
+  abbrev store_slot : ℕ → Storage
+  store_slot n = record {type = scalar ty; part = whole n}
+
+  abbrev pub plan : Promotion
+  plan = record {
+    frame = record {context = ctx; types = types ++ [ ty, ty, ty ]; scratch = 493};
+    old_types = types;
+    storage = λ p. cond (eqb p 22) (some (store_slot 490))
+      (cond (eqb p 24) (some (store_slot 491))
+        (cond (eqb p 26) (some (store_slot 492)) none));
+  }
+
+
+  abbrev load_other : (dst pointer : Local) → Statement
+  load_other dst pointer = assign dst (load (deref (copy pointer) ty))
+
+  abbrev fma : Statement
+  fma = assign 30 (mul_add strict ty (copy 27) (copy 28) (copy 29))
+
+  abbrev first_after : Body
+  first_after =
+    load_other 21 9 ⨾ assign 490 (operand (copy 21))
+    ⨾ load_other 23 9 ⨾ assign 491 (operand (copy 23))
+    ⨾ load_other 25 9 ⨾ assign 492 (operand (copy 25))
+    ⨾ assign 27 (operand (copy 490))
+    ⨾ assign 28 (operand (copy 491))
+    ⨾ assign 29 (operand (copy 492))
+    ⨾ fma ⨾ skip
+
+  abbrev second_after : Body
+  second_after = with_storage 22 ty first_after ⨾ skip
+
+  abbrev third_after : Body
+  third_after = with_storage 24 ty second_after ⨾ skip
+
+  abbrev pub promoted_stmt : Statement
+  promoted_stmt = with_storage 26 ty third_after
+  abbrev pub promoted_fragment : Body
+  promoted_fragment = promoted_stmt ⨾ skip
+
+  -- The old subtree is the exact source-emitted argument group. Each of its
+  -- three non-escaping private temporaries has a distinct fresh typed local.
+  blank_none : blank_value ctx.declarations (scalar ty) ≡ none
+  blank_none = check ctx.declarations.target.endianness refl
+    where
+      check : (e : Endianness) → ctx.declarations.target.endianness ≡ e
+          → blank_value ctx.declarations (scalar ty) ≡ none
+      check little_endian eq = rw eq refl
+      check big_endian eq = rw eq refl
+
+  pub actual_fragment_before : (exits : List Known) (rest later : Body) →
+      Promotes plan (record {pointers = []; exits = exits}) nothing rest later nothing
+      → Promotes plan (record {pointers = []; exits = exits}) nothing (source_stmt ⨾ rest) (promoted_stmt ⨾ later) nothing
+  actual_fragment_before exits rest later after =
+      promoting {inner = nothing} {first = third_after}
+        26 ty (store_slot 492) skip refl (inl refl) refl (inl (blank_none,refl))
+        (promoting {inner = nothing} {first = second_after}
+          24 ty (store_slot 491) skip refl (inl refl) refl (inl (blank_none,refl))
+          (promoting {inner = nothing} {first = first_after}
+            22 ty (store_slot 490) skip refl (inl refl) refl (inl (blank_none,refl))
+            (same_leaf (load_other 21 9) refl
+              (storing (copy 21) (assign 490 (operand (copy 21)) ⨾ skip) refl
+                (the_storage ty (store_slot 490) 0 refl refl refl) tt refl
+                (same_leaf (load_other 23 9) refl
+                  (storing (copy 23) (assign 491 (operand (copy 23)) ⨾ skip) refl
+                    (the_storage ty (store_slot 491) 1 refl refl refl) tt refl
+                    (same_leaf (load_other 25 9) refl
+                      (storing (copy 25) (assign 492 (operand (copy 25)) ⨾ skip) refl
+                        (the_storage ty (store_slot 492) 2 refl refl refl) tt refl
+                        (loading 27 (assign 27 (operand (copy 490)) ⨾ skip) refl
+                          (the_storage ty (store_slot 490) 0 refl refl refl) tt refl
+                          (loading 28 (assign 28 (operand (copy 491)) ⨾ skip) refl
+                            (the_storage ty (store_slot 491) 1 refl refl refl) tt refl
+                            (loading 29 (assign 29 (operand (copy 492)) ⨾ skip) refl
+                              (the_storage ty (store_slot 492) 2 refl refl refl) tt refl
+                              (same_leaf fma refl (forgetting (λ _ _ _ p. p) (at_end _ nothing))) refl)
+                            refl)
+                          refl)
+                        refl))
+                    refl))
+                refl))
+            (at_end _ nothing))
+          (at_end _ nothing))
+        after
+
+  pub actual_fragment_promotes : (exits : List Known) →
+      Promotes plan (record {pointers = []; exits = exits}) nothing source_fragment promoted_fragment nothing
+  actual_fragment_promotes exits = actual_fragment_before exits skip skip (at_end _ nothing)
+
+  -- All fresh homes append to, rather than replace, the original 490 local
+  -- types; their distinct scalar slots form a well-laid-out promotion plan.
+  keeps_old : (old more : List Ty) (i : ℕ) → i < length old
+      → get_elem? (old ++ more) i ≡ get_elem? old i
+  keeps_old [] _ _ never = absurd omega
+  keeps_old (first ∷ rest) more zero _ = refl
+  keeps_old (first ∷ rest) more (suc i) good = keeps_old rest more i (omega only good)
+
+  slot_cases : (ptr : Local) (own : Storage) → plan.storage ptr ≡ some own
+      → ((ptr ≡ 22) × (own ≡ store_slot 490))
+        ⊎ (((ptr ≡ 24) × (own ≡ store_slot 491)) ⊎ ((ptr ≡ 26) × (own ≡ store_slot 492)))
+  slot_cases ptr own accepted =
+      by22 (eqb ptr 22) refl accepted
+    where
+      by22 : (eq : std.Bool.Bool) → eqb ptr 22 ≡ eq → plan.storage ptr ≡ some own
+        → ((ptr ≡ 22) × (own ≡ store_slot 490))
+          ⊎ (((ptr ≡ 24) × (own ≡ store_slot 491)) ⊎ ((ptr ≡ 26) × (own ≡ store_slot 492)))
+      by22 std.Bool.true hit found = inl (grind_qf only hit, grind_qf only (hit, found))
+      by22 false miss found =
+          by24 (eqb ptr 24) refl found
+        where
+          by24 : (eq : std.Bool.Bool) → eqb ptr 24 ≡ eq → plan.storage ptr ≡ some own
+            → ((ptr ≡ 22) × (own ≡ store_slot 490))
+              ⊎ (((ptr ≡ 24) × (own ≡ store_slot 491)) ⊎ ((ptr ≡ 26) × (own ≡ store_slot 492)))
+          by24 std.Bool.true hit found = inr (inl (grind_qf only hit, grind_qf only (miss, hit, found)))
+          by24 false miss24 found = inr (inr (grind_qf only (miss, miss24, found), grind_qf only (miss, miss24, found)))
+
+  slot_fits : (ptr : Local) (own : Storage) → plan.storage ptr ≡ some own → Fits plan.frame own.part own.type
+  slot_fits ptr own accepted = elim (slot_cases ptr own accepted) [
+      | inl (_, same) ↦ rw same refl
+      | inr (inl (_, same)) ↦ rw same refl
+      | inr (inr (_, same)) ↦ rw same refl
+  ]
+  slot_inside : (ptr : Local) (own : Storage) → plan.storage ptr ≡ some own → InStructs own.part
+  slot_inside ptr own accepted = elim (slot_cases ptr own accepted) [
+      | inl (_, same) ↦ rw same tt
+      | inr (inl (_, same)) ↦ rw same tt
+      | inr (inr (_, same)) ↦ rw same tt
+  ]
+  slot_index : (ptr x : Local) (own : Storage) → plan.storage ptr ≡ some own → Uses own.part x
+      → ((ptr ≡ 22) × (x ≡ 490)) ⊎ (((ptr ≡ 24) × (x ≡ 491)) ⊎ ((ptr ≡ 26) × (x ≡ 492)))
+  slot_index ptr x own accepted used = elim (slot_cases ptr own accepted) [
+      | inl (p, same) ↦ inl (p, grind_qf only (rw same at used))
+      | inr (inl (p, same)) ↦ inr (inl (p, grind_qf only (rw same at used)))
+      | inr (inr (p, same)) ↦ inr (inr (p, grind_qf only (rw same at used)))
+  ]
+
+  pub actual_layout : IsLaidOut plan
+  actual_layout = record {
+    keeps_types = keeps_old types [ ty, ty, ty ];
+    scratch_is_new = omega;
+    fits = slot_fits;
+    in_structs = slot_inside;
+    parts_are_new = λ p x own found used. elim (slot_index p x own found used) [
+        | inl (_, eq) ↦ omega only eq
+        | inr (inl (_, eq)) ↦ omega only eq
+        | inr (inr (_, eq)) ↦ omega only eq
+      ];
+    apart = λ p q x a b ha hb ua ub.
+      let left = slot_index p x a ha ua in let right = slot_index q x b hb ub in
+      elim left [
+        | inl (pa, xa) ↦ elim right [
+            | inl (pb, xb) ↦ omega only (pa, pb)
+            | inr (inl (_, xb)) ↦ absurd (omega only (xa, xb))
+            | inr (inr (_, xb)) ↦ absurd (omega only (xa, xb))
+          ]
+        | inr (inl (pa, xa)) ↦ elim right [
+            | inl (_, xb) ↦ absurd (omega only (xa, xb))
+            | inr (inl (pb, xb)) ↦ omega only (pa, pb)
+            | inr (inr (_, xb)) ↦ absurd (omega only (xa, xb))
+          ]
+        | inr (inr (pa, xa)) ↦ elim right [
+            | inl (_, xb) ↦ absurd (omega only (xa, xb))
+            | inr (inl (_, xb)) ↦ absurd (omega only (xa, xb))
+            | inr (inr (pb, xb)) ↦ omega only (pa, pb)
+          ]
+      ];
+  }

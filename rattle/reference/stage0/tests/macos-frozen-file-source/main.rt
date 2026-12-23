@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: Apache-2.0
+use core::{darwin, frozen_file};
+
+fn main() -> u8 {
+    let directory = b"frozen-fixture\0";
+    if unsafe { darwin::mkdir(&raw const directory[0], 0x1c0, 15) } != 0 { return 1; }
+    let d = unsafe { darwin::open(&raw const directory[0], 0x01100000, 0, 15) };
+    if d < 0 { return 2; }
+    let dir = d as i32;
+    let name = b".rattled-frozen\0";
+    let bytes = b"immutable bytes";
+    // A preexisting regular file is never overwritten or removed.
+    let old = unsafe { darwin::openat(dir, &raw const name[0], 0xa02, 0x180, 16) };
+    if old < 0 { return 3; }
+    let oldfd = old as i32;
+    let canary = b"old";
+    if unsafe { darwin::write(oldfd, &raw const canary[0], 3) } != 3 { return 4; }
+    match unsafe { frozen_file::create(dir, &bytes) } {
+        Err(-17) => {}, _ => return 5
+    }
+    let mut check = [0u8; 3];
+    if unsafe { darwin::pread(oldfd, &raw mut check[0], 3, 0) } != 3 { return 6; }
+    if check[0] != 111 || check[1] != 108 || check[2] != 100 { return 7; }
+    if unsafe { darwin::close(oldfd) } != 0 { return 8; }
+    if unsafe { darwin::unlinkat(dir, &raw const name[0], 0, 16) } != 0 { return 9; }
+
+    let frozen = match unsafe { frozen_file::create(dir, &bytes) } {
+        Ok(f) => f, Err(_) => return 10
+    };
+    if frozen.len() != 15 { return 11; }
+    let first_inode = frozen.inode();
+    // A shape-invalid request returns the same owning descriptor.
+    let frozen = match frozen.prepare_map(1, 1) {
+        Err((f, -22)) => f, _ => return 24
+    };
+    let frozen = match frozen.prepare_map(0, 16) {
+        Err((f, -22)) => f, _ => return 25
+    };
+    let plan = match frozen.prepare_map(0, 15) {
+        Ok(r) => r, _ => return 26
+    };
+    if plan.offset() != 0 || plan.len() != 15 { return 27; }
+    let view = match plan.copy() {
+        Ok(s) => s, _ => return 28
+    };
+    match view.byte(14) { Some(115) => {}, _ => return 29 }
+    view.release();
+
+    // Same owner, repeatedly reused caller buffer, no anonymous mapping.
+    let mut scratch = [221u8; 5];
+    match plan.copy_into(10, &mut scratch) { Ok(()) => {}, _ => return 30 }
+    if scratch[0] != 98 || scratch[1] != 121 || scratch[2] != 116 || scratch[3] != 101 || scratch[4] != 115 { return 31; }
+    match plan.copy_into(12, &mut scratch) { Err(-22) => {}, _ => return 32 }
+    if scratch[0] != 98 || scratch[4] != 115 { return 33; }
+    match plan.copy_into(0, &mut scratch) { Ok(()) => {}, _ => return 34 }
+    if scratch[0] != 105 || scratch[1] != 109 || scratch[2] != 109 || scratch[3] != 117 || scratch[4] != 116 { return 35; }
+    match plan.copy_into(18446744073709551615usize, &mut scratch) { Err(-22) => {}, _ => return 36 }
+    if scratch[0] != 105 || scratch[4] != 116 { return 38; }
+    let frozen = plan.into_file();
+    let mut stat = [0u64; 18];
+    if unsafe { darwin::fstatat(dir, &raw const name[0], &raw mut stat, 0, 16) } != -2 { return 12; }
+    let second = match unsafe { frozen_file::create(dir, &b"next") } {
+        Ok(f) => f, Err(_) => return 13
+    };
+    if second.inode() == first_inode || second.device() != frozen.device() { return 14; }
+    if second.release() != 0 { return 15; }
+    let snap = match frozen.read(10, 5) {
+        Ok(s) => s, Err(_) => return 16
+    };
+    match snap.byte(0) { Some(98) => {}, _ => return 17 }
+    match snap.byte(4) { Some(115) => {}, _ => return 18 }
+    match frozen.read(14, 2) { Err(-22) => {}, _ => return 19 }
+    if frozen.release() != 0 { return 20; }
+    match snap.byte(4) { Some(115) => {}, _ => return 21 }
+    snap.release();
+    // A second file covers a full page plus a partial page, and native
+    // reads exercise the final five logical bytes at nonzero offset.
+    let mut page = [3u8; 16400];
+    page[16395] = 31; page[16396] = 32; page[16397] = 33; page[16398] = 34; page[16399] = 35;
+    let large = match unsafe { frozen_file::create(dir, &page) } { Ok(f) => f, _ => return 39 };
+    let plan = match large.prepare_map(16384, 16) { Ok(r) => r, _ => return 40 };
+    let plan = match plan.prepare_tile::<5>(12) { Err((r, -22)) => r, _ => return 41 };
+    let tile = match plan.prepare_tile::<5>(11) { Ok(t) => t, _ => return 42 };
+    let mut tail = [221u8; 5];
+    if tile.read_into_status(&mut tail) != 0 { return 43; }
+    if tail[0] != 31 || tail[1] != 32 || tail[2] != 33 || tail[3] != 34 || tail[4] != 35 { return 44; }
+    tail[0] = 222;
+    if tile.read_into_status(&mut tail) != 0 || tail[0] != 31 { return 45; }
+    let plan = tile.into_request();
+    let tile = match plan.prepare_tile::<5>(0) { Ok(t) => t, _ => return 46 };
+    if tile.read_into_status(&mut tail) != 0 || tail[0] != 3 || tail[4] != 3 { return 47; }
+    if tile.into_request().into_file().release() != 0 { return 48; }
+    if unsafe { darwin::close(dir) } != 0 { return 22; }
+    if unsafe { darwin::rmdir(&raw const directory[0], 15) } != 0 { return 23; }
+    37
+}

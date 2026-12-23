@@ -6,6 +6,8 @@ set -euo pipefail
 
 verify=false
 if [ "${1:-}" = --verify ]; then verify=true; shift; fi
+prefer_latency=false
+if [ "${1:-}" = --prefer-latency ]; then prefer_latency=true; shift; fi
 mode=main
 artifact=
 case "${1:-}" in
@@ -14,8 +16,12 @@ case "${1:-}" in
     if ! "$verify"; then echo "--linked requires --verify" >&2; exit 2; fi
     mode=exports; artifact=linked; shift ;;
 esac
+if "$prefer_latency" && [ "$mode" != exports ]; then
+  echo "--prefer-latency currently requires --object or --linked" >&2
+  exit 2
+fi
 if [ "$#" != 3 ]; then
-  echo "usage: $0 [--verify] [--object|--linked] macos|ios|ios-simulator SOURCE.rt OUTPUT" >&2
+  echo "usage: $0 [--verify] [--prefer-latency] [--object|--linked] macos|ios|ios-simulator SOURCE.rt OUTPUT" >&2
   exit 2
 fi
 case "$1" in
@@ -46,6 +52,7 @@ cat > "$work/antt-project.json" <<'PROJECT'
   "name": "Build",
   "mounts": {
     "RattleApple": "../../bootstrap/apple",
+    "LoopPrefixStudy": "../../bootstrap/apple/verification/loop-prefix-study",
     "RattleIeee": "../../logic/semantics/ieee",
     "RattleIntegers": "../../logic/semantics/integers",
     "RattleLanguage": "../../logic/semantics/language",
@@ -181,7 +188,7 @@ if [ "$mode" = exports ]; then
   lower_fn=lower_exports
   lower_type='Outcome (List (List ℕ × ℕ) × List Definition)'
   mir_type='List (List ℕ × ℕ) × List Definition'
-  render_expr="RattleApple.render_exports RattleApple.MachO.$artifact $destination mir"
+  render_expr="RattleApple.render_exports_policy std.Bool.$prefer_latency RattleApple.MachO.$artifact $destination mir"
   claim=ImplementsExports
   subject="RattleApple.MachO.$artifact file"
 else
@@ -254,6 +261,59 @@ result = $render_expr
 SOURCE
 
 rendered=$("${evaluate[@]}")
+proof_import=""
+# Opt-in experiment: instantiate a candidate certificate from numeric constants.
+# Check the whole lowered definition list, not source text or a function
+# name. The final artifact checker below still verifies both
+# the lowered MIR and the exact Mach-O bytes against its certificate.
+if [[ "$rendered" == "none" || "$rendered" == "std.Option.none" ]] &&
+   [[ "${RATTLE_COMPOSITIONAL_AFFINE_STUDY:-0}" == 1 &&
+      "$mode" == exports && "$artifact" == relocatable && "$destination" == mac ]]; then
+  if candidate=$(python3 "$here/verification/loop-prefix-study/instantiate-affine.py" "$module" "$work"); then
+    cat > "$module" <<SOURCE
+from Prim.Native.Nat use ℕ
+from RattleReference.Encoding.BuiltIn use Definition
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌, refl
+use LoopPrefixStudy.Mir1000 as Study
+abbrev mir : $mir_type
+mir = ${lowered#accepted }
+pub exact_match : mir ≡ Study.mir
+exact_match = refl
+SOURCE
+    if "$antt" check --no-cache "$module" > "$work/study-match.log" 2>&1; then
+      rendered='some (".text\n.p2align 2\n.globl _raw_loop\n_raw_loop:\n.byte '"$candidate"'\n", "LoopPrefixStudy.ObjectAffineParam.compiled")'
+      proof_import="use LoopPrefixStudy.ObjectAffineParam"
+      echo "using opt-in compositional affine study: exact MIR match"
+    else
+      echo "compositional affine study: generated certificate did not match MIR" >&2
+    fi
+  fi
+fi
+# Exact source-selected counted-loop study. This only runs after the
+# ordinary Apple object compiler refused and after explicit opt-in.
+# The helper re-lowers the source, requires complete typed MIR equality,
+# and proves the actual Mach-O symbol and code bytes before publishing.
+if [[ ( "$rendered" == "none" || "$rendered" == "std.Option.none" ) &&
+      ("${RATTLE_COMPOSITIONAL_ADLER_STUDY:-0}" == 1 || "${RATTLE_COMPOSITIONAL_ADLER_STUDY:-0}" == 2 || "${RATTLE_COMPOSITIONAL_ADLER_STUDY:-0}" == 3 || "${RATTLE_COMPOSITIONAL_ADLER_STUDY:-0}" == 4 || "${RATTLE_COMPOSITIONAL_ADLER_STUDY:-0}" == 5 || "${RATTLE_COMPOSITIONAL_ADLER_STUDY:-0}" == 6) &&
+      "$prefer_latency" == true && "$mode" = exports && "$artifact" = relocatable && "$destination" = mac ]]; then
+  # build.sh emits/compares the same exact source path. Any unsupported
+  # shape or changed proof is refused and follows the unchanged fallback.
+  action=--emit
+  if "$verify"; then action=--verify; fi
+  adler_flag=--scalar
+  if [ "$RATTLE_COMPOSITIONAL_ADLER_STUDY" = 2 ]; then adler_flag=--grouped; fi
+  if [ "$RATTLE_COMPOSITIONAL_ADLER_STUDY" = 3 ]; then adler_flag=--vector4; fi
+  if [ "$RATTLE_COMPOSITIONAL_ADLER_STUDY" = 4 ]; then adler_flag=--vector24; fi
+  if [ "$RATTLE_COMPOSITIONAL_ADLER_STUDY" = 5 ]; then adler_flag=--vector32; fi
+  if [ "$RATTLE_COMPOSITIONAL_ADLER_STUDY" = 6 ]; then adler_flag=--window32; fi
+  if ANTT="$antt" python3 "$here/verification/adler-mir-study/capture.py" "$source_path" "$action" "$output_path" "$adler_flag"; then
+    echo "using opt-in compositional Adler study: exact MIR and Mach-O proof"
+    exit 0
+  fi
+  echo "compositional Adler study refused: ordinary fallback retained" >&2
+fi
+
 if [[ "$rendered" != "some ("* && "$rendered" != "std.Option.some ("* ]]; then
   if [ "$mode" = exports ]; then
     echo "unsupported export ${export_names:-unknown}, got std.Option.none" >&2
@@ -327,6 +387,7 @@ if (( $(wc -c < "$image") % 4 )); then
   exit 1
 fi
 cat > "$module" <<SOURCE
+$proof_import
 use Prim.Native.Nat as N
 from Prim.Native.Nat use ℕ
 from RattleApple use $claim

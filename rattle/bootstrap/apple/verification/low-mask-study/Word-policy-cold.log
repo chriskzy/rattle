@@ -1,0 +1,2 @@
+/tmp/rattled-portable-core3.nVCGQY/rattle/bootstrap/apple/src/Word.antt: note: 2 note(s) or warning(s) in 2 imported module(s) aren't shown. `antt report /tmp/rattled-portable-core3.nVCGQY/rattle/bootstrap/apple/src/Word.antt` lists them
+/tmp/rattled-portable-core3.nVCGQY/rattle/bootstrap/apple/src/Word.antt: 261 declaration(s) admitted, 0 rejected, 0 with holes; native code enabled (nat, char, string: "native-extensions" in the project file): it answered in the checks of 2849 of the kernel item(s) this session admitted

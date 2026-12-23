@@ -1,0 +1,76 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Strict scalar binary64→binary32 narrowing with exact typed homes.
+from Prim.Native.Nat use ◌+◌
+from RattleArm64.Syntax use Instr, load_store_simd, unsigned_off, fp_cvt
+from RattleIeee.Float use binary64, binary32
+from RattleLanguage.Options use bind, only_if, ◌>>=◌
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from RattleLanguage.Syntax use Local, Statement, Ty, assign, copy, rounding_cast, strict
+from RattleLanguage.Types use scalar
+from RattleMini.Frames use Plan, Home
+from RattleMiniArm64.Code use Code, emit, ◌++◌
+from RattleMiniArm64.Statements.PackedCasts use PackedCastPlan, frame_address_code
+from native.Bool use eqb, leb
+from std.Bool use true, false, Bool, not, ◌&&◌, ◌||◌
+from std.Option use Option, some, none
+from std.Path use ◌≡◌, refl
+
+abbrev pub source_type : Home → Bool
+source_type (record {type = scalar (Ty.float binary64); ..}) = true
+source_type _ = false
+abbrev pub target_type : Home → Bool
+target_type (record {type = scalar (Ty.float binary32); ..}) = true
+target_type _ = false
+pub source_type_sound : (home : Home) → source_type home ≡ true → home.type ≡ scalar (Ty.float binary64)
+source_type_sound (record {type = scalar (Ty.float binary64); ..}) _ = refl
+source_type_sound _ never = absurd (cc only never)
+pub target_type_sound : (home : Home) → target_type home ≡ true → home.type ≡ scalar (Ty.float binary32)
+target_type_sound (record {type = scalar (Ty.float binary32); ..}) _ = refl
+target_type_sound _ never = absurd (cc only never)
+
+abbrev pub valid_homes : Plan → Local → Local → Home → Home → Bool
+valid_homes plan src dst input output =
+    (source_type input && target_type output)
+    && (eqb input.size 8 && eqb output.size 4)
+    && (leb 8 input.depth && leb input.depth plan.size && leb 4 output.depth && leb output.depth plan.size)
+    && (not (eqb src dst) && (leb (input.depth + 4) output.depth || leb (output.depth + 8) input.depth))
+abbrev planned : Home → Home → PackedCastPlan
+planned input output = record {signed = false; source_depth = input.depth; target_depth = output.depth}
+abbrev pub plan_cast : Plan → Local → Local → Option PackedCastPlan
+plan_cast plan src dst = do
+    input ← plan.home src
+    output ← plan.home dst
+    only_if (valid_homes plan src dst input output) (planned input output)
+pub plan_cast_sound : (plan : Plan) (src dst : Local) (candidate : PackedCastPlan)
+    → plan_cast plan src dst ≡ some candidate
+    → (input output : Home) × (plan.home src ≡ some input) × (plan.home dst ≡ some output)
+      × (valid_homes plan src dst input output ≡ true) × (planned input output ≡ candidate)
+plan_cast_sound plan src dst candidate accepted =
+    let (input, input_found, more) = bind_found (plan.home src)
+        (λ input. bind (plan.home dst) λ output. only_if (valid_homes plan src dst input output) (planned input output)) accepted in
+    let (output, output_found, last) = bind_found (plan.home dst)
+        (λ output. only_if (valid_homes plan src dst input output) (planned input output)) more in
+    let (valid, same) = only_if_found (valid_homes plan src dst input output) (planned input output) last in
+    (input, output, input_found, output_found, valid, same)
+
+abbrev pub statement : Local → Local → Statement
+statement src dst = assign dst (rounding_cast strict (Ty.float binary64) (Ty.float binary32) (copy src))
+abbrev pub recognize : Plan → Statement → Option PackedCastPlan
+recognize plan (assign dst (rounding_cast strict (Ty.float binary64) (Ty.float binary32) (copy src))) = plan_cast plan src dst
+recognize _ _ = none
+pub recognize_sound : (plan : Plan) (stmt : Statement) (candidate : PackedCastPlan)
+    → recognize plan stmt ≡ some candidate
+    → (src dst : Local) × (stmt ≡ statement src dst) × (plan_cast plan src dst ≡ some candidate)
+recognize_sound plan (assign dst (rounding_cast strict (Ty.float binary64) (Ty.float binary32) (copy src))) candidate accepted = (src, dst, refl, accepted)
+recognize_sound _ _ _ never = absurd (cc only never)
+
+abbrev pub load_i : Instr
+load_i = load_store_simd 8 true (unsigned_off 0) 0 0
+abbrev pub cast_i : Instr
+cast_i = fp_cvt binary64 binary32 0 0
+abbrev pub store_i : Instr
+store_i = load_store_simd 4 false (unsigned_off 0) 1 0
+abbrev pub data_code : Code
+data_code = emit load_i ++ (emit cast_i ++ emit store_i)
+abbrev pub code : PackedCastPlan → Code
+code plan = frame_address_code plan ++ data_code

@@ -1,0 +1,34 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use RattleApple as A
+use RattleApple.Arm64 as A64
+use RattleApple.Word as Wd
+use AdlerResidencyStudy as M
+use AdlerMirStudy.Captured as C
+use AdlerMirStudy.Mir as Mir
+use AdlerMirStudy.GroupMachine as Small
+from RattleApple.MachO use mac
+from RattleLanguage.Syntax use u32
+from Prim.Native.Nat use ℕ, ◌%◌, ◌^◌, ◌<◌, zero, suc
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+abbrev pub params : List Wd.ScalarKind
+params = [ Wd.k_int u32, Wd.k_int u32, Wd.k_int u32, Wd.k_int u32 ]
+
+pub repeat_b_bound : (n : ℕ) (state : M.Scalar) → state.b < 2 ^ 32 →
+ (M.repeat_scalar n 1664525 1013904223 state).b < 2 ^ 32
+repeat_b_bound zero state bound = bound
+repeat_b_bound (suc n) state bound = repeat_b_bound n (M.next 1664525 1013904223 state) omega
+
+pub direct : A.DirectExportCheck mac C.mir C.entry params (some (Wd.k_int u32)) Small.text
+direct initial _ =
+ let state = initial.x 0 % 2 ^ 32 in
+ let a = initial.x 1 % 2 ^ 32 in
+ let b = initial.x 2 % 2 ^ 32 in
+ let count = initial.x 3 % 2 ^ 32 in
+ let src = Mir.source_state state a b count in
+ let n = (M.repeat_scalar count 1664525 1013904223 src).b in
+ let fin = Small.concrete_finished initial in
+ let same : fin.x 0 % 2 ^ 32 ≡ n = Small.finished_result initial in
+ (n, repeat_b_bound count src omega, (Small.end_state initial).x 0 % 2 ^ 64, fin, same,
+  Mir.compositional_end state a b count omega omega omega omega _ refl)

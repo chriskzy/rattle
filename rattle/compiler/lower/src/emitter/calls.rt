@@ -694,6 +694,7 @@ fn operation_named<'t>(
         "map_pages" => Some(Intrinsic::MapPages),
         "unmap_pages" => Some(Intrinsic::UnmapPages),
         "remap_pages" => Some(Intrinsic::RemapPages),
+        "file_map_readonly_request" => Some(Intrinsic::FileMapReadonlyRequest),
         "spawn" => Some(Intrinsic::Spawn),
         "wait" => Some(Intrinsic::Wait),
         "wake" => Some(Intrinsic::Wake),

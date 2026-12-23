@@ -1,0 +1,707 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use RattleApple.Arm64 as A64
+use AdlerResidencyStudy as M
+use AdlerMirStudy.GroupMath as G
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, ◌<◌, ◌≤◌, bit_or
+from native.Bool use eqb, ltb
+from native.List use length, drop
+from RattleLanguage.Options use bind, traverse
+from RattleReference.Prelude.Lists use count_from
+from std.Bool use false, true, cond, Bool
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use some, none, Option
+from std.Path use refl, ap, sym, subst, ◌∙◌, ◌≡◌
+
+abbrev pub text : List ℕ
+text =
+ A64.word_bytes 0x2a0303e3 ++ A64.word_bytes 0x528cc1a4 ++ A64.word_bytes 0x72a00324 ++
+ A64.word_bytes 0x529e6be5 ++ A64.word_bytes 0x72a78dc5 ++ A64.word_bytes 0x528b9526 ++
+ A64.word_bytes 0x72a2e706 ++ A64.word_bytes 0x52852647 ++ A64.word_bytes 0x72a8ea07 ++
+ A64.word_bytes 0x528152a8 ++ A64.word_bytes 0x72b5e928 ++ A64.word_bytes 0x529edd29 ++
+ A64.word_bytes 0x72ba3989 ++ A64.word_bytes 0x529cf22a ++ A64.word_bytes 0x72a12f2a ++
+ A64.word_bytes 0x528a668b ++ A64.word_bytes 0x72b55f2b ++ A64.word_bytes 0x5280008c ++
+ A64.word_bytes 0x6b0c007f ++ A64.word_bytes 0x54000263 ++ A64.word_bytes 0x1b04140c ++
+ A64.word_bytes 0x1b061c0d ++ A64.word_bytes 0x1b08240e ++ A64.word_bytes 0x1b0a2c00 ++
+ A64.word_bytes 0x53187dad ++ A64.word_bytes 0x53187dce ++ A64.word_bytes 0x53187c0f ++
+ A64.word_bytes 0x0b4c602c ++ A64.word_bytes 0x0b0d05a1 ++ A64.word_bytes 0x0b0201e2 ++
+ A64.word_bytes 0x0b010042 ++ A64.word_bytes 0x0b0e0442 ++ A64.word_bytes 0x0b0c0842 ++
+ A64.word_bytes 0x0b0d018c ++ A64.word_bytes 0x0b0f01cf ++ A64.word_bytes 0x0b0f0181 ++
+ A64.word_bytes 0x51001063 ++ A64.word_bytes 0x17ffffec ++ A64.word_bytes 0x6b1f007f ++
+ A64.word_bytes 0x540000c0 ++ A64.word_bytes 0x1b041400 ++ A64.word_bytes 0x0b406021 ++
+ A64.word_bytes 0x0b020022 ++ A64.word_bytes 0x51000463 ++ A64.word_bytes 0x17fffffa ++
+ A64.word_bytes 0x2a0203e0 ++ A64.word_bytes 0xd65f03c0
+
+abbrev prep_op1 : A64.Instruction
+prep_op1 = A64.write false 3 λ x. bit_or (x 31) (x 3)
+abbrev prep1 : A64.State → A64.State
+prep1 s = A64.execute s prep_op1
+abbrev prep_op2 : A64.Instruction
+prep_op2 = A64.write false 4 λ _. 0x660d
+abbrev prep2 : A64.State → A64.State
+prep2 s = A64.execute (prep1 s) prep_op2
+abbrev prep_op3 : A64.Instruction
+prep_op3 = A64.write false 4 λ x. x 4 / 2 ^ 32 * 2 ^ 32 + 0x19 * 65536 + x 4 % 65536
+abbrev prep3 : A64.State → A64.State
+prep3 s = A64.execute (prep2 s) prep_op3
+abbrev prep_op4 : A64.Instruction
+prep_op4 = A64.write false 5 λ _. 0xf35f
+abbrev prep4 : A64.State → A64.State
+prep4 s = A64.execute (prep3 s) prep_op4
+abbrev prep_op5 : A64.Instruction
+prep_op5 = A64.write false 5 λ x. x 5 / 2 ^ 32 * 2 ^ 32 + 0x3c6e * 65536 + x 5 % 65536
+abbrev prep5 : A64.State → A64.State
+prep5 s = A64.execute (prep4 s) prep_op5
+abbrev prep_op6 : A64.Instruction
+prep_op6 = A64.write false 6 λ _. 0x5ca9
+abbrev prep6 : A64.State → A64.State
+prep6 s = A64.execute (prep5 s) prep_op6
+abbrev prep_op7 : A64.Instruction
+prep_op7 = A64.write false 6 λ x. x 6 / 2 ^ 32 * 2 ^ 32 + 0x1738 * 65536 + x 6 % 65536
+abbrev prep7 : A64.State → A64.State
+prep7 s = A64.execute (prep6 s) prep_op7
+abbrev prep_op8 : A64.Instruction
+prep_op8 = A64.write false 7 λ _. 0x2932
+abbrev prep8 : A64.State → A64.State
+prep8 s = A64.execute (prep7 s) prep_op8
+abbrev prep_op9 : A64.Instruction
+prep_op9 = A64.write false 7 λ x. x 7 / 2 ^ 32 * 2 ^ 32 + 0x4750 * 65536 + x 7 % 65536
+abbrev prep9 : A64.State → A64.State
+prep9 s = A64.execute (prep8 s) prep_op9
+abbrev prep_op10 : A64.Instruction
+prep_op10 = A64.write false 8 λ _. 0xa95
+abbrev prep10 : A64.State → A64.State
+prep10 s = A64.execute (prep9 s) prep_op10
+abbrev prep_op11 : A64.Instruction
+prep_op11 = A64.write false 8 λ x. x 8 / 2 ^ 32 * 2 ^ 32 + 0xaf49 * 65536 + x 8 % 65536
+abbrev prep11 : A64.State → A64.State
+prep11 s = A64.execute (prep10 s) prep_op11
+abbrev prep_op12 : A64.Instruction
+prep_op12 = A64.write false 9 λ _. 0xf6e9
+abbrev prep12 : A64.State → A64.State
+prep12 s = A64.execute (prep11 s) prep_op12
+abbrev prep_op13 : A64.Instruction
+prep_op13 = A64.write false 9 λ x. x 9 / 2 ^ 32 * 2 ^ 32 + 0xd1cc * 65536 + x 9 % 65536
+abbrev prep13 : A64.State → A64.State
+prep13 s = A64.execute (prep12 s) prep_op13
+abbrev prep_op14 : A64.Instruction
+prep_op14 = A64.write false 10 λ _. 0xe791
+abbrev prep14 : A64.State → A64.State
+prep14 s = A64.execute (prep13 s) prep_op14
+abbrev prep_op15 : A64.Instruction
+prep_op15 = A64.write false 10 λ x. x 10 / 2 ^ 32 * 2 ^ 32 + 0x979 * 65536 + x 10 % 65536
+abbrev prep15 : A64.State → A64.State
+prep15 s = A64.execute (prep14 s) prep_op15
+abbrev prep_op16 : A64.Instruction
+prep_op16 = A64.write false 11 λ _. 0x5334
+abbrev prep16 : A64.State → A64.State
+prep16 s = A64.execute (prep15 s) prep_op16
+abbrev prep_op17 : A64.Instruction
+prep_op17 = A64.write false 11 λ x. x 11 / 2 ^ 32 * 2 ^ 32 + 0xaaf9 * 65536 + x 11 % 65536
+abbrev prep17 : A64.State → A64.State
+prep17 s = A64.execute (prep16 s) prep_op17
+
+abbrev pub prepared : A64.State → A64.State
+prepared = prep17
+abbrev group_limit : A64.State → A64.State
+group_limit s = A64.execute s (A64.write false 12 λ _. 4)
+abbrev group_header : A64.State → A64.State
+group_header s = A64.branched false (group_limit s) 3 12 18 3
+abbrev group_op1 : A64.Instruction
+group_op1 = A64.write false 12 λ x. x 5 + x 0 * x 4 % 2 ^ 32
+abbrev group1 : A64.State → A64.State
+group1 s = A64.execute (group_header s) group_op1
+abbrev group_op2 : A64.Instruction
+group_op2 = A64.write false 13 λ x. x 7 + x 0 * x 6 % 2 ^ 32
+abbrev group2 : A64.State → A64.State
+group2 s = A64.execute (group1 s) group_op2
+abbrev group_op3 : A64.Instruction
+group_op3 = A64.write false 14 λ x. x 9 + x 0 * x 8 % 2 ^ 32
+abbrev group3 : A64.State → A64.State
+group3 s = A64.execute (group2 s) group_op3
+abbrev group_op4 : A64.Instruction
+group_op4 = A64.write false 0 λ x. x 11 + x 0 * x 10 % 2 ^ 32
+abbrev group4 : A64.State → A64.State
+group4 s = A64.execute (group3 s) group_op4
+abbrev group_op5 : A64.Instruction
+group_op5 = A64.write false 13 λ x. x 13 / 2 ^ 24
+abbrev group5 : A64.State → A64.State
+group5 s = A64.execute (group4 s) group_op5
+abbrev group_op6 : A64.Instruction
+group_op6 = A64.write false 14 λ x. x 14 / 2 ^ 24
+abbrev group6 : A64.State → A64.State
+group6 s = A64.execute (group5 s) group_op6
+abbrev group_op7 : A64.Instruction
+group_op7 = A64.write false 15 λ x. x 0 / 2 ^ 24
+abbrev group7 : A64.State → A64.State
+group7 s = A64.execute (group6 s) group_op7
+abbrev group_op8 : A64.Instruction
+group_op8 = A64.write false 12 λ x. x 1 + x 12 / 2 ^ 24
+abbrev group8 : A64.State → A64.State
+group8 s = A64.execute (group7 s) group_op8
+abbrev group_op9 : A64.Instruction
+group_op9 = A64.write false 1 λ x. x 13 + x 13 * 2 ^ 1 % 2 ^ 32
+abbrev group9 : A64.State → A64.State
+group9 s = A64.execute (group8 s) group_op9
+abbrev group_op10 : A64.Instruction
+group_op10 = A64.write false 2 λ x. x 15 + x 2
+abbrev group10 : A64.State → A64.State
+group10 s = A64.execute (group9 s) group_op10
+abbrev group_op11 : A64.Instruction
+group_op11 = A64.write false 2 λ x. x 2 + x 1
+abbrev group11 : A64.State → A64.State
+group11 s = A64.execute (group10 s) group_op11
+abbrev group_op12 : A64.Instruction
+group_op12 = A64.write false 2 λ x. x 2 + x 14 * 2 ^ 1 % 2 ^ 32
+abbrev group12 : A64.State → A64.State
+group12 s = A64.execute (group11 s) group_op12
+abbrev group_op13 : A64.Instruction
+group_op13 = A64.write false 2 λ x. x 2 + x 12 * 2 ^ 2 % 2 ^ 32
+abbrev group13 : A64.State → A64.State
+group13 s = A64.execute (group12 s) group_op13
+abbrev group_op14 : A64.Instruction
+group_op14 = A64.write false 12 λ x. x 12 + x 13
+abbrev group14 : A64.State → A64.State
+group14 s = A64.execute (group13 s) group_op14
+abbrev group_op15 : A64.Instruction
+group_op15 = A64.write false 15 λ x. x 14 + x 15
+abbrev group15 : A64.State → A64.State
+group15 s = A64.execute (group14 s) group_op15
+abbrev group_op16 : A64.Instruction
+group_op16 = A64.write false 1 λ x. x 12 + x 15
+abbrev group16 : A64.State → A64.State
+group16 s = A64.execute (group15 s) group_op16
+abbrev group_op17 : A64.Instruction
+group_op17 = A64.write false 3 λ x. x 3 + 2 ^ 32 - 4
+abbrev group17 : A64.State → A64.State
+group17 s = A64.execute (group16 s) group_op17
+abbrev pub next_group : A64.State → A64.State
+next_group s = A64.execute (group17 s) (A64.backward 20)
+abbrev tail_header : A64.State → A64.State
+tail_header s = A64.branched false s 3 31 5 0
+abbrev tail_op1 : A64.Instruction
+tail_op1 = A64.write false 0 λ x. x 5 + x 0 * x 4 % 2 ^ 32
+abbrev tail1 : A64.State → A64.State
+tail1 s = A64.execute (tail_header s) tail_op1
+abbrev tail_op2 : A64.Instruction
+tail_op2 = A64.write false 1 λ x. x 1 + x 0 / 2 ^ 24
+abbrev tail2 : A64.State → A64.State
+tail2 s = A64.execute (tail1 s) tail_op2
+abbrev tail_op3 : A64.Instruction
+tail_op3 = A64.write false 2 λ x. x 1 + x 2
+abbrev tail3 : A64.State → A64.State
+tail3 s = A64.execute (tail2 s) tail_op3
+abbrev tail_op4 : A64.Instruction
+tail_op4 = A64.write false 3 λ x. x 3 + 2 ^ 32 - 1
+abbrev tail4 : A64.State → A64.State
+tail4 s = A64.execute (tail3 s) tail_op4
+abbrev pub next_tail : A64.State → A64.State
+next_tail s = A64.execute (tail4 s) (A64.backward 6)
+abbrev final_move : A64.State → A64.State
+final_move s = A64.execute (tail_header s) (A64.write false 0 λ x. bit_or (x 31) (x 2))
+abbrev pub scalar : A64.State → M.Scalar
+scalar s = record {state = s.x 0 % 2 ^ 32; a = s.x 1 % 2 ^ 32;
+ b = s.x 2 % 2 ^ 32; remaining = s.x 3 % 2 ^ 32}
+pub record Constants (s : A64.State) : Type 0 where
+ pub c4 : s.x 4 ≡ 0x19660d
+ pub c5 : s.x 5 ≡ 0x3c6ef35f
+ pub c6 : s.x 6 ≡ 0x17385ca9
+ pub c7 : s.x 7 ≡ 0x47502932
+ pub c8 : s.x 8 ≡ 0xaf490a95
+ pub c9 : s.x 9 ≡ 0xd1ccf6e9
+ pub c10 : s.x 10 ≡ 0x979e791
+ pub c11 : s.x 11 ≡ 0xaaf95334
+pub prep_const : (s : A64.State) → Constants (prepared s)
+prep_const s = record {c4 = refl; c5 = refl; c6 = refl; c7 = refl; c8 = refl; c9 = refl; c10 = refl; c11 = refl}
+pub group_const : (s : A64.State) → Constants s → Constants (next_group s)
+group_const s c = record {c4 = c.c4; c5 = c.c5; c6 = c.c6; c7 = c.c7; c8 = c.c8; c9 = c.c9; c10 = c.c10; c11 = c.c11}
+pub tail_const : (s : A64.State) → Constants s → Constants (next_tail s)
+tail_const s c = record {c4 = c.c4; c5 = c.c5; c6 = c.c6; c7 = c.c7; c8 = c.c8; c9 = c.c9; c10 = c.c10; c11 = c.c11}
+pub prep_scalar : (s : A64.State) → scalar (prepared s) ≡ scalar s
+prep_scalar s = simp (M.mod64_mod32,native.Bits.zero-bit_or,native.Nat.mod-mod) refl
+pub prep_count : (s : A64.State) → (prepared s).x 3 ≡ s.x 3 % 2 ^ 32
+prep_count s = simp (M.mod64_mod32,native.Bits.zero-bit_or,native.Nat.mod-mod) refl
+pub prep_pc : (s : A64.State) → (prepared s).pc ≡ s.pc + 68
+prep_pc s = omega
+pub group_header_flags : (s : A64.State) (n : ℕ) → s.x 3 ≡ n → n < 2 ^ 32 →
+ A64.holds 3 (group_header s).nzcv ≡ ltb n 4
+group_header_flags s n index bounded =
+ let a : A64.view false (A64.regs (group_limit s)) 3 ≡ n =
+   simp (M.mod64_mod32,index,native.Nat.mod-eq_of_lt bounded) in
+ let b : A64.view false (A64.regs (group_limit s)) 12 ≡ 4 = refl in
+ rw (a,b) (A64.compared false 3 n 4 bounded omega)
+pub group_enter : (s : A64.State) (n : ℕ) → s.x 3 ≡ n → 4 ≤ n → n < 2 ^ 32 →
+ (group_header s).pc ≡ s.pc + 12
+group_enter s n index enough bounded =
+ let no : ltb n 4 ≡ false = grind_qf only enough in
+ simp (group_header_flags s n index bounded,no) omega
+pub group_exit : (s : A64.State) (n : ℕ) → s.x 3 ≡ n → n < 4 →
+ (group_header s).pc ≡ s.pc + 84
+group_exit s n index small =
+ let yes : ltb n 4 ≡ true = grind_qf only small in
+ simp (group_header_flags s n index (omega only small),yes) omega
+pub group_pc : (s : A64.State) (n : ℕ) → s.x 3 ≡ n → 4 ≤ n → n < 2 ^ 32 →
+ (next_group s).pc ≡ s.pc
+group_pc s n index enough bounded = omega only (group_enter s n index enough bounded)
+pub group_count : (s : A64.State) (n : ℕ) → s.x 3 ≡ n → 4 ≤ n → n < 2 ^ 32 →
+ (next_group s).x 3 ≡ n - 4
+group_count s n index enough bounded =
+ let eq : n + 2 ^ 32 - 4 ≡ n - 4 + 1 * 2 ^ 32 = omega only enough in
+ simp (M.mod64_mod32,index,native.Nat.mod-eq_of_lt bounded)
+    (rw eq
+      (native.Nat.add-mul-mod_self_right (n - 4) 1 (2 ^ 32) ∙ native.Nat.mod-eq_of_lt (omega only bounded)))
+pub mod_mul_left : (a b : ℕ) → (a % 2 ^ 32 * b) % 2 ^ 32 ≡ (a * b) % 2 ^ 32
+mod_mul_left a b =
+ ap (λ t. t % 2 ^ 32) (native.Nat.mul_comm _ _)
+ ∙ native.Nat.mul-mod-mod b a (2 ^ 32)
+ ∙ ap (λ t. t % 2 ^ 32) (native.Nat.mul_comm _ _)
+pub normalized_count : (s : A64.State) (n : ℕ) → s.x 3 ≡ n → n < 2 ^ 32 →
+ (scalar s).remaining ≡ n
+normalized_count s n index bounded = rw (index) (native.Nat.mod-eq_of_lt bounded)
+
+pub jump_1 : (s : A64.State) → Constants s → (group1 s).x 12 ≡ G.jump1 (scalar s).state
+jump_1 s c =
+  simp (c.c4,c.c5,M.mod64_mod32,native.Nat.mod-mod,native.Nat.add-mod-mod) refl
+pub jump_2 : (s : A64.State) → Constants s → (group2 s).x 13 ≡ G.jump2 (scalar s).state
+jump_2 s c =
+  simp (c.c6,c.c7,M.mod64_mod32,native.Nat.mod-mod,native.Nat.add-mod-mod) refl
+pub jump_3 : (s : A64.State) → Constants s → (group3 s).x 14 ≡ G.jump3 (scalar s).state
+jump_3 s c =
+  simp (c.c8,c.c9,M.mod64_mod32,native.Nat.mod-mod,native.Nat.add-mod-mod) refl
+pub jump_4 : (s : A64.State) → Constants s → (group4 s).x 0 ≡ G.jump4 (scalar s).state
+jump_4 s c =
+  simp (c.c10,c.c11,M.mod64_mod32,native.Nat.mod-mod,native.Nat.add-mod-mod) refl
+pub val_x : (s : A64.State) → Constants s → (group8 s).x 12 ≡ (((scalar s).a + G.jump1 (scalar s).state / 2 ^ 24) % 2 ^ 32)
+val_x s c =
+ let same : (group8 s).x 12 ≡ ((scalar s).a + (group1 s).x 12 / 2 ^ 24) % 2 ^ 32 = simp (M.mod64_mod32,native.Nat.mod-mod) refl in
+ same ∙ ap (λ t. ((scalar s).a + t / 2 ^ 24) % 2 ^ 32) (jump_1 s c)
+pub val_y : (s : A64.State) → Constants s → (group5 s).x 13 ≡ G.jump2 (scalar s).state / 2 ^ 24
+val_y s c =
+ let same : (group5 s).x 13 ≡ (group2 s).x 13 / 2 ^ 24 = simp (M.mod64_mod32,native.Nat.mod-mod,M.mod32_div24) refl in
+ same ∙ ap (λ t. t / 2 ^ 24) (jump_2 s c)
+pub val_z : (s : A64.State) → Constants s → (group6 s).x 14 ≡ G.jump3 (scalar s).state / 2 ^ 24
+val_z s c =
+ let same : (group6 s).x 14 ≡ (group3 s).x 14 / 2 ^ 24 = simp (M.mod64_mod32,native.Nat.mod-mod,M.mod32_div24) refl in
+ same ∙ ap (λ t. t / 2 ^ 24) (jump_3 s c)
+pub val_w : (s : A64.State) → Constants s → (group7 s).x 15 ≡ G.jump4 (scalar s).state / 2 ^ 24
+val_w s c =
+ let same : (group7 s).x 15 ≡ (group4 s).x 0 / 2 ^ 24 = simp (M.mod64_mod32,native.Nat.mod-mod,M.mod32_div24) refl in
+ same ∙ ap (λ t. t / 2 ^ 24) (jump_4 s c)
+
+
+abbrev effect_a : (x y z w : ℕ) → ℕ
+effect_a x y z w = (((x + y) % 2 ^ 32 + (z + w) % 2 ^ 32) % 2 ^ 32)
+abbrev effect_b : (b x y z w : ℕ) → ℕ
+effect_b b x y z w =
+ ((((w + b) % 2 ^ 32 + (y + y * 2 % 2 ^ 32) % 2 ^ 32) % 2 ^ 32 + z * 2 % 2 ^ 32) % 2 ^ 32 + x * 4 % 2 ^ 32) % 2 ^ 32
+pub effect_a_exact : (a x y z w : ℕ) →
+ effect_a ((a + x) % 2 ^ 32) y z w ≡ (a + x + y + z + w) % 2 ^ 32
+effect_a_exact a x y z w =
+ simp (native.Nat.mod-add-mod,native.Nat.add-mod-mod) (ap (λ t. t % 2 ^ 32) omega)
+pub effect_b_exact : (a b x y z w : ℕ) →
+ effect_b b ((a + x) % 2 ^ 32) y z w ≡ (b + 4 * a + 4 * x + 3 * y + 2 * z + w) % 2 ^ 32
+effect_b_exact a b x y z w =
+ simp (native.Nat.mod-add-mod,native.Nat.add-mod-mod,mod_mul_left,native.Nat.mul-mod-mod)
+    (ap (λ t. t % 2 ^ 32) omega)
+pub out_a : (s : A64.State) → Constants s →
+ (scalar (next_group s)).a ≡ (G.grouped (scalar s)).a
+out_a s c =
+ let same : (scalar (next_group s)).a ≡
+   effect_a ((group8 s).x 12 % 2 ^ 32) ((group5 s).x 13 % 2 ^ 32) ((group6 s).x 14 % 2 ^ 32) ((group7 s).x 15 % 2 ^ 32) =
+     simp (M.mod64_mod32,M.mod32_mod64,native.Nat.mod-mod) refl in
+ same ∙ rw (val_x s c,val_y s c,val_z s c,val_w s c)
+     (simp (native.Nat.mod-mod,M.mod32_div24) (effect_a_exact (scalar s).a _ _ _ _))
+pub out_b : (s : A64.State) → Constants s →
+ (scalar (next_group s)).b ≡ (G.grouped (scalar s)).b
+out_b s c =
+ let same : (scalar (next_group s)).b ≡
+    effect_b (scalar s).b ((group8 s).x 12 % 2 ^ 32) ((group5 s).x 13 % 2 ^ 32)
+       ((group6 s).x 14 % 2 ^ 32) ((group7 s).x 15 % 2 ^ 32) =
+     simp (M.mod64_mod32,M.mod32_mod64,native.Nat.mod-mod) refl in
+ same ∙ rw (val_x s c,val_y s c,val_z s c,val_w s c)
+     (simp (native.Nat.mod-mod,M.mod32_div24) (effect_b_exact (scalar s).a (scalar s).b _ _ _ _))
+
+pub out_state : (s : A64.State) → Constants s →
+ (scalar (next_group s)).state ≡ (G.grouped (scalar s)).state
+out_state s c =
+ let same : (scalar (next_group s)).state ≡ (group4 s).x 0 % 2 ^ 32 = refl in
+ same ∙ ap (λ t. t % 2 ^ 32) (jump_4 s c) ∙ native.Nat.mod-mod _ _
+
+pub group_scalar : (s : A64.State) (n : ℕ) → Constants s → s.x 3 ≡ n → 4 ≤ n → n < 2 ^ 32 →
+ scalar (next_group s) ≡ G.grouped (scalar s)
+group_scalar s n c index enough bounded =
+ let count : (scalar (next_group s)).remaining ≡ (G.grouped (scalar s)).remaining =
+    ap (λ t. t % 2 ^ 32) (group_count s n index enough bounded)
+     ∙ native.Nat.mod-eq_of_lt (omega only bounded) ∙ sym (ap (λ t. t - 4) (normalized_count s n index bounded)) in
+ ap (λ t. record (scalar (next_group s)) { state = t }) (out_state s c)
+ ∙ ap (λ t. record (scalar (next_group s)) { state = (G.grouped (scalar s)).state; a = t }) (out_a s c)
+ ∙ ap (λ t. record (scalar (next_group s)) { state = (G.grouped (scalar s)).state; a = (G.grouped (scalar s)).a; b = t }) (out_b s c)
+ ∙ ap (λ t. record (G.grouped (scalar s)) { remaining = t }) count
+
+pub tail_flags : (s : A64.State) (n : ℕ) → s.x 3 ≡ n → n < 2 ^ 32 →
+ A64.holds 0 (tail_header s).nzcv ≡ eqb n 0
+tail_flags s n index bounded =
+ let a : A64.view false (A64.regs s) 3 ≡ n =
+   simp (M.mod64_mod32,index,native.Nat.mod-eq_of_lt bounded) in
+ let b : A64.view false (A64.regs s) 31 ≡ 0 = refl in
+ rw (a,b) (A64.compared false 0 n 0 bounded omega)
+pub tail_enter : (s : A64.State) (n : ℕ) → s.x 3 ≡ n → 0 < n → n < 2 ^ 32 →
+ (tail_header s).pc ≡ s.pc + 8
+tail_enter s n index positive bounded =
+ let no : eqb n 0 ≡ false = grind_qf only positive in
+ simp (tail_flags s n index bounded,no) omega
+pub tail_exit : (s : A64.State) → s.x 3 ≡ 0 →
+ (tail_header s).pc ≡ s.pc + 28
+tail_exit s index = simp (tail_flags s 0 index omega) omega
+pub tail_pc : (s : A64.State) (n : ℕ) → s.x 3 ≡ n → 0 < n → n < 2 ^ 32 →
+ (next_tail s).pc ≡ s.pc
+tail_pc s n index positive bounded = omega only (tail_enter s n index positive bounded)
+pub tail_count : (s : A64.State) (n : ℕ) → s.x 3 ≡ n → 0 < n → n < 2 ^ 32 →
+ (next_tail s).x 3 ≡ n - 1
+tail_count s n index positive bounded =
+ simp (M.mod64_mod32,index,native.Nat.mod-eq_of_lt bounded,M.decrement_exact n positive bounded) refl
+pub tail_scalar : (s : A64.State) → Constants s →
+ scalar (next_tail s) ≡ M.next 1664525 1013904223 (scalar s)
+tail_scalar s c =
+ simp (c.c4,c.c5,M.mod32_mod64,M.mod64_mod32,native.Nat.mod-mod,native.Nat.add-mod-mod) refl
+
+abbrev pub Prefix : (ℕ → Option ℕ) → ℕ → A64.State → A64.State → Type 0
+Prefix image base first last = (end : A64.State) → A64.Runs image base last end → A64.Runs image base first end
+
+mod _
+ (origin : ℕ) (image : ℕ → Option ℕ) (base : ℕ)
+ (inside : base ≤ origin) (aligned : origin % 4 ≡ 0)
+ (fits : origin + length text ≤ 2 ^ 64)
+ (read : traverse image (count_from (origin - base) (length text)) ≡ some text) where
+
+ abbrev fetched : {at a b c d : ℕ} {rest : List ℕ} {op : A64.Instruction} (s : A64.State) →
+   A64.Part text at (a ∷ b ∷ c ∷ d ∷ rest) → s.pc ≡ origin + at →
+   A64.decode_bytes [ a, b, c, d ] ≡ some op →
+   A64.instruction_at image base s ≡ some op ×
+     (traverse image (count_from (s.pc + 4 - base) (length rest)) ≡ some rest)
+ fetched s part pc dec = A64.fetch_here text origin s part pc dec image base inside aligned fits read
+
+ abbrev at_offset : (n : ℕ) → n % 4 ≡ 0 → n ≤ length text → A64.Part text n (drop n text)
+ at_offset n ok within =
+   subst (λ k. A64.Part text k (drop n text)) (native.Nat.zero-add n)
+     (A64.later (A64.at_start text) n ok within)
+
+ pub prep_prefix : (s : A64.State) → s.pc ≡ origin → Prefix image base s (prepared s)
+ prep_prefix s pc = λ last tail.
+   A64.writes s false 3 (λ x. bit_or (x 31) (x 3)) omega
+     (fetched s (at_offset 0 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep1 s) false 4 (λ _. 0x660d) omega
+     (fetched (prep1 s) (at_offset 4 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep2 s) false 4 (λ x. x 4 / 2 ^ 32 * 2 ^ 32 + 0x19 * 65536 + x 4 % 65536) omega
+     (fetched (prep2 s) (at_offset 8 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep3 s) false 5 (λ _. 0xf35f) omega
+     (fetched (prep3 s) (at_offset 12 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep4 s) false 5 (λ x. x 5 / 2 ^ 32 * 2 ^ 32 + 0x3c6e * 65536 + x 5 % 65536) omega
+     (fetched (prep4 s) (at_offset 16 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep5 s) false 6 (λ _. 0x5ca9) omega
+     (fetched (prep5 s) (at_offset 20 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep6 s) false 6 (λ x. x 6 / 2 ^ 32 * 2 ^ 32 + 0x1738 * 65536 + x 6 % 65536) omega
+     (fetched (prep6 s) (at_offset 24 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep7 s) false 7 (λ _. 0x2932) omega
+     (fetched (prep7 s) (at_offset 28 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep8 s) false 7 (λ x. x 7 / 2 ^ 32 * 2 ^ 32 + 0x4750 * 65536 + x 7 % 65536) omega
+     (fetched (prep8 s) (at_offset 32 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep9 s) false 8 (λ _. 0xa95) omega
+     (fetched (prep9 s) (at_offset 36 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep10 s) false 8 (λ x. x 8 / 2 ^ 32 * 2 ^ 32 + 0xaf49 * 65536 + x 8 % 65536) omega
+     (fetched (prep10 s) (at_offset 40 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep11 s) false 9 (λ _. 0xf6e9) omega
+     (fetched (prep11 s) (at_offset 44 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep12 s) false 9 (λ x. x 9 / 2 ^ 32 * 2 ^ 32 + 0xd1cc * 65536 + x 9 % 65536) omega
+     (fetched (prep12 s) (at_offset 48 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep13 s) false 10 (λ _. 0xe791) omega
+     (fetched (prep13 s) (at_offset 52 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep14 s) false 10 (λ x. x 10 / 2 ^ 32 * 2 ^ 32 + 0x979 * 65536 + x 10 % 65536) omega
+     (fetched (prep14 s) (at_offset 56 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep15 s) false 11 (λ _. 0x5334) omega
+     (fetched (prep15 s) (at_offset 60 refl omega) (omega only pc) refl).0 (
+   A64.writes (prep16 s) false 11 (λ x. x 11 / 2 ^ 32 * 2 ^ 32 + 0xaaf9 * 65536 + x 11 % 65536) omega
+     (fetched (prep16 s) (at_offset 64 refl omega) (omega only pc) refl).0 (
+   tail)))))))))))))))))
+
+ pub group_header_prefix : (s : A64.State) → s.pc ≡ origin + 68 → Prefix image base s (group_header s)
+ group_header_prefix s pc =
+   let p : (group_limit s).pc ≡ origin + 72 = omega only pc in
+   let cmp = fetched (group_limit s) (at_offset 72 refl omega) p refl in
+   let branch = A64.split_read image ((group_limit s).pc + 4 - base) (A64.word_bytes 0x54000263) (drop 80 text) cmp.1 in
+   let dec : A64.jump (A64.word_bytes 0x54000263) ≡ some (18,3) = refl in
+   λ last tail.
+   A64.writes s false 12 (λ _. 4) omega (fetched s (at_offset 68 refl omega) pc refl).0
+   (A64.branches (group_limit s) false 3 12 18 3 cmp.0 (omega only (fits,p)) (rw (branch.0,dec)) tail)
+
+ pub group_prefix : (s : A64.State) (n : ℕ) → s.pc ≡ origin + 68 → s.x 3 ≡ n → 4 ≤ n → n < 2 ^ 32 →
+   Prefix image base s (next_group s)
+ group_prefix s n pc index enough bounded =
+   let hp : (group_header s).pc ≡ origin + 80 = omega only (pc,group_enter s n index enough bounded) in
+   let bp : (group17 s).pc ≡ origin + 148 = omega only hp in
+   λ last tail. group_header_prefix s pc last (
+   A64.writes (group_header s) false 12 (λ x. x 5 + x 0 * x 4 % 2 ^ 32) omega
+     (fetched (group_header s) (at_offset 80 refl omega) (omega only hp) refl).0 (
+   A64.writes (group1 s) false 13 (λ x. x 7 + x 0 * x 6 % 2 ^ 32) omega
+     (fetched (group1 s) (at_offset 84 refl omega) (omega only hp) refl).0 (
+   A64.writes (group2 s) false 14 (λ x. x 9 + x 0 * x 8 % 2 ^ 32) omega
+     (fetched (group2 s) (at_offset 88 refl omega) (omega only hp) refl).0 (
+   A64.writes (group3 s) false 0 (λ x. x 11 + x 0 * x 10 % 2 ^ 32) omega
+     (fetched (group3 s) (at_offset 92 refl omega) (omega only hp) refl).0 (
+   A64.writes (group4 s) false 13 (λ x. x 13 / 2 ^ 24) omega
+     (fetched (group4 s) (at_offset 96 refl omega) (omega only hp) refl).0 (
+   A64.writes (group5 s) false 14 (λ x. x 14 / 2 ^ 24) omega
+     (fetched (group5 s) (at_offset 100 refl omega) (omega only hp) refl).0 (
+   A64.writes (group6 s) false 15 (λ x. x 0 / 2 ^ 24) omega
+     (fetched (group6 s) (at_offset 104 refl omega) (omega only hp) refl).0 (
+   A64.writes (group7 s) false 12 (λ x. x 1 + x 12 / 2 ^ 24) omega
+     (fetched (group7 s) (at_offset 108 refl omega) (omega only hp) refl).0 (
+   A64.writes (group8 s) false 1 (λ x. x 13 + x 13 * 2 ^ 1 % 2 ^ 32) omega
+     (fetched (group8 s) (at_offset 112 refl omega) (omega only hp) refl).0 (
+   A64.writes (group9 s) false 2 (λ x. x 15 + x 2) omega
+     (fetched (group9 s) (at_offset 116 refl omega) (omega only hp) refl).0 (
+   A64.writes (group10 s) false 2 (λ x. x 2 + x 1) omega
+     (fetched (group10 s) (at_offset 120 refl omega) (omega only hp) refl).0 (
+   A64.writes (group11 s) false 2 (λ x. x 2 + x 14 * 2 ^ 1 % 2 ^ 32) omega
+     (fetched (group11 s) (at_offset 124 refl omega) (omega only hp) refl).0 (
+   A64.writes (group12 s) false 2 (λ x. x 2 + x 12 * 2 ^ 2 % 2 ^ 32) omega
+     (fetched (group12 s) (at_offset 128 refl omega) (omega only hp) refl).0 (
+   A64.writes (group13 s) false 12 (λ x. x 12 + x 13) omega
+     (fetched (group13 s) (at_offset 132 refl omega) (omega only hp) refl).0 (
+   A64.writes (group14 s) false 15 (λ x. x 14 + x 15) omega
+     (fetched (group14 s) (at_offset 136 refl omega) (omega only hp) refl).0 (
+   A64.writes (group15 s) false 1 (λ x. x 12 + x 15) omega
+     (fetched (group15 s) (at_offset 140 refl omega) (omega only hp) refl).0 (
+   A64.writes (group16 s) false 3 (λ x. x 3 + 2 ^ 32 - 4) omega
+     (fetched (group16 s) (at_offset 144 refl omega) (omega only hp) refl).0 (
+   A64.jumps_back (group17 s) 20 (omega only (inside,bp)) (fetched (group17 s) (at_offset 148 refl omega) bp refl).0 tail))))))))))))))))))
+
+ pub tail_header_prefix : (s : A64.State) → s.pc ≡ origin + 152 → Prefix image base s (tail_header s)
+ tail_header_prefix s pc =
+   let cmp = fetched s (at_offset 152 refl omega) pc refl in
+   let branch = A64.split_read image (s.pc + 4 - base) (A64.word_bytes 0x540000c0) (drop 160 text) cmp.1 in
+   let dec : A64.jump (A64.word_bytes 0x540000c0) ≡ some (5,0) = refl in
+   λ last tail. A64.branches s false 3 31 5 0 cmp.0 (omega only (fits,pc)) (rw (branch.0,dec)) tail
+
+ pub tail_prefix : (s : A64.State) (n : ℕ) → s.pc ≡ origin + 152 → s.x 3 ≡ n → 0 < n → n < 2 ^ 32 →
+   Prefix image base s (next_tail s)
+ tail_prefix s n pc index positive bounded =
+   let hp : (tail_header s).pc ≡ origin + 160 = omega only (pc,tail_enter s n index positive bounded) in
+   let bp : (tail4 s).pc ≡ origin + 176 = omega only hp in
+   λ last tail. tail_header_prefix s pc last (
+   A64.writes (tail_header s) false 0 (λ x. x 5 + x 0 * x 4 % 2 ^ 32) omega
+     (fetched (tail_header s) (at_offset 160 refl omega) (omega only hp) refl).0 (
+   A64.writes (tail1 s) false 1 (λ x. x 1 + x 0 / 2 ^ 24) omega
+     (fetched (tail1 s) (at_offset 164 refl omega) (omega only hp) refl).0 (
+   A64.writes (tail2 s) false 2 (λ x. x 1 + x 2) omega
+     (fetched (tail2 s) (at_offset 168 refl omega) (omega only hp) refl).0 (
+   A64.writes (tail3 s) false 3 (λ x. x 3 + 2 ^ 32 - 1) omega
+     (fetched (tail3 s) (at_offset 172 refl omega) (omega only hp) refl).0 (
+   A64.jumps_back (tail4 s) 6 (omega only (inside,bp)) (fetched (tail4 s) (at_offset 176 refl omega) bp refl).0 tail)))))
+
+ pub exit_run : (s : A64.State) → s.pc ≡ origin + 152 → s.x 3 ≡ 0 →
+   A64.Runs image base s (A64.execute (final_move s) A64.ret_x30)
+ exit_run s pc index =
+    let hp : (tail_header s).pc ≡ origin + 180 = omega only (pc,tail_exit s index) in
+    let ep : (final_move s).pc ≡ origin + 184 = omega only hp in
+    tail_header_prefix s pc _ (A64.writes (tail_header s) false 0 (λ x. bit_or (x 31) (x 2)) omega
+      (fetched (tail_header s) (at_offset 180 refl omega) hp refl).0
+      (A64.returns (final_move s) (fetched (final_move s) (at_offset 184 refl omega) ep refl).0))
+
+abbrev pub after_groups : ℕ → A64.State → A64.State
+after_groups zero s = s
+after_groups (suc n) s = after_groups n (next_group s)
+abbrev pub after_tail : ℕ → A64.State → A64.State
+after_tail zero s = s
+after_tail (suc n) s = after_tail n (next_tail s)
+abbrev pub tail_start : ℕ → A64.State → A64.State
+tail_start g s = group_header (after_groups g s)
+abbrev pub end_loop : ℕ → ℕ → A64.State → A64.State
+end_loop g r s = A64.execute (final_move (after_tail r (tail_start g s))) A64.ret_x30
+
+pub groups_pc : (g r : ℕ) (s : A64.State) → s.x 3 ≡ 4 * g + r → 4 * g + r < 2 ^ 32 →
+ (after_groups g s).pc ≡ s.pc
+groups_pc zero r s _ _ = refl
+groups_pc (suc g) r s index bounded =
+ let n = 4 * suc g + r in
+ let next = next_group s in
+ let next_count : next.x 3 ≡ 4 * g + r =
+   group_count s n index omega bounded ∙ omega in
+ groups_pc g r next next_count (omega only bounded) ∙ group_pc s n index omega bounded
+pub groups_count : (g r : ℕ) (s : A64.State) → s.x 3 ≡ 4 * g + r → 4 * g + r < 2 ^ 32 →
+ (after_groups g s).x 3 ≡ r
+groups_count zero r s index bounded = index ∙ omega
+groups_count (suc g) r s index bounded =
+ let n = 4 * suc g + r in
+ let next = next_group s in
+ let next_count : next.x 3 ≡ 4 * g + r =
+   group_count s n index omega bounded ∙ omega in
+ groups_count g r next next_count (omega only bounded)
+pub groups_constants : (g : ℕ) (s : A64.State) → Constants s → Constants (after_groups g s)
+groups_constants zero s c = c
+groups_constants (suc g) s c = groups_constants g (next_group s) (group_const s c)
+
+pub groups_scalar : (g r : ℕ) (s : A64.State) → Constants s → s.x 3 ≡ 4 * g + r → 4 * g + r < 2 ^ 32 →
+ scalar (after_groups g s) ≡ G.group_repeat g (scalar s)
+groups_scalar zero r s _ _ _ = refl
+groups_scalar (suc g) r s c index bounded =
+ let n = 4 * suc g + r in
+ let next = next_group s in
+ let next_count : next.x 3 ≡ 4 * g + r =
+   group_count s n index omega bounded ∙ omega in
+ groups_scalar g r next (group_const s c) next_count (omega only bounded)
+ ∙ ap (G.group_repeat g) (group_scalar s n c index omega bounded)
+pub tail_constants : (g : ℕ) (s : A64.State) → Constants s → Constants (tail_start g s)
+tail_constants g s c =
+ let h = groups_constants g s c in
+ record {c4 = h.c4;c5 = h.c5;c6 = h.c6;c7 = h.c7;c8 = h.c8;c9 = h.c9;c10 = h.c10;c11 = h.c11}
+pub tail_scalar_start : (g : ℕ) (s : A64.State) → scalar (tail_start g s) ≡ scalar (after_groups g s)
+tail_scalar_start g s = refl
+pub tail_after_scalar : (r : ℕ) (s : A64.State) → Constants s →
+ scalar (after_tail r s) ≡ M.repeat_scalar r 1664525 1013904223 (scalar s)
+tail_after_scalar zero s _ = refl
+tail_after_scalar (suc r) s c =
+ tail_after_scalar r (next_tail s) (tail_const s c)
+ ∙ ap (M.repeat_scalar r 1664525 1013904223) (tail_scalar s c)
+
+pub groups_run : (origin : ℕ) (image : ℕ → Option ℕ) (base : ℕ) →
+ base ≤ origin → origin % 4 ≡ 0 → origin + length text ≤ 2 ^ 64 →
+ traverse image (count_from (origin - base) (length text)) ≡ some text →
+ (g r : ℕ) (s : A64.State) → s.pc ≡ origin + 68 → s.x 3 ≡ 4 * g + r → 4 * g + r < 2 ^ 32 → r < 4 →
+ Prefix image base s (tail_start g s)
+groups_run origin image base inside aligned fits read zero r s pc index bounded small =
+ group_header_prefix origin image base inside aligned fits read s pc
+groups_run origin image base inside aligned fits read (suc g) r s pc index bounded small =
+ let n = 4 * suc g + r in
+ let next = next_group s in
+ let index' : next.x 3 ≡ 4 * g + r = group_count s n index omega bounded ∙ omega in
+ let pc' : next.pc ≡ origin + 68 = group_pc s n index omega bounded ∙ pc in
+ λ last tail. group_prefix origin image base inside aligned fits read s n pc index omega bounded last
+   (groups_run origin image base inside aligned fits read g r next pc' index' (omega only bounded) small last tail)
+
+pub tail_run : (origin : ℕ) (image : ℕ → Option ℕ) (base : ℕ) →
+ base ≤ origin → origin % 4 ≡ 0 → origin + length text ≤ 2 ^ 64 →
+ traverse image (count_from (origin - base) (length text)) ≡ some text →
+ (n : ℕ) (s : A64.State) → s.pc ≡ origin + 152 → s.x 3 ≡ n → n < 2 ^ 32 →
+ A64.Runs image base s (A64.execute (final_move (after_tail n s)) A64.ret_x30)
+tail_run origin image base inside aligned fits read zero s pc index bounded =
+ exit_run origin image base inside aligned fits read s pc index
+tail_run origin image base inside aligned fits read (suc n) s pc index bounded =
+ let next = next_tail s in
+ let index' : next.x 3 ≡ n = tail_count s (suc n) index omega bounded ∙ omega in
+ let pc' : next.pc ≡ origin + 152 = tail_pc s (suc n) index omega bounded ∙ pc in
+ tail_prefix origin image base inside aligned fits read s (suc n) pc index omega bounded _
+   (tail_run origin image base inside aligned fits read n next pc' index' (omega only bounded))
+
+abbrev pub end_state : A64.State → A64.State
+end_state s =
+ let n = s.x 3 % 2 ^ 32 in
+ end_loop (n / 4) (n % 4) (prepared s)
+
+pub split_count : (n : ℕ) → 4 * (n / 4) + n % 4 ≡ n
+split_count n = ap (λ t. t + n % 4) (native.Nat.mul_comm 4 (n / 4))
+ ∙ native.Nat.div-add-mod' n 4
+
+pub concrete_run : (s : A64.State) (image : ℕ → Option ℕ) (base : ℕ) →
+ base ≤ s.pc → s.pc % 4 ≡ 0 → s.pc + length text ≤ 2 ^ 64 →
+ traverse image (count_from (s.pc - base) (length text)) ≡ some text →
+ A64.Runs image base s (end_state s)
+concrete_run s image base inside aligned fits read =
+ let n = s.x 3 % 2 ^ 32 in
+ let g = n / 4 in let r = n % 4 in
+ let prep = prepared s in
+ let index : prep.x 3 ≡ 4 * g + r = prep_count s ∙ sym (split_count n) in
+ let bounded : 4 * g + r < 2 ^ 32 = rw (split_count n) omega in
+ let small : r < 4 = omega in
+ let count : (after_groups g prep).x 3 ≡ r = groups_count g r prep index bounded in
+ let pc : (after_groups g prep).pc ≡ s.pc + 68 = groups_pc g r prep index bounded ∙ prep_pc s in
+ let tailpc : (tail_start g prep).pc ≡ s.pc + 152 = omega only (pc,group_exit (after_groups g prep) r count small) in
+ prep_prefix s.pc image base inside aligned fits read s refl _
+ (groups_run s.pc image base inside aligned fits read g r prep (prep_pc s) index bounded small _
+   (tail_run s.pc image base inside aligned fits read r (tail_start g prep) tailpc count (omega only small)))
+
+pub prep_kept : (s : A64.State) (i : ℕ) → 16 ≤ i → (prepared s).x i ≡ s.x i
+prep_kept s i safe = grind_qf only safe
+pub group_kept : (s : A64.State) (i : ℕ) → 16 ≤ i → (next_group s).x i ≡ s.x i
+group_kept s i safe = grind_qf only safe
+pub tail_kept : (s : A64.State) (i : ℕ) → 16 ≤ i → (next_tail s).x i ≡ s.x i
+tail_kept s i safe = grind_qf only safe
+pub header_kept : (s : A64.State) (i : ℕ) → 16 ≤ i → (group_header s).x i ≡ s.x i
+header_kept s i safe = grind_qf only safe
+pub groups_kept : (n : ℕ) (s : A64.State) (i : ℕ) → 16 ≤ i → (after_groups n s).x i ≡ s.x i
+groups_kept zero s i safe = refl
+groups_kept (suc n) s i safe = groups_kept n (next_group s) i safe ∙ group_kept s i safe
+pub tails_kept : (n : ℕ) (s : A64.State) (i : ℕ) → 16 ≤ i → (after_tail n s).x i ≡ s.x i
+tails_kept zero s i safe = refl
+tails_kept (suc n) s i safe = tails_kept n (next_tail s) i safe ∙ tail_kept s i safe
+pub groups_sp : (n : ℕ) (s : A64.State) → (after_groups n s).sp ≡ s.sp
+groups_sp zero s = refl
+groups_sp (suc n) s = groups_sp n (next_group s)
+pub groups_vectors : (n : ℕ) (s : A64.State) → (after_groups n s).vectors ≡ s.vectors
+groups_vectors zero s = refl
+groups_vectors (suc n) s = groups_vectors n (next_group s)
+pub groups_memory : (n : ℕ) (s : A64.State) → (after_groups n s).memory ≡ s.memory
+groups_memory zero s = refl
+groups_memory (suc n) s = groups_memory n (next_group s)
+pub tails_sp : (n : ℕ) (s : A64.State) → (after_tail n s).sp ≡ s.sp
+tails_sp zero s = refl
+tails_sp (suc n) s = tails_sp n (next_tail s)
+pub tails_vectors : (n : ℕ) (s : A64.State) → (after_tail n s).vectors ≡ s.vectors
+tails_vectors zero s = refl
+tails_vectors (suc n) s = tails_vectors n (next_tail s)
+pub tails_memory : (n : ℕ) (s : A64.State) → (after_tail n s).memory ≡ s.memory
+tails_memory zero s = refl
+tails_memory (suc n) s = tails_memory n (next_tail s)
+
+pub concrete_kept : (s : A64.State) (i : ℕ) → 16 ≤ i → (end_state s).x i ≡ s.x i
+concrete_kept s i safe =
+ let n = s.x 3 % 2 ^ 32 in
+ let g = n / 4 in let r = n % 4 in
+ let prep = prepared s in
+ let groups = after_groups g prep in
+ let tail = tail_start g prep in
+ let done = after_tail r tail in
+ let moved : (final_move done).x i ≡ done.x i = grind_qf only safe in
+ moved ∙ tails_kept r tail i safe ∙ header_kept groups i safe
+   ∙ groups_kept g prep i safe ∙ prep_kept s i safe
+pub concrete_final_shape : (s : A64.State) →
+ end_state s ≡ record s { pc = s.x 30; x = (end_state s).x; nzcv = (end_state s).nzcv }
+concrete_final_shape s =
+ let n = s.x 3 % 2 ^ 32 in
+ let g = n / 4 in let r = n % 4 in
+ let prep = prepared s in
+ let tail = tail_start g prep in
+ let pc : (end_state s).pc ≡ s.x 30 = concrete_kept s 30 omega in
+ rw (pc,tails_sp r tail,tails_vectors r tail,tails_memory r tail,
+     groups_sp g prep,groups_vectors g prep,groups_memory g prep) refl
+pub concrete_finished : (s : A64.State) → A64.Finished text s ((end_state s).x 0 % 2 ^ 64)
+concrete_finished s = record {
+ x = (end_state s).x;
+ nzcv = (end_state s).nzcv;
+ ran = λ image base inside aligned fits read.
+  subst (A64.Runs image base s) (concrete_final_shape s) (concrete_run s image base inside aligned fits read);
+ kept = concrete_kept s;
+ returned = refl;
+}
+
+pub concrete_result : (s : A64.State) →
+ (end_state s).x 0 % 2 ^ 32 ≡ (M.repeat_scalar (s.x 3 % 2 ^ 32) 1664525 1013904223 (scalar s)).b
+concrete_result s =
+ let n = s.x 3 % 2 ^ 32 in
+ let g = n / 4 in let r = n % 4 in
+ let prep = prepared s in
+ let index : prep.x 3 ≡ 4 * g + r = prep_count s ∙ sym (split_count n) in
+ let bounded : 4 * g + r < 2 ^ 32 = rw (split_count n) omega in
+ let tail = tail_start g prep in
+ let done = after_tail r tail in
+ let ret : (end_state s).x 0 % 2 ^ 32 ≡ (scalar done).b =
+   simp (M.mod64_mod32,native.Bits.zero-bit_or,native.Nat.mod-mod) refl in
+ let final : scalar done ≡ M.repeat_scalar n 1664525 1013904223 (scalar s) =
+   tail_after_scalar r tail (tail_constants g prep (prep_const s))
+   ∙ ap (M.repeat_scalar r 1664525 1013904223)
+       (tail_scalar_start g prep ∙ groups_scalar g r prep (prep_const s) index bounded ∙ ap (G.group_repeat g) (prep_scalar s))
+   ∙ G.grouped_tail (scalar s) omega in
+ ret ∙ ap (λ t. t.b) final
+pub finished_result : (s : A64.State) →
+ (concrete_finished s).x 0 % 2 ^ 32 ≡ (M.repeat_scalar (s.x 3 % 2 ^ 32) 1664525 1013904223 (scalar s)).b
+unfolding concrete_finished
+finished_result s = concrete_result s

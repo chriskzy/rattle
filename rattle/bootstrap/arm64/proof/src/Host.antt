@@ -88,6 +88,8 @@ mod _ (setting : Setting) (signature : Signature) (start : Cpu Registers) where
       pub has_thread_pointer : start.registers.x r_tp ≡ setting.thread_pointer % 2 ^ 64
       pub has_limit : setting.stack.start + reserve ≤ start.registers.x r_limit
       pub is_above_limit : start.registers.x r_limit ≤ start.registers.sp
+      -- The modeled Darwin launcher supplies this; every internal call preserves it.
+      pub default_fpcr : start.registers.fpcr ≡ 0
 
   abbrev pub result_bytes_arm64 : Cpu Registers → ℕ → ℕ
   result_bytes_arm64 s = elim signature.result [
@@ -107,6 +109,7 @@ mod _ (setting : Setting) (signature : Signature) (start : Cpu Registers) where
     pub keeps_simd :
         (i : ℕ) → 8 ≤ i → i ≤ 15 → s.registers.v i % 2 ^ 64 ≡ start.registers.v i % 2 ^ 64
     pub keeps_tpidrro : s.registers.tpidrro ≡ start.registers.tpidrro
+    pub keeps_fpcr : s.registers.fpcr ≡ start.registers.fpcr
 
 abbrev pub mini_abi : (image_base : ℕ) → Places → Abi
 mini_abi image_base places = record {

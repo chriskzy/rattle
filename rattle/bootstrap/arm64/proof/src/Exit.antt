@@ -72,7 +72,7 @@ mod _ (f : MachOFile) (l : DarwinLaunch) where
       let (lookup, _) = split_arm64 (via sizes 7) end (aligned sizes 7) more in
       let code = r.x 0 % 256 in
       let r1 = advance (write_xzr true 0 code r) in
-      let (out, _, target, _, stack, arg, _, _, _, _, called) =
+      let (out, _, target, _, stack, arg, _, _, _, _, _, called) =
         dispatch f l dest sizes calls valid backed dc slots p returned.active returned.drained 7
           "__exit" sym_exit (grind_qf only valid) refl refl refl refl returned.visible (pc + 4) r1
           (moved_arm64 (omega only) lookup) (omega only (here, ends_low_arm64 byte_at)) base_reg in

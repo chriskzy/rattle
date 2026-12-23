@@ -1,0 +1,47 @@
+from std.List use [], ◌∷◌
+from std.Path use refl, ◌≡◌
+from std.Bool use true, false
+from std.Option use none
+from BpeChunks.Model use Certificate, summarize, assembled, covers
+
+abbrev a : Certificate 4
+a = record {
+  rows = [ record { key = 2; rank = 2 }, record { key = 4; rank = 0 } ];
+  summary = record { count = 2; first = 2; last = 4; mask = 5 };
+  checked = refl
+}
+abbrev b : Certificate 4
+b = record {
+  rows = [ record { key = 6; rank = 3 }, record { key = 8; rank = 1 } ];
+  summary = record { count = 2; first = 6; last = 8; mask = 10 };
+  checked = refl
+}
+abbrev duplicate_rank : Certificate 4
+duplicate_rank = record {
+  rows = [ record { key = 6; rank = 2 }, record { key = 8; rank = 1 } ];
+  summary = record { count = 2; first = 6; last = 8; mask = 6 };
+  checked = refl
+}
+abbrev duplicate_key : Certificate 4
+duplicate_key = record {
+  rows = [ record { key = 4; rank = 3 }, record { key = 8; rank = 1 } ];
+  summary = record { count = 2; first = 4; last = 8; mask = 10 };
+  checked = refl
+}
+pub clean : covers 4 (assembled 4 [ a, b ]) ≡ true
+clean = refl
+pub rank_collision : assembled 4 [ a, duplicate_rank ] ≡ none
+rank_collision = refl
+pub key_collision : assembled 4 [ a, duplicate_key ] ≡ none
+key_collision = refl
+pub missing_chunk : covers 4 (assembled 4 [ a ]) ≡ false
+missing_chunk = refl
+pub swapped_chunks : assembled 4 [ b, a ] ≡ none
+swapped_chunks = refl
+pub invalid_rank : summarize 4 [ record { key = 4; rank = 4 } ] ≡ none
+invalid_rank = refl
+pub invalid_pair : summarize 4 [ record { key = 18446744073709551616; rank = 1 } ] ≡ none
+invalid_pair = refl
+pub duplicate_rank_local :
+  summarize 4 [ record { key = 1; rank = 0 }, record { key = 2; rank = 0 } ] ≡ none
+duplicate_rank_local = refl

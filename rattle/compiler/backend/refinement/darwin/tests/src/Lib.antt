@@ -5,6 +5,11 @@
 -- tests for `RattleDarwinProcess`.
 
 pub mod Starting
+pub mod TimeArithmetic
+pub mod InputArithmetic
+pub mod FileBackedTests
+pub mod FileBackedMemoryTests
+pub mod PinnedProviderTests
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from RattleArm64.Decode use decode
 from RattleArm64.Memory use Arm64Memory, empty_arm64_memory, flush_unordered, plain_store, seen_by
@@ -16,6 +21,7 @@ from RattleArm64.Syntax use
     load_store_simd, mov_wide, movz, nop, pair_pre, ret, store_exclusive, store_m, unsigned_off
 from RattleArm64.Words use read_le, trunc, unpack_le, write_le
 from RattleArm64Tests use copy_code, copy_implemented, test_abi, test_setting
+from RattleBehavior.Budget use mapped_bytes, unmappings
 from RattleBehavior.Behavior use
     HangingCalls, Shows, crashed, exited, has_returned, is_running, running as proc_running
 from RattleDarwin.Rows use DarwinRow, darwin_rows
@@ -24,6 +30,17 @@ from RattleDarwinInputs.Inputs use Inputs, are_possible, darwin_loader
 from RattleDarwinProcess.Behavior use DarwinRuntimeConfig, DarwinSource, Explains, darwin_as_loaded
 from RattleDarwinProcess.Claim use
     KeepsClaim, MeetsClaim, codesign_preserves_claim, executable_meets_claim
+use RattleDarwinProcess.FileBacked as FB
+use RattleDarwinProcess.FileBackedProcess as FP
+use RattleDarwinProcess.FileBackedMemory as FM
+use RattleDarwinProcess.FileBackedWorld as FW
+use RattleDarwinProcess.PinnedProvider as PP
+use RattleDarwinProcessTests.PinnedProviderTests as PPT
+use RattleMemory.Result as RR
+from RattleMachine.History use History, empty_history, record_access
+from RattleMachine.World use World
+from RattleMemory.Result use undefined
+use RattleMemory.Memory as MM
 from RattleDarwinProcess.Dyld use
     LibSysSym, PageProt, TrampolineTable, fixed_imports, imports_resolve, is_valid_libsys_sym,
     lookup_libsys_name, main_registers, prot_none, prot_ro, prot_rw, stack_addr, stack_extent,
@@ -36,6 +53,7 @@ from RattleDarwinProcess.Dyld use
 from RattleDarwinProcess.Executable use IsCompiledFrom, LoadedSlicesPreserved, darwin_launched
 from RattleDarwinProcess.Instructions use Action, RunsInstruction, action, cpu_at, instruction_step
 from RattleDarwinProcess.LibSystem use
+    anonymous_mmap_shape,
     MmapOutcome, PosixCallEffect, accepts_thread, can_call_libsystem, is_valid_darwin_prot,
     posix_key_of, prepare_call, preserves_aapcs64, prot_of_darwin_flags, reply_memory, result_value,
     returned_bits, thread_value
@@ -79,7 +97,6 @@ from RattleMachine.Machine use
     halted, halts, is_asleep, moves, no_steps, pauses, returned, running, runs_out, schedules,
     trace_of, wakes_up
 from RattleMachine.Thread use Thread, ThreadStep, at_node, calls, new_thread, reserves, returns
-from RattleMachine.World use World
 from RattleMachineTests.Build use fn, over, usual_limits
 from RattleMachineTests.Run use ScriptCaller, at_root, thread_of
 from RattleMachineTests.Script use Script, no_scripts, op_script, ret_script, scripted_enter
@@ -376,12 +393,8 @@ mod _ (p : DarwinProcess) (r : Registers) (live : p.ended ≡ none) (task : p.ta
     (callable : can_call_libsystem r p.mem 0 (p.envs 0).stack ≡ true) where
   abbrev service : (s : LibSysSym) → p.loaded.table.resolve r.pc ≡ some s → Option (Reached p)
   service sym_mmap resolved = do
-    _ ← checked (
-        eqb (r.x 0) 0
-        && eqb (r.x 2) 3
-        && eqb (r.x 3) 0x1002
-        && eqb (r.x 4) (2 ^ 64 - 1)
-        && eqb (r.x 5) 0)
+    shape ← checked (anonymous_mmap_shape r)
+    _ ← checked (eqb (r.x 2) 3)
     size ← checked (eqb (r.x 1) darwin_page_size)
     valid ← checked (is_valid_darwin_prot (r.x 2))
     free ← checked (all_below darwin_page_size (free_byte p.perms))
@@ -393,7 +406,7 @@ mod _ (p : DarwinProcess) (r : Registers) (live : p.ended ≡ none) (task : p.ta
     some (_,
         step_then
           (DarwinStep.call_mmap 0 r after ram perms [] live task resolved callable (
-            MmapOutcome.mmap_ok test_page darwin_page_size (grind_qf only size) (grind_qf only size)
+            MmapOutcome.mmap_ok test_page darwin_page_size shape (grind_qf only size) (grind_qf only size)
               refl omega omega valid (page_free p.perms free) refl abi (λ _ eq. rw eq refl)
               (λ _ eq. rw eq refl) (λ _ eq. rw eq refl) (λ _ eq. rw eq refl) refl))
           stays)
@@ -2056,3 +2069,655 @@ pub signed_copy_library_compiled :
 signed_copy_library_compiled =
     codesign_preserves_library test_sig signed_obj_bytes omega (λ off lt. grind_qf only lt)
       copy_library_compiled
+
+-- The zero-fill contract must not accept file-backed, fixed-address or
+-- nonzero-offset requests, regardless of the kernel's eventual reply.
+pub file_mapping_is_not_anonymous : (before : Registers)
+    → before.x 3 ≡ 2
+    → anonymous_mmap_shape before ≡ false
+file_mapping_is_not_anonymous before flags = grind_qf only flags
+
+pub fixed_address_not_anonymous : (before : Registers)
+    → 0 < before.x 0
+    → anonymous_mmap_shape before ≡ false
+fixed_address_not_anonymous before nonzero = grind_qf only nonzero
+
+pub offset_not_anonymous : (before : Registers)
+    → 0 < before.x 5
+    → anonymous_mmap_shape before ≡ false
+offset_not_anonymous before nonzero = grind_qf only nonzero
+
+-- getattrlistbulk returns record count, not byte count. The actual bytes
+-- still must stay in the requested output extent; unreturned tail stays intact.
+abbrev directory_spec : DarwinRow
+directory_spec = get (darwin_row "getattrlistbulk") tt
+
+abbrev directory_exchange : ℕ → List ℕ → Exchange
+directory_exchange n bytes = record {
+  request = record { name = "getattrlistbulk"; arguments = [ 7, data_base, data_base, 3, 0 ]; sent = [] };
+  result = pos n;
+  received = [ bytes ];
+}
+
+abbrev directory_reply : ℕ → List ℕ → Option Arm64Memory
+directory_reply n bytes =
+    reply_memory directory_spec io_rights io_process.mem test_launch.errno_addr [ read_buffer ]
+      (directory_exchange n bytes)
+
+pub directory_record_count_is_not_byte_count :
+    std.Option.map (λ m. read_le 3 m.ram data_base) (directory_reply 1 [ 90, 91 ])
+    ≡ some 0x435b5a
+unfolding test_table
+directory_record_count_is_not_byte_count = refl
+
+pub directory_rejects_output_overrun :
+    directory_reply 1 [ 1, 2, 3, 4 ] ≡ none
+directory_rejects_output_overrun = refl
+
+pub directory_eof_preserves_buffer :
+    directory_reply 0 [] ≡ some io_process.mem
+directory_eof_preserves_buffer = refl
+
+-- getentropy returns zero yet must fill the complete requested byte range.
+abbrev entropy_spec : DarwinRow
+entropy_spec = get (darwin_row "getentropy") tt
+
+abbrev entropy_host_reply : ℕ → List ℕ → Option Arm64Memory
+entropy_host_reply size bytes =
+    reply_memory entropy_spec io_rights io_process.mem test_launch.errno_addr [ read_buffer ]
+      (record { request = record { name = "getentropy"; arguments = [ data_base, size ]; sent = [] };
+        result = pos 0; received = [ bytes ] })
+
+pub entropy_zero_return_fills_requested :
+    std.Option.map (λ m. read_le 3 m.ram data_base) (entropy_host_reply 3 [ 90, 91, 92 ])
+    ≡ some 0x5c5b5a
+unfolding test_table
+entropy_zero_return_fills_requested = refl
+
+pub entropy_host_rejects_short_success :
+    entropy_host_reply 3 [ 90, 91 ] ≡ none
+entropy_host_rejects_short_success = refl
+
+pub entropy_host_rejects_overlimit :
+    entropy_host_reply 257 [ 90, 91, 92 ] ≡ none
+entropy_host_rejects_overlimit = refl
+
+-- fcntl stores the scalar variadic argument in Darwin's first stack slot;
+-- X2 is intentionally inconsistent to catch an incorrect register ABI.
+abbrev fcntl_spec : DarwinRow
+fcntl_spec = get (darwin_row "fcntl") tt
+
+pub fcntl_scalar_argument_from_stack :
+    let sp = test_launch.stack_top - 16 in
+    let r = record io_regs { sp = sp; x = λ i. cond (eqb i 0) 7 (cond (eqb i 1) 2 999) } in
+    let ram = write_le 8 1 sp io_process.mem.ram in
+    std.Option.map (λ c. c.request) (prepare_call fcntl_spec r io_rights ram)
+    ≡ some (record { name = "fcntl"; arguments = [ 7, 2, 1 ]; sent = [] })
+unfolding test_table
+fcntl_scalar_argument_from_stack = refl
+
+pub fcntl_pointer_command_has_no_host_transition :
+    let sp = test_launch.stack_top - 16 in
+    let r = record io_regs { sp = sp; x = λ i. cond (eqb i 0) 7 (cond (eqb i 1) 7 999) } in
+    let ram = write_le 8 data_base sp io_process.mem.ram in
+    prepare_call fcntl_spec r io_rights ram ≡ none
+unfolding test_table
+fcntl_pointer_command_has_no_host_transition = refl
+
+pub fcntl_setter_rejects_nonzero_success :
+    reply_memory fcntl_spec io_rights io_process.mem test_launch.errno_addr []
+      (record { request = record { name = "fcntl"; arguments = [ 7, 2, 1 ]; sent = [] };
+        result = pos 1; received = [] })
+    ≡ none
+fcntl_setter_rejects_nonzero_success = refl
+
+-- Non-vacuous extended process fixtures: the actual DarwinProcess record,
+-- libSystem binding, permissions and resource ledger participate in the
+-- explicit file effects. These are separate host-call fixtures, not a MIR run.
+abbrev file_backing : FB.PinnedBacking
+file_backing = record { identity = 11; generation = 1; fd = 7; extent = 16512;
+    bytes = λ _. 17; byte_values = λ _ _. omega; }
+
+abbrev file_request : FB.MapRequest
+file_request = record { identity = 11; generation = 1; fd = 7; offset = 16384; length = 128 }
+
+-- Real ARM64 continuation after the modeled typed mmap:
+-- LDRB W2,[X0,#127]; MOVZ X1,#16384; BR X16 (munmap trampoline).
+abbrev file_exec : MachOFile
+file_exec = record test_exec_macho {
+    bytes = test_header ++ repeat 352 0
+      ++ unpack_le 4 0x3941fc02 ++ unpack_le 4 0xd2880001 ++ unpack_le 4 0xd61f0200
+      ++ repeat (darwin_page_size - 1036) 0 ++ [ 0, 0, 0, 0 ];
+}
+
+pub file_exec_valid : is_valid_executable Destination.device file_exec ≡ true
+unfolding matches_executable_bytes flat_map
+file_exec_valid = refl
+
+abbrev file_regs : Registers
+file_regs = record io_regs {
+    pc = test_table.addr_of sym_mmap; sp = test_launch.sp_init;
+    x = λ i. cond (eqb i 1) 128 (cond (eqb i 2) 1 (cond (eqb i 3) 2
+      (cond (eqb i 4) 7 (cond (eqb i 5) 16384
+        (cond (eqb i 16) (test_table.addr_of sym_munmap)
+          (cond (eqb i 30) (test_exec_macho.text.vmaddr + 1024 + test_launch.slide) 0))))));
+}
+
+abbrev file_process : DarwinProcess
+file_process = record (init_process file_exec (record test_launch { open_fds = λ fd. eqb fd 7 })) {
+    tasks = set_task 0 (ready file_regs) λ _. absent;
+}
+
+abbrev file_state : FP.Extended
+file_state = get (FP.bind_backing (FP.start file_process) file_backing) tt
+
+pub file_registered_has_current_ticket : FP.lookup file_state.registry file_request ≡ some file_backing
+file_registered_has_current_ticket = refl
+
+pub file_stale_ticket_lookup_refuses :
+    FP.lookup file_state.registry (record file_request { generation = 0 }) ≡ none
+file_stale_ticket_lookup_refuses = refl
+
+pub file_registry_rejects_closed_descriptor :
+    FP.bind_backing (FP.start (record file_process { open_fds = λ _. false })) file_backing ≡ none
+file_registry_rejects_closed_descriptor = refl
+
+pub file_registry_rejects_second_registration :
+    FP.bind_backing file_state file_backing ≡ none
+file_registry_rejects_second_registration = refl
+
+abbrev file_next_ram : ℕ → ℕ
+file_next_ram a = cond (in_range (range test_page darwin_page_size) a) 17 (file_process.mem.ram a)
+
+abbrev file_next_perms : ℕ → PageProt
+file_next_perms a = cond (in_range (range test_page darwin_page_size) a) prot_ro (file_process.perms a)
+
+abbrev file_after_regs : Registers
+file_after_regs = returning file_regs test_page
+
+pub file_map_witness :
+    FB.FileMapSuccess file_backing file_request test_page file_regs file_after_regs
+        file_process.mem.ram file_next_ram file_process.perms file_next_perms
+unfolding test_table
+file_map_witness = record {
+    shape = refl; hint = refl; size = refl; prot = refl; flags = refl;
+    descriptor = refl; offset = refl; abi = refl; result = refl;
+    no_replacement = page_free file_process.perms refl;
+    read_only = λ _ inside. rw inside refl;
+    source_bytes = λ i bounded.
+      let inside : in_range (range test_page darwin_page_size) (test_page + i) ≡ true =
+        grind_qf only bounded in rw inside refl;
+    frame_ram = λ _ outside. rw outside refl;
+    frame_permissions = λ _ outside. rw outside refl;
+}
+
+abbrev file_ledger : FB.Ledger
+file_ledger = get (FB.install_with_proof file_state.files file_backing file_request test_page file_map_witness) tt
+
+abbrev file_mapped : FP.Extended
+file_mapped = FP.mapped_after file_state 0 file_after_regs file_next_ram file_next_perms
+    file_backing file_request test_page file_ledger
+
+pub concrete_file_map_step : FP.FileStep file_state file_mapped
+unfolding test_table
+concrete_file_map_step =
+    FP.FileStep.installed 0 file_regs file_after_regs file_next_ram file_next_perms
+      file_backing file_request test_page file_ledger
+      refl refl refl refl refl refl file_map_witness refl
+
+pub mapped_file_charges_page_not_slice :
+    file_mapped.process.ledger.asked mapped_bytes ≡ darwin_page_size
+mapped_file_charges_page_not_slice = refl
+
+pub file_mapping_does_not_masquerade_as_anonymous_event :
+    (file_mapped.process.trace ≡ []) ×
+    (file_mapped.file_trace ≡ [ FP.map_installed 11 1 16384 128 test_page ])
+file_mapping_does_not_masquerade_as_anonymous_event = (refl, refl)
+
+pub mapped_file_ticket_cannot_be_retired :
+    FP.remove_backing file_mapped 11 1 7 ≡ none
+mapped_file_ticket_cannot_be_retired = refl
+
+abbrev owned_file_mapping : FB.Mapping
+owned_file_mapping = FB.mapping_of file_backing file_request test_page 1
+
+-- The real modeled ARM64 continuation reads the logical last byte and
+-- prepares the munmap call. No ready register state is synthesized here.
+abbrev file_after_read_regs : Registers
+file_after_read_regs = advance (write_xzr false 2 17 file_after_regs)
+abbrev file_after_read : DarwinProcess
+file_after_read = record file_mapped.process {
+    tasks = set_task 0 (ready file_after_read_regs) file_mapped.process.tasks
+}
+abbrev file_after_mov_regs : Registers
+file_after_mov_regs = advance (write_xzr true 1 darwin_page_size file_after_read_regs)
+abbrev file_after_mov : DarwinProcess
+file_after_mov = record file_after_read {
+    tasks = set_task 0 (ready file_after_mov_regs) file_after_read.tasks
+}
+abbrev file_unmap_regs : Registers
+file_unmap_regs = record file_after_mov_regs {
+    pc = test_table.addr_of sym_munmap;
+}
+abbrev file_unmap_state : FP.Extended
+file_unmap_state = record file_mapped {
+    process = record file_after_mov {
+      tasks = set_task 0 (ready file_unmap_regs) file_after_mov.tasks;
+    };
+}
+
+pub native_file_load_step : DarwinStep file_mapped.process (advancing 0) file_after_read
+unfolding test_table flat_map with_inputs
+native_file_load_step =
+    DarwinStep.exec_user 0 file_after_regs 0x3941fc02
+      (load_store A64.a1 A64.load_u (unsigned_off 127) 0 2)
+      (record {registers = file_after_read_regs; bytes = file_mapped.process.mem.ram})
+      file_mapped.process.mem refl refl refl refl refl
+      (A64Step.retires 0x3941fc02 _ refl refl refl) refl
+
+pub native_file_mov_step : DarwinStep file_after_read (advancing 0) file_after_mov
+unfolding test_table flat_map with_inputs
+native_file_mov_step =
+    DarwinStep.exec_user 0 file_after_read_regs 0xd2880001
+      (mov_wide true movz 0 16384 1)
+      (record {registers = file_after_mov_regs; bytes = file_after_read.mem.ram})
+      file_after_read.mem refl refl refl refl refl
+      (A64Step.retires 0xd2880001 _ refl refl refl) refl
+
+pub native_file_branch_step : DarwinStep file_after_mov (advancing 0) file_unmap_state.process
+unfolding test_table flat_map with_inputs
+native_file_branch_step =
+    DarwinStep.exec_user 0 file_after_mov_regs 0xd61f0200
+      (branch_reg A64.br 16)
+      (record {registers = file_unmap_regs; bytes = file_after_mov.mem.ram})
+      file_after_mov.mem refl refl refl refl refl
+      (A64Step.retires 0xd61f0200 _ refl refl refl) refl
+
+pub file_followed_native_instructions : Reachable file_mapped.process file_unmap_state.process
+file_followed_native_instructions =
+    step_then native_file_load_step (step_then native_file_mov_step (step_then native_file_branch_step stays))
+
+pub native_file_read_last_byte : file_unmap_regs.x 2 ≡ 17
+native_file_read_last_byte = refl
+
+pub native_file_unmap_registers :
+    (file_unmap_regs.pc ≡ test_table.addr_of sym_munmap) ×
+    (file_unmap_regs.x 0 ≡ test_page) × (file_unmap_regs.x 1 ≡ darwin_page_size)
+native_file_unmap_registers = (refl, refl, refl)
+
+abbrev file_retired_perms : ℕ → PageProt
+file_retired_perms a = cond (in_range (range test_page darwin_page_size) a) prot_none
+    (file_unmap_state.process.perms a)
+
+abbrev file_unmap_after_regs : Registers
+file_unmap_after_regs = returning file_unmap_regs 0
+
+pub file_unmap_witness :
+    FB.FileUnmapSuccess owned_file_mapping file_unmap_regs file_unmap_after_regs
+      file_unmap_state.process.mem.ram file_unmap_state.process.mem.ram
+      file_unmap_state.process.perms file_retired_perms
+unfolding test_table
+file_unmap_witness = record {
+    start = refl; length = refl; abi = refl; success = refl;
+    released = λ _ inside. rw inside refl;
+    frame_permissions = λ _ outside. rw outside refl;
+    frame_ram = refl;
+}
+
+abbrev file_retired_ledger : FB.Ledger
+file_retired_ledger = get (FB.retire_with_proof file_unmap_state.files owned_file_mapping refl file_unmap_witness) tt
+
+abbrev file_retired : FP.Extended
+file_retired = FP.unmapped_after file_unmap_state 0 file_unmap_after_regs
+    file_unmap_state.process.mem.ram file_retired_perms owned_file_mapping file_retired_ledger
+
+pub concrete_file_unmap_step : FP.FileStep file_unmap_state file_retired
+unfolding test_table
+concrete_file_unmap_step =
+    FP.FileStep.retired 0 file_unmap_regs file_unmap_after_regs file_unmap_state.process.mem.ram
+      file_retired_perms owned_file_mapping file_retired_ledger
+      refl refl refl refl refl refl file_unmap_witness refl
+
+pub file_unmap_charges_once_and_keeps_generation :
+    (file_retired.process.ledger.asked unmappings ≡ 1) ×
+    (file_retired.files.releases ≡ 1) × (file_retired.registry.generation ≡ 1)
+file_unmap_charges_once_and_keeps_generation = (refl, refl, refl)
+
+abbrev file_registry_retired : FP.Extended
+file_registry_retired = get (FP.remove_backing file_retired 11 1 7) tt
+
+pub descriptor_epoch_survives_retirement :
+    (file_registry_retired.registry.generation ≡ 1) ×
+    (FP.bind_backing file_registry_retired file_backing ≡ none)
+descriptor_epoch_survives_retirement = (refl, refl)
+
+pub rebound_descriptor_requires_new_generation :
+    let newer = record file_backing { generation = 2 } in
+    let next = get (FP.bind_backing file_registry_retired newer) tt in
+    (FP.lookup next.registry file_request ≡ none) ×
+    (FP.lookup next.registry (record file_request { generation = 2 }) ≡ some newer)
+rebound_descriptor_requires_new_generation = (refl, refl)
+
+abbrev file_refusal_regs : Registers
+file_refusal_regs = returning file_regs (2 ^ 64 - 1)
+
+abbrev file_refusal_ram : ℕ → ℕ
+file_refusal_ram = RattleDarwinProcess.LibSystem.write_errno test_launch.errno_addr 12 file_process.mem.ram
+
+pub file_refusal_witness :
+    FB.FileMapRefused file_regs file_refusal_regs test_launch.errno_addr 12
+      file_process.mem.ram file_refusal_ram file_process.perms file_process.perms
+unfolding test_table
+file_refusal_witness = record {
+  abi = refl; sentinel = refl; valid_errno = (omega, omega);
+  only_errno = refl; unchanged_permissions = refl;
+}
+
+abbrev file_refused : FP.Extended
+file_refused = FP.refused_after file_state 0 file_refusal_regs file_refusal_ram file_process.perms
+    file_backing file_request 12
+
+pub concrete_file_refusal_step : FP.FileStep file_state file_refused
+unfolding test_table
+concrete_file_refusal_step =
+    FP.FileStep.refused 0 file_regs file_refusal_regs file_refusal_ram file_process.perms
+      file_backing file_request 12
+      refl refl refl refl refl refl refl refl refl refl refl refl refl refl file_refusal_witness
+
+pub refusal_charges_attempt_preserves_empty_map :
+    (file_refused.process.ledger.asked mapped_bytes ≡ darwin_page_size) ×
+    (file_refused.process.ledger.refused_maps (λ _ . true) ≡ 1) ×
+    (file_refused.files ≡ FB.initial)
+refusal_charges_attempt_preserves_empty_map = (refl, refl, refl)
+
+pub forged_registry_old_epoch_refuses_lookup :
+    FP.lookup (record file_state.registry { generation = 2 }) file_request ≡ none
+forged_registry_old_epoch_refuses_lookup = refl
+
+pub mismatched_mapping_ticket_refuses_retirement_guard :
+    FP.registry_matches_mapping file_mapped.registry
+      (record owned_file_mapping { backing_generation = 2 }) ≡ false
+mismatched_mapping_ticket_refuses_retirement_guard = refl
+
+abbrev file_lent : FP.Extended
+file_lent = get (FP.begin_loan file_mapped 1 127 1) tt
+
+pub actual_process_loan_keeps_vm_and_budget :
+    (file_lent.process ≡ file_mapped.process) × (file_lent.registry ≡ file_mapped.registry)
+actual_process_loan_keeps_vm_and_budget = FP.loan_does_not_change_process file_mapped file_lent 1 127 1 refl
+
+pub live_process_loan_refuses_descriptor_and_vm_release :
+    (FP.remove_backing file_lent 11 1 7 ≡ none) × (FB.unmap file_lent.files 1 true ≡ none)
+live_process_loan_refuses_descriptor_and_vm_release = (refl, refl)
+
+pub stale_process_loan_key_refuses : FP.end_loan file_lent 1 2 ≡ none
+stale_process_loan_key_refuses = refl
+
+abbrev file_loan_retired : FP.Extended
+file_loan_retired = get (FP.end_loan file_lent 1 1) tt
+
+pub retired_process_loan_restores_mapping_without_vm_effect :
+    (file_loan_retired.files.phase ≡ FB.mapped owned_file_mapping) ×
+    (file_loan_retired.process ≡ file_mapped.process)
+retired_process_loan_restores_mapping_without_vm_effect = (refl, refl)
+
+-- Non-vacuous paired native-host and actual source-memory boundary events.
+abbrev paired_initial : FM.Paired
+paired_initial = record { host = file_state; memory = []; owner = none }
+
+abbrev paired_owner : FM.Owner
+paired_owner = record { generation = 1; id = 0; base = test_page; length = 128 }
+
+abbrev paired_mapped : FM.Paired
+paired_mapped = record {
+    host = file_mapped; memory = [ FM.file_block file_backing file_request test_page 1 ];
+    owner = some paired_owner
+}
+
+pub paired_map_has_host_and_source_allocation : FM.PairedStep paired_initial paired_mapped
+unfolding test_table
+paired_map_has_host_and_source_allocation =
+    FM.PairedStep.installed 0 file_regs file_after_regs file_next_ram file_next_perms
+      file_backing file_request test_page file_ledger paired_owner paired_mapped.memory
+      refl file_map_witness refl concrete_file_map_step refl
+
+abbrev paired_refused : FM.Paired
+paired_refused = record paired_initial { host = file_refused }
+
+pub paired_refusal_preserves_source_memory : FM.PairedStep paired_initial paired_refused
+unfolding test_table
+paired_refusal_preserves_source_memory =
+    FM.PairedStep.refused 0 file_refusal_regs file_refusal_ram file_process.perms
+      file_backing file_request 12 refl concrete_file_refusal_step
+
+-- Verified ordinary ARM64 continuation, independent of source-world history.
+abbrev paired_unmap : FM.Paired
+paired_unmap = record paired_mapped { host = file_unmap_state }
+
+abbrev paired_retired : FM.Paired
+paired_retired = record {
+    host = file_retired;
+    memory = [ record (FM.file_block file_backing file_request test_page 1) { live = false } ];
+    owner = none
+}
+
+pub paired_unmap_retires_source_allocation : FM.PairedStep paired_unmap paired_retired
+unfolding test_table
+paired_unmap_retires_source_allocation =
+    FM.PairedStep.retired 0 file_unmap_regs file_unmap_after_regs file_unmap_state.process.mem.ram
+      file_retired_perms owned_file_mapping file_retired_ledger paired_owner paired_retired.memory
+      refl refl file_unmap_witness refl concrete_file_unmap_step refl
+
+pub paired_retired_pointer_cannot_read :
+    MM.load_bytes paired_retired.memory (FM.owner_pointer paired_owner) 1 1 ≡ undefined
+paired_retired_pointer_cannot_read = refl
+
+-- Typed source-world effects, with the actual access history progressing.
+abbrev source_initial : FW.State
+source_initial = record {
+  host = file_state;
+  world = record {memory = []; history = empty_history; sleepers = []; trace = []};
+  owner = none; events = []
+}
+
+abbrev source_map_history : History
+source_map_history = elim (record_access 0 (FW.whole_access paired_owner) empty_history) [
+  RR.done h ↦ h | _ ↦ empty_history
+]
+
+abbrev source_mapped : FW.State
+source_mapped = FW.from_pair source_initial paired_mapped source_map_history (FW.installed file_request 1)
+
+pub source_map_is_real_world_effect : FW.Boundary source_initial source_mapped
+unfolding test_table
+source_map_is_real_world_effect =
+    FW.Boundary.map_boundary 0 file_request paired_mapped paired_owner source_map_history
+      file_backing refl paired_map_has_host_and_source_allocation refl refl refl
+
+pub source_refusal_preserves_world : FW.Boundary source_initial
+    (FW.from_pair source_initial paired_refused empty_history (FW.refused file_request 12))
+unfolding test_table
+source_refusal_preserves_world =
+    FW.Boundary.refusal file_request 12 paired_refused file_backing refl
+      paired_refusal_preserves_source_memory refl refl refl
+
+pub source_map_records_allocation_access :
+    source_mapped.world.history.accesses ≡ [ FW.whole_access paired_owner ]
+source_map_records_allocation_access = refl
+
+abbrev source_lent : FW.State
+source_lent = elim (FW.acquire source_mapped 1 127 1) [
+  RR.done later ↦ later | _ ↦ source_mapped
+]
+
+pub source_loan_acquires_exact_generation : FW.acquire source_mapped 1 127 1 ≡ RR.done source_lent
+source_loan_acquires_exact_generation = refl
+
+pub source_unborrowed_read_refused : FW.read_byte 0 source_mapped 1 1 0 ≡ RR.undefined
+source_unborrowed_read_refused = refl
+
+pub source_wrong_map_refused : FW.read_byte 0 source_lent 2 1 0 ≡ RR.undefined
+source_wrong_map_refused = refl
+
+pub source_wrong_loan_refused : FW.read_byte 0 source_lent 1 2 0 ≡ RR.undefined
+source_wrong_loan_refused = refl
+
+pub source_loan_past_end_refused : FW.read_byte 0 source_lent 1 1 1 ≡ RR.undefined
+source_loan_past_end_refused = refl
+
+-- A different thread has not observed the allocation's conflicting access.
+pub source_unordered_read_refused : FW.read_byte 1 source_lent 1 1 0 ≡ RR.undefined
+source_unordered_read_refused = refl
+
+abbrev source_read : FW.State
+source_read = elim (FW.read_byte 0 source_lent 1 1 0) [
+  RR.done result ↦ result.1 | _ ↦ source_lent
+]
+
+pub source_live_loan_reads_actual_memory : FW.read_byte 0 source_lent 1 1 0 ≡ RR.done (17, source_read)
+source_live_loan_reads_actual_memory = refl
+
+pub source_read_records_access :
+    source_read.world.history.accesses ≡
+      [ FW.whole_access paired_owner,
+        record {location = record {block = 0; addresses = range (test_page + 127) 1};
+          writes = false; is_atomic = false } ]
+source_read_records_access = refl
+
+abbrev source_native_read : FW.State
+source_native_read = FW.with_registers source_read 0 file_after_read_regs
+
+abbrev live_file_loan : FB.Loan
+live_file_loan = record {map_generation = 1; generation = 1; offset = 127; length = 1}
+
+pub source_read_matches_actual_native_load : FW.NativeRead source_lent source_native_read
+unfolding test_table flat_map with_inputs
+source_read_matches_actual_native_load =
+    FW.NativeRead.byte_load 0 1 1 0 17 source_read paired_owner owned_file_mapping live_file_loan
+      file_after_regs (record {registers = file_after_read_regs; bytes = file_mapped.process.mem.ram})
+      0x3941fc02 127 0 2 refl refl refl refl omega omega refl refl refl refl refl refl refl
+      (A64Step.retires 0x3941fc02 _ refl refl refl) refl
+
+abbrev source_returned : FW.State
+source_returned = elim (FW.give_back source_native_read 1 1) [
+  RR.done next ↦ next | _ ↦ source_native_read
+]
+
+pub source_return_is_exact_world_effect : FW.give_back source_native_read 1 1 ≡ RR.done source_returned
+source_return_is_exact_world_effect = refl
+
+pub source_returned_loan_cannot_read : FW.read_byte 0 source_returned 1 1 0 ≡ RR.undefined
+source_returned_loan_cannot_read = refl
+
+pub source_returned_loan_cannot_return_twice : FW.give_back source_returned 1 1 ≡ RR.undefined
+source_returned_loan_cannot_return_twice = refl
+
+abbrev source_after_mov : FW.State
+source_after_mov = FW.with_registers source_returned 0 file_after_mov_regs
+
+pub source_native_move : FW.QuietStep source_returned source_after_mov
+unfolding test_table flat_map with_inputs
+source_native_move =
+    FW.QuietStep.user_instruction 0 file_after_read_regs
+      (record {registers = file_after_mov_regs; bytes = file_after_read.mem.ram})
+      0xd2880001 (mov_wide true movz 0 16384 1)
+      refl refl refl refl refl refl (A64Step.retires 0xd2880001 _ refl refl refl) refl
+
+abbrev source_unmap : FW.State
+source_unmap = FW.with_registers source_after_mov 0 file_unmap_regs
+
+pub source_native_branch : FW.QuietStep source_after_mov source_unmap
+unfolding test_table flat_map with_inputs
+source_native_branch =
+    FW.QuietStep.user_instruction 0 file_after_mov_regs
+      (record {registers = file_unmap_regs; bytes = file_after_mov.mem.ram})
+      0xd61f0200 (branch_reg A64.br 16)
+      refl refl refl refl refl refl (A64Step.retires 0xd61f0200 _ refl refl refl) refl
+
+-- Same host unmap proof as before, after the loan's now nonzero generation.
+abbrev source_retire_ledger : FB.Ledger
+source_retire_ledger =
+    get (FB.retire_with_proof source_unmap.host.files owned_file_mapping refl file_unmap_witness) tt
+
+abbrev source_host_retired : FP.Extended
+source_host_retired = FP.unmapped_after source_unmap.host 0 file_unmap_after_regs
+    file_unmap_state.process.mem.ram file_retired_perms owned_file_mapping source_retire_ledger
+
+pub source_host_retires_after_read : FP.FileStep source_unmap.host source_host_retired
+unfolding test_table
+source_host_retires_after_read =
+    FP.FileStep.retired 0 file_unmap_regs file_unmap_after_regs file_unmap_state.process.mem.ram
+      file_retired_perms owned_file_mapping source_retire_ledger
+      refl refl refl refl refl refl file_unmap_witness refl
+
+abbrev source_pair_retired : FM.Paired
+source_pair_retired = record paired_retired {host = source_host_retired}
+
+pub source_pair_retires_after_read : FM.PairedStep (FW.paired source_unmap) source_pair_retired
+unfolding test_table
+source_pair_retires_after_read =
+    FM.PairedStep.retired 0 file_unmap_regs file_unmap_after_regs file_unmap_state.process.mem.ram
+      file_retired_perms owned_file_mapping source_retire_ledger paired_owner source_pair_retired.memory
+      refl refl file_unmap_witness refl source_host_retires_after_read refl
+
+abbrev source_unmap_history : History
+source_unmap_history = elim (record_access 0 (FW.whole_access paired_owner) source_unmap.world.history) [
+  RR.done h ↦ h | _ ↦ empty_history
+]
+
+abbrev source_retired : FW.State
+source_retired =
+    FW.from_pair source_unmap source_pair_retired source_unmap_history (FW.retired 1)
+
+pub source_unmap_records_retirement : FW.Boundary source_unmap source_retired
+unfolding test_table
+source_unmap_records_retirement =
+    FW.Boundary.unmap 0 source_pair_retired paired_owner source_unmap_history
+      refl source_pair_retires_after_read refl refl refl
+
+pub source_file_trace_complete :
+    source_retired.events ≡
+      [ FW.installed file_request 1, FW.acquired 1 127 1 1, FW.read 1 1 0 17,
+        FW.returned 1 1, FW.retired 1 ]
+source_file_trace_complete = refl
+
+pub source_release_retires_provenance :
+    MM.load_bytes source_retired.world.memory (FM.owner_pointer paired_owner) 1 1 ≡ RR.undefined
+source_release_retires_provenance = refl
+
+-- One complete typed source/host path, including actual DarwinStep byte load
+-- and two real ordinary ARM64 instructions leading to munmap.
+pub complete_typed_file_execution : FW.Execution source_initial source_retired
+complete_typed_file_execution =
+    FW.then (FW.boundary source_mapped source_map_is_real_world_effect)
+      (FW.then (FW.loan 1 127 1 source_lent source_loan_acquires_exact_generation)
+        (FW.then (FW.native_read source_native_read source_read_matches_actual_native_load)
+          (FW.then (FW.give 1 1 source_returned source_return_is_exact_world_effect)
+            (FW.then (FW.quiet source_after_mov source_native_move)
+              (FW.then (FW.quiet source_unmap source_native_branch)
+                (FW.then (FW.boundary source_retired source_unmap_records_retirement) FW.stays))))))
+
+-- Provider receipt is the only origin of this new typed ticket. The current
+-- host descriptor-open check still applies; no arbitrary numeric fd aliases.
+abbrev provider_pin : FB.PinnedBacking
+provider_pin = PP.pinned PPT.good PPT.evidence 1
+
+abbrev provider_state : FP.Extended
+provider_state = get (PP.register_acquired (FP.start file_process) PPT.good PPT.evidence) tt
+
+abbrev provider_request : FB.MapRequest
+provider_request = record {
+    identity = provider_pin.identity; generation = 1; fd = 7; offset = 16384; length = 128
+}
+
+pub provider_registration_is_current_and_owned :
+    FP.lookup provider_state.registry provider_request ≡ some provider_pin
+provider_registration_is_current_and_owned = refl
+
+pub provider_rejects_alias_fd :
+    FP.lookup provider_state.registry (record provider_request {fd = 6}) ≡ none
+provider_rejects_alias_fd = refl
+
+pub provider_registration_still_requires_open_descriptor :
+    PP.register_acquired (FP.start (record file_process {open_fds = λ _. false})) PPT.good PPT.evidence ≡ none
+provider_registration_still_requires_open_descriptor = refl

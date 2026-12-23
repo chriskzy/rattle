@@ -5,6 +5,9 @@
 pub mod Arm64
 pub mod Word
 pub mod Scalar
+pub mod Range
+pub mod Bitwise
+
 pub mod Darwin
 pub mod Frame
 pub mod Dyld
@@ -750,7 +753,7 @@ step_k_arith wide word kr limit =
           ]
           | k_unknown ↦ none
         ])
-        (cond (eqb (body / 2 ^ 21) 0x294) (some (dest, k_const (field % size))) (
+        (cond ((eqb (body / 2 ^ 23) 0xa5 && ltb scale size)) (some (dest, k_const (field * scale % size))) (
           cond (eqb (body / 2 ^ 23) 0xe5 && ltb scale size)
             (bind (k_get_const kr dest) λ dv.
               let next = scale * 65536 in
@@ -1547,11 +1550,11 @@ k_arith_sound base word kr w limit dest kv bound ag no_ext no_ret no_jf no_jb no
                                         k_const
                                           ((dv / next * next + field * scale + dv % scale) % size)))
                                     tail_branch in
-                                elim (eqb (body / 2 ^ 21) 0x294)
+                                elim ((eqb (body / 2 ^ 23) 0xa5 && ltb scale size))
                                     as (λ is_mz.
-                                      eqb (body / 2 ^ 21) 0x294 ≡ is_mz
+                                      (eqb (body / 2 ^ 23) 0xa5 && ltb scale size) ≡ is_mz
                                       → cond {A = Option (ℕ × KVal)} is_mz
-                                          (some (word % 32, k_const (field % size))) mk_branch
+                                          (some (word % 32, k_const (field * scale % size))) mk_branch
                                         ≡ some (dest, kv)
                                       → (wd : Bool) × (f : (ℕ → ℕ) → ℕ) × (A64.decode word
                                           ≡ some (A64.Instruction.write wd dest f))
@@ -1560,19 +1563,19 @@ k_arith_sound base word kr w limit dest kv bound ag no_ext no_ret no_jf no_jb no
                                               | true ↦ λ hmz h1.
                                                   let pair = some-injective _ _ h1 in
                                                   let deq : word % 32 ≡ dest = ap (λ x. x.0) pair in
-                                                  let keq : k_const (field % size) ≡ kv =
+                                                  let keq : k_const (field * scale % size) ≡ kv =
                                                     ap (λ x. x.1) pair in
-                                                  let sz_lt : field % size < 2 ^ 64 =
-                                                    mod_size_lt64 wide field in
-                                                  (wide, λ _. field,
+                                                  let sz_lt : field * scale % size < 2 ^ 64 =
+                                                    mod_size_lt64 wide (field * scale) in
+                                                  (wide, λ _. field * scale,
                                                     subst
                                                       (λ d.
                                                         A64.decode word
                                                         ≡ some (
                                                             A64.Instruction.write wide d
-                                                            λ _. field))
+                                                            λ _. field * scale))
                                                       deq (dec_data ∙ rw (hmz, show_d) refl),
-                                                    subst (λ k. KOk base k (λ _. field % size) dest)
+                                                    subst (λ k. KOk base k (λ _. field * scale % size) dest)
                                                       keq (sz_lt, refl))
                                               | false ↦ λ hmz h1.
                                                   elim (eqb (body / 2 ^ 23) 0xe5 && ltb scale size)
@@ -4757,12 +4760,15 @@ mod _ (destination : MO.Destination) (mir : List (Text × ℕ) × List Definitio
   abbrev pub export_program : Program
   export_program = export_program_of destination mir.1
 
-  abbrev pub emit_exports : Option (List (Text × Sc.ExportResult))
-  emit_exports =
+  abbrev pub emit_exports_policy : Bool → Option (List (Text × Sc.ExportResult))
+  emit_exports_policy prefer_latency =
       traverse
         (λ (name, id).
-          bind (Sc.compile_export export_program (length mir.1) id) λ res. some (name, res))
+          bind (Sc.compile_export_policy prefer_latency export_program (length mir.1) id) λ res. some (name, res))
         mir.0
+
+  abbrev pub emit_exports : Option (List (Text × Sc.ExportResult))
+  emit_exports = emit_exports_policy false
 
   abbrev invoke_export : ℕ → List Wd.ScalarKind → Option Wd.ScalarKind → A64.State → Invocation
   invoke_export id params result initial =
@@ -5087,6 +5093,59 @@ mod _ (destination : MO.Destination) (mir : List (Text × ℕ) × List Definitio
           mir_eq)
   justify_export _ _ _ true _ bad _ _ = absurd bad
 
+  -- Direct, compositional certificate route. It deliberately proves the same
+  -- machine and MIR propositions as justify_export; no evaluator fuel is
+  -- involved and neither prior checker nor Mach-O validation is weakened.
+  abbrev pub DirectExportCheck :
+      ℕ → List Wd.ScalarKind → Option Wd.ScalarKind → List ℕ → Type 0
+  DirectExportCheck id params result code =
+      (initial : A64.State) → Extended 0 params initial
+      → elim result [
+        | some kind ↦
+            (n : ℕ) × (n < 2 ^ Wd.kind_width kind)
+            × (raw : ℕ) × (fin : A64.Finished code initial raw) × (fin.x 0
+                  % 2 ^ Wd.kind_reg_bits kind
+                ≡ Wd.raw_val kind n)
+            × MayEnd export_program
+                (invoke_export id params (some kind) initial)
+                (returned (Wd.mir_val kind n))
+                []
+        | none ↦
+            (raw : ℕ) × (fin : A64.Finished code initial raw) × MayEnd export_program
+              (invoke_export id params none initial)
+              (returned Value.unit)
+              []
+      ]
+
+  abbrev pub verified_export_direct :
+      (artifact : MO.Artifact) (id : ℕ) (name : Text) (file : MO.File) (params : List Wd.ScalarKind)
+      (result : Option Wd.ScalarKind) (code : List ℕ)
+      → export_program.declarations.target ≡ apple_arm64
+      → {offset : ℕ} → MO.export_offset artifact destination name file (length code) ≡ some offset
+      → traverse (MO.byte_at file) (count_from offset (length code)) ≡ some code
+      → all (λ b. ltb b 256) code ≡ true
+      → (f : Function) → export_program.functions id ≡ some f
+      → Sc.export_kinds f ≡ some (params, result)
+      → DirectExportCheck id params result code
+      → ImplementsExport artifact id name file
+  verified_export_direct artifact id name file params result code target {offset} found read
+        bytes f defined sig proof =
+      record {
+        target = target;
+        function = f;
+        defined = defined;
+        params = params;
+        result = result;
+        signature = sig;
+        code = code;
+        offset = offset;
+        symbol = found;
+        read = read;
+        bytes = bytes;
+        correct = λ initial ext _ _ _ _.
+            proof initial ext;
+      }
+
   abbrev pub verified_export :
       (artifact : MO.Artifact) (id : ℕ) (name : Text) (file : MO.File) (params : List Wd.ScalarKind)
       (result : Option Wd.ScalarKind) (exhaustive : Bool) (code : List ℕ)
@@ -5340,10 +5399,10 @@ render_main destination mir = do
         some (asm, proof)
   ]
 
-abbrev pub render_exports :
-    MO.Artifact → MO.Destination → (List (Text × ℕ) × List Definition) → Option (String × String)
-render_exports artifact destination mir = do
-  emitted ← emit_exports destination mir
+abbrev pub render_exports_policy :
+    Bool → MO.Artifact → MO.Destination → (List (Text × ℕ) × List Definition) → Option (String × String)
+render_exports_policy prefer_latency artifact destination mir = do
+  emitted ← emit_exports_policy destination mir prefer_latency
   let dst = dest_str destination
   let art = artifact_str artifact
   let asm = ".text\n.p2align 2\n" +++ go_asm emitted
@@ -5401,3 +5460,8 @@ render_exports artifact destination mir = do
           +++ hint_str
           +++ ")" in
         "RattleApple.cons_export (" +++ item +++ ") (" +++ go_proof dst art ids rest +++ ")"
+
+-- Default renderer retains the throughput-oriented policy.
+abbrev pub render_exports :
+    MO.Artifact → MO.Destination → (List (Text × ℕ) × List Definition) → Option (String × String)
+render_exports = render_exports_policy false

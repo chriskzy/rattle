@@ -1,0 +1,20 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Build.ActualBridge use program, transformed, entry, actual_derived
+from FmaStoragePromotion.DarwinBlockIds use darwin_ignores_ids
+from FmaStoragePromotion.DarwinSafety use generic_config, safety_same
+from RattleDarwinProcess.Behavior use DarwinRuntimeConfig, DarwinSource, IsSafe as DarwinSafe
+from RattleMirOptimizer.Inlined use with_functions
+from RattleMirOptimizer.Proofs.Optimized use optimizing_composes
+from std.Path use refl, subst, sym
+
+abbrev pub old_source : DarwinRuntimeConfig → DarwinSource
+old_source config = record {program = program; main = entry; config = config}
+abbrev pub new_source : DarwinRuntimeConfig → DarwinSource
+new_source config = record {program = with_functions program transformed; main = entry; config = config}
+
+pub darwin_safe_transfer : (config : DarwinRuntimeConfig)
+    → DarwinSafe (old_source config) → DarwinSafe (new_source config)
+darwin_safe_transfer config safe =
+    let old_safe = subst (λ T. T) (sym (safety_same (old_source config))) safe in
+    let (promoted, _) = optimizing_composes (generic_config config) program transformed entry actual_derived (λ _. refl) darwin_ignores_ids old_safe in
+    subst (λ T. T) (safety_same (new_source config)) promoted

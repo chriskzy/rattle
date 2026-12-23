@@ -639,5 +639,6 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
                     ∙ prepared.registers.saved_simd i lo hi;
                 tpidrro =
                     adjusted.base.tpidrro ∙ returned.keeps_tpidrro ∙ prepared.registers.tpidrro;
+                fpcr = adjusted.base.fpcr ∙ returned.keeps_fpcr ∙ prepared.registers.fpcr;
               })
               bytes (reg 0 omega)

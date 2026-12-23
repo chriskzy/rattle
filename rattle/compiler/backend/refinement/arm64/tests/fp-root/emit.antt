@@ -1,0 +1,24 @@
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ℕ
+from RattleArm64.Decode use encode, decode
+from RattleArm64.Syntax use Instr, fp_un, fsqrt, branch_reg, ret
+from RattleIeee.Float use Format, binary32, binary64
+from std.List use List, [], map, ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+abbrev leaf : Format → List Instr
+leaf f = [ fp_un f fsqrt 0 0, branch_reg ret 30 ]
+abbrev unwrap : Option ℕ → ℕ
+unwrap (some n) = n
+unwrap none = 0
+abbrev roundtrip : Option ℕ → Option Instr
+roundtrip (some n) = decode n
+roundtrip none = none
+pub exact_s : map roundtrip (map encode (leaf binary32)) ≡ map some (leaf binary32)
+exact_s = refl
+pub exact_d : map roundtrip (map encode (leaf binary64)) ≡ map some (leaf binary64)
+exact_d = refl
+pub root_s : List ℕ
+root_s = map unwrap (map encode (leaf binary32))
+pub root_d : List ℕ
+root_d = map unwrap (map encode (leaf binary64))

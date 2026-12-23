@@ -1,0 +1,111 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Future FILE_MMAP ABI guard only. No change to the existing Darwin transition.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌, ◌^◌
+from RattleArm64.Step use Registers
+from RattleDarwinProcess.Dyld use PageProt, prot_none, prot_ro
+from RattleLanguage.Bytes use in_range, range
+from RattleDarwinProcess.LibSystem use map_anon, map_failed, map_private, preserves_aapcs64, prot_of_darwin_flags, write_errno
+from RattleDarwinProcess.MachO use align_up_16k, darwin_page_size, vm_prot_read, vm_prot_write
+from native.Bool use eqb, leb, ltb
+from std.Bool use Bool, false, true, ◌&&◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, ◌≡◌
+
+abbrev pub file_mmap_shape :
+    (hint len prot flags fd offset file_extent : ℕ) → Bool
+file_mmap_shape hint len prot flags fd off extent =
+    eqb hint 0 && ltb 0 len && ltb len (2 ^ 64) && eqb prot vm_prot_read &&
+    eqb flags map_private && ltb fd (2 ^ 31) && ltb off (2 ^ 63) &&
+    eqb (off % darwin_page_size) 0 && leb off extent && leb len (extent - off)
+
+pub actual_ro_protection : prot_of_darwin_flags vm_prot_read ≡ prot_ro
+actual_ro_protection = refl
+pub valid_file_shape : file_mmap_shape 0 128 vm_prot_read map_private 3 16384 16512 ≡ true
+valid_file_shape = refl
+pub refuses_write_flag : file_mmap_shape 0 128 vm_prot_write map_private 3 16384 16512 ≡ false
+refuses_write_flag = refl
+pub refuses_anonymous : file_mmap_shape 0 128 vm_prot_read map_anon 3 16384 16512 ≡ false
+refuses_anonymous = refl
+pub refuses_fd_sentinel : file_mmap_shape 0 128 vm_prot_read map_private map_failed 16384 16512 ≡ false
+refuses_fd_sentinel = refl
+pub refuses_past_bound : file_mmap_shape 0 129 vm_prot_read map_private 3 16384 16512 ≡ false
+refuses_past_bound = refl
+pub refuses_wrong_offset : file_mmap_shape 0 128 vm_prot_read map_private 3 4096 16512 ≡ false
+refuses_wrong_offset = refl
+
+-- An abstract immutable byte view supplied and pinned by a trusted host, not a proof that
+-- MAP_PRIVATE alone supplies a snapshot. The lifetime and backing identity are obligations
+-- of the host adapter; the foreign leaf never receives the descriptor.
+pub record Snapshot : Type 0 where
+  pub fd : ℕ
+  pub extent : ℕ
+  pub bytes : ℕ → ℕ
+  pub byte_values : (i : ℕ) → i < extent → bytes i < 256
+
+pub record ReadOnlyFileMap (snapshot : Snapshot) (base : ℕ)
+    (before after : Registers) (ram_old ram_new : ℕ → ℕ)
+    (perms_old perms_new : ℕ → PageProt) : Type 0 where
+  pub bound_shape :
+    file_mmap_shape (before.x 0) (before.x 1) (before.x 2) (before.x 3)
+      (before.x 4) (before.x 5) snapshot.extent ≡ true
+  pub matching_descriptor : before.x 4 ≡ snapshot.fd
+  pub abi : preserves_aapcs64 before after ≡ true
+  pub result : after.x 0 ≡ base
+  pub alignment : base % darwin_page_size ≡ 0
+  pub nonnull : 0 < base
+  pub address_limit : base + align_up_16k (before.x 1) ≤ 2 ^ 47 - darwin_page_size
+  pub no_replacement : (addr : ℕ) →
+    in_range (range base (align_up_16k (before.x 1))) addr ≡ true → perms_old addr ≡ prot_none
+  pub read_only : (addr : ℕ) →
+    in_range (range base (align_up_16k (before.x 1))) addr ≡ true → perms_new addr ≡ prot_ro
+  pub source_bytes : (i : ℕ) → i < before.x 1 →
+    ram_new (base + i) ≡ snapshot.bytes (before.x 5 + i)
+  pub frame_ram : (addr : ℕ) →
+    in_range (range base (align_up_16k (before.x 1))) addr ≡ false → ram_new addr ≡ ram_old addr
+  pub frame_permissions : (addr : ℕ) →
+    in_range (range base (align_up_16k (before.x 1))) addr ≡ false → perms_new addr ≡ perms_old addr
+
+pub record RefusedFileMap (errno_addr error : ℕ)
+    (before after : Registers) (ram_old ram_new : ℕ → ℕ)
+    (perms_old perms_new : ℕ → PageProt) : Type 0 where
+  pub abi : preserves_aapcs64 before after ≡ true
+  pub sentinel : after.x 0 ≡ map_failed
+  pub reported_errno : ram_new ≡ write_errno errno_addr error ram_old
+  pub mapped_pages_unchanged : perms_new ≡ perms_old
+
+pub file_mapping_cannot_become_writable : {snap : Snapshot} {base : ℕ}
+    {before after : Registers} {ram_old ram_new : ℕ → ℕ}
+    {perms_old perms_new : ℕ → PageProt}
+    (result : ReadOnlyFileMap snap base before after ram_old ram_new perms_old perms_new)
+    (addr : ℕ) → in_range (range base (align_up_16k (before.x 1))) addr ≡ true
+    → (perms_new addr).writable ≡ false
+file_mapping_cannot_become_writable result addr inside =
+    ap (λ (p : PageProt). p.writable) (result.read_only addr inside)
+
+-- Contract for one named synchronous C leaf. Its body is trusted separately.
+-- The third argument is a private four-byte writable stage, not the caller's output.
+-- A loan remains live for the duration; retained pointers, callbacks, threads and host
+-- unmapping must be excluded by the host integration, not inferred from the C declaration.
+pub record TypedReadFfi (base len stage : ℕ) (before after : Registers)
+    (ram_old ram_new : ℕ → ℕ) (perms_old perms_new : ℕ → PageProt) : Type 0 where
+  pub abi : preserves_aapcs64 before after ≡ true
+  pub input_start : base ≤ before.x 0
+  pub input_limit : before.x 0 + before.x 1 ≤ base + len
+  pub nonempty : 0 < before.x 1
+  pub bounded_input : before.x 1 ≤ 64
+  pub stage_arg : before.x 2 ≡ stage
+  pub stage_alignment : stage % 4 ≡ 0
+  pub stage_disjoint : (stage + 4 ≤ base) ⊎ (base + len ≤ stage)
+  pub no_mapping_effect : perms_new ≡ perms_old
+  pub frame_ram : (addr : ℕ) → (addr < stage) ⊎ (stage + 4 ≤ addr) → ram_new addr ≡ ram_old addr
+
+pub foreign_call_cannot_modify_mapped_bytes :
+    {base len stage : ℕ} {before after : Registers} {ram_old ram_new : ℕ → ℕ}
+    {perms_old perms_new : ℕ → PageProt}
+    (effect : TypedReadFfi base len stage before after ram_old ram_new perms_old perms_new)
+    (addr : ℕ) → base ≤ addr → addr < base + len → ram_new addr ≡ ram_old addr
+foreign_call_cannot_modify_mapped_bytes effect addr at_begin before_end =
+    effect.frame_ram addr (elim effect.stage_disjoint [
+      | inl before_mapping ↦ inr (omega only (before_mapping, at_begin))
+      | inr after_mapping ↦ inl (omega only (after_mapping, before_end))
+    ])

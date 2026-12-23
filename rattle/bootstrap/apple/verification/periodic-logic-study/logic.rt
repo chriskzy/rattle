@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+#[unsafe(no_mangle)] pub extern "C" fn a32(x:u32)->u32 {x & 0x33333333u32}
+#[unsafe(no_mangle)] pub extern "C" fn o32(x:u32)->u32 {x | 0x0f0f0f0fu32}
+#[unsafe(no_mangle)] pub extern "C" fn e32(x:u32)->u32 {x ^ 0x55555555u32}
+#[unsafe(no_mangle)] pub extern "C" fn a64(x:u64)->u64 {x & 0x00ff00ff00ff00ffu64}
+#[unsafe(no_mangle)] pub extern "C" fn o64(x:u64)->u64 {x | 0x3333333333333333u64}
+#[unsafe(no_mangle)] pub extern "C" fn e64(x:u64)->u64 {x ^ 0x5555555555555555u64}
+#[unsafe(no_mangle)] pub extern "C" fn sparse(x:u64)->u64 {x & 0x0123456789abcdefu64}
+#[unsafe(no_mangle)] pub extern "C" fn rem8(x:u32)->u64 {(x as u64)%256u64}
+#[unsafe(no_mangle)] pub extern "C" fn rem16(x:u32)->u64 {((x as u64)%65536u64)^255u64}
+#[unsafe(no_mangle)] pub extern "C" fn left_used(x:u64,y:u64)->u64 {let q=x<<4i32;(y|q)^q}
+#[unsafe(no_mangle)] pub extern "C" fn both_used(x:u64)->u64 {let q=x<<4i32;q|q}

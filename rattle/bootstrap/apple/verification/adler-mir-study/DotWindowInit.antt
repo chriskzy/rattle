@@ -1,0 +1,207 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use RattleArm64.Step as S
+use RattleArm64.Simd as Sm
+use AdlerMirStudy.VectorHot as H
+use AdlerMirStudy.PackedFour as F
+use AdlerMirStudy.LaneFour as L
+use AdlerMirStudy.AffineGeneral as A
+use AdlerMirStudy.Lane32 as N
+use AdlerMirStudy.Dot32Hot as W
+use AdlerMirStudy.Dot32Init as J
+use AdlerMirStudy.RevWindow as R
+use AdlerResidencyStudy as M
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌%◌, ◌^◌
+from RattleFunction.Processor use Cpu
+from native.Nat use mod-mod, mod-eq_of_lt
+from std.Bool use false
+from std.Path use refl, ap, sym, ◌∙◌, ◌≡◌
+abbrev r : Cpu S.Registers → ℕ → ℕ
+r c = S.read_gpr_w false c.registers
+abbrev v : Cpu S.Registers → ℕ → ℕ
+v c = c.registers.v
+abbrev m32 : ℕ
+m32 = 2 ^ 32
+abbrev pub const41 : Cpu S.Registers → Cpu S.Registers
+const41 c = H.act 0x52972e26 c
+abbrev pub const42 : Cpu S.Registers → Cpu S.Registers
+const42 c = H.act 0x72ad1926 (const41 c)
+abbrev pub const43 : Cpu S.Registers → Cpu S.Registers
+const43 c = H.act 0x52964187 (const42 c)
+abbrev pub const44 : Cpu S.Registers → Cpu S.Registers
+const44 c = H.act 0x72bcdfa7 (const43 c)
+abbrev pub const45 : Cpu S.Registers → Cpu S.Registers
+const45 c = H.act 0x4e040cd4 (const44 c)
+abbrev pub const46 : Cpu S.Registers → Cpu S.Registers
+const46 c = H.act 0x4e040cf5 (const45 c)
+abbrev pub const4 : Cpu S.Registers → Cpu S.Registers
+const4 = const46
+abbrev pub const161 : Cpu S.Registers → Cpu S.Registers
+const161 c = H.act 0x52817826 c
+abbrev pub const162 : Cpu S.Registers → Cpu S.Registers
+const162 c = H.act 0x72a2bf86 (const161 c)
+abbrev pub const163 : Cpu S.Registers → Cpu S.Registers
+const163 c = H.act 0x5293f607 (const162 c)
+abbrev pub const164 : Cpu S.Registers → Cpu S.Registers
+const164 c = H.act 0x72a1d647 (const163 c)
+abbrev pub const165 : Cpu S.Registers → Cpu S.Registers
+const165 c = H.act 0x4e040cd6 (const164 c)
+abbrev pub const166 : Cpu S.Registers → Cpu S.Registers
+const166 c = H.act 0x4e040cf7 (const165 c)
+abbrev pub const16 : Cpu S.Registers → Cpu S.Registers
+const16 = const166
+abbrev pub make31 : Cpu S.Registers → Cpu S.Registers
+make31 c = H.act 0x4eb71ee3 c
+abbrev pub make32 : Cpu S.Registers → Cpu S.Registers
+make32 c = H.act 0x4eb694e3 (make31 c)
+abbrev pub make3 : Cpu S.Registers → Cpu S.Registers
+make3 = make32
+abbrev pub make61 : Cpu S.Registers → Cpu S.Registers
+make61 c = H.act 0x4eb51ea6 c
+abbrev pub make62 : Cpu S.Registers → Cpu S.Registers
+make62 c = H.act 0x4eb494e6 (make61 c)
+abbrev pub make6 : Cpu S.Registers → Cpu S.Registers
+make6 = make62
+abbrev pub make21 : Cpu S.Registers → Cpu S.Registers
+make21 c = H.act 0x4eb51ea2 c
+abbrev pub make22 : Cpu S.Registers → Cpu S.Registers
+make22 c = H.act 0x4eb49462 (make21 c)
+abbrev pub make2 : Cpu S.Registers → Cpu S.Registers
+make2 = make22
+abbrev pub make51 : Cpu S.Registers → Cpu S.Registers
+make51 c = H.act 0x4eb51ea5 c
+abbrev pub make52 : Cpu S.Registers → Cpu S.Registers
+make52 c = H.act 0x4eb494c5 (make51 c)
+abbrev pub make5 : Cpu S.Registers → Cpu S.Registers
+make5 = make52
+abbrev pub make11 : Cpu S.Registers → Cpu S.Registers
+make11 c = H.act 0x4eb51ea1 c
+abbrev pub make12 : Cpu S.Registers → Cpu S.Registers
+make12 c = H.act 0x4eb49441 (make11 c)
+abbrev pub make1 : Cpu S.Registers → Cpu S.Registers
+make1 = make12
+abbrev pub make41 : Cpu S.Registers → Cpu S.Registers
+make41 c = H.act 0x4eb51ea4 c
+abbrev pub make42 : Cpu S.Registers → Cpu S.Registers
+make42 c = H.act 0x4eb494a4 (make41 c)
+abbrev pub make4 : Cpu S.Registers → Cpu S.Registers
+make4 = make42
+abbrev pub make01 : Cpu S.Registers → Cpu S.Registers
+make01 c = H.act 0x4eb51ea0 c
+abbrev pub make02 : Cpu S.Registers → Cpu S.Registers
+make02 c = H.act 0x4eb49420 (make01 c)
+abbrev pub make0 : Cpu S.Registers → Cpu S.Registers
+make0 = make02
+
+pub back4_pack : (f : F.Four) → F.bound f →
+ Sm.vec_add 32 4 (F.pack (F.dup R.rinc4)) (Sm.vec_mul 32 4 (F.pack f) (F.pack (F.dup R.rmul4))) ≡ F.pack (R.back4 f)
+back4_pack f bf = grind_qf only bf
+
+pub back16_pack : (f : F.Four) → F.bound f →
+ Sm.vec_add 32 4 (F.pack (F.dup R.rinc16)) (Sm.vec_mul 32 4 (F.pack f) (F.pack (F.dup R.rmul16))) ≡ F.pack (R.back16 f)
+back16_pack f bf = grind_qf only bf
+
+pub make3_exact : (c : Cpu S.Registers) (f : F.Four) → F.bound f → v c 7 ≡ F.pack f →
+ v c 22 ≡ F.pack (F.dup R.rmul16) → v c 23 ≡ F.pack (F.dup R.rinc16) →
+ v (make3 c) 3 ≡ F.pack (R.back16 f)
+make3_exact c f bf old mul inc =
+ let res : v (make3 c) 3 ≡ Sm.vec_add 32 4 (F.pack (F.dup R.rinc16)) (Sm.vec_mul 32 4 (F.pack f) (F.pack (F.dup R.rmul16))) % 2 ^ 128 =
+   rw (old,mul,inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (back16_pack f bf) ∙ F.packed_mod (R.back16 f)
+
+pub make6_exact : (c : Cpu S.Registers) (f : F.Four) → F.bound f → v c 7 ≡ F.pack f →
+ v c 20 ≡ F.pack (F.dup R.rmul4) → v c 21 ≡ F.pack (F.dup R.rinc4) →
+ v (make6 c) 6 ≡ F.pack (R.back4 f)
+make6_exact c f bf old mul inc =
+ let res : v (make6 c) 6 ≡ Sm.vec_add 32 4 (F.pack (F.dup R.rinc4)) (Sm.vec_mul 32 4 (F.pack f) (F.pack (F.dup R.rmul4))) % 2 ^ 128 =
+   rw (old,mul,inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (back4_pack f bf) ∙ F.packed_mod (R.back4 f)
+
+pub make2_exact : (c : Cpu S.Registers) (f : F.Four) → F.bound f → v c 3 ≡ F.pack f →
+ v c 20 ≡ F.pack (F.dup R.rmul4) → v c 21 ≡ F.pack (F.dup R.rinc4) →
+ v (make2 c) 2 ≡ F.pack (R.back4 f)
+make2_exact c f bf old mul inc =
+ let res : v (make2 c) 2 ≡ Sm.vec_add 32 4 (F.pack (F.dup R.rinc4)) (Sm.vec_mul 32 4 (F.pack f) (F.pack (F.dup R.rmul4))) % 2 ^ 128 =
+   rw (old,mul,inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (back4_pack f bf) ∙ F.packed_mod (R.back4 f)
+
+pub make5_exact : (c : Cpu S.Registers) (f : F.Four) → F.bound f → v c 6 ≡ F.pack f →
+ v c 20 ≡ F.pack (F.dup R.rmul4) → v c 21 ≡ F.pack (F.dup R.rinc4) →
+ v (make5 c) 5 ≡ F.pack (R.back4 f)
+make5_exact c f bf old mul inc =
+ let res : v (make5 c) 5 ≡ Sm.vec_add 32 4 (F.pack (F.dup R.rinc4)) (Sm.vec_mul 32 4 (F.pack f) (F.pack (F.dup R.rmul4))) % 2 ^ 128 =
+   rw (old,mul,inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (back4_pack f bf) ∙ F.packed_mod (R.back4 f)
+
+pub make1_exact : (c : Cpu S.Registers) (f : F.Four) → F.bound f → v c 2 ≡ F.pack f →
+ v c 20 ≡ F.pack (F.dup R.rmul4) → v c 21 ≡ F.pack (F.dup R.rinc4) →
+ v (make1 c) 1 ≡ F.pack (R.back4 f)
+make1_exact c f bf old mul inc =
+ let res : v (make1 c) 1 ≡ Sm.vec_add 32 4 (F.pack (F.dup R.rinc4)) (Sm.vec_mul 32 4 (F.pack f) (F.pack (F.dup R.rmul4))) % 2 ^ 128 =
+   rw (old,mul,inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (back4_pack f bf) ∙ F.packed_mod (R.back4 f)
+
+pub make4_exact : (c : Cpu S.Registers) (f : F.Four) → F.bound f → v c 5 ≡ F.pack f →
+ v c 20 ≡ F.pack (F.dup R.rmul4) → v c 21 ≡ F.pack (F.dup R.rinc4) →
+ v (make4 c) 4 ≡ F.pack (R.back4 f)
+make4_exact c f bf old mul inc =
+ let res : v (make4 c) 4 ≡ Sm.vec_add 32 4 (F.pack (F.dup R.rinc4)) (Sm.vec_mul 32 4 (F.pack f) (F.pack (F.dup R.rmul4))) % 2 ^ 128 =
+   rw (old,mul,inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (back4_pack f bf) ∙ F.packed_mod (R.back4 f)
+
+pub make0_exact : (c : Cpu S.Registers) (f : F.Four) → F.bound f → v c 1 ≡ F.pack f →
+ v c 20 ≡ F.pack (F.dup R.rmul4) → v c 21 ≡ F.pack (F.dup R.rinc4) →
+ v (make0 c) 0 ≡ F.pack (R.back4 f)
+make0_exact c f bf old mul inc =
+ let res : v (make0 c) 0 ≡ Sm.vec_add 32 4 (F.pack (F.dup R.rinc4)) (Sm.vec_mul 32 4 (F.pack f) (F.pack (F.dup R.rmul4))) % 2 ^ 128 =
+   rw (old,mul,inc) (simp (native.Bits.bit_or_self,mod-mod,F.packed_mod) (grind_qf only)) in
+ res ∙ ap (λ t. t % 2 ^ 128) (back4_pack f bf) ∙ F.packed_mod (R.back4 f)
+abbrev pub init_seed : Cpu S.Registers → Cpu S.Registers
+init_seed c = J.init78 (J.header c)
+abbrev pub setup : Cpu S.Registers → Cpu S.Registers
+setup c = J.constants (make0 (make4 (make1 (make5 (make2 (make6 (make3 (const16 (const4 (init_seed c))))))))))
+pub setup_state : (c : Cpu S.Registers) → W.State (setup c) W.normal (N.initial (r c 0))
+setup_state c =
+ let s = r c 0 in let h = J.header c in
+ let c7 = init_seed c in
+ let x7 : v c7 7 ≡ F.pack (L.window (A.rev 0 s)) =
+   J.init7_window h refl refl ∙ ap (λ t. F.pack (L.window t)) (J.header_seed c ∙ sym (mod-eq_of_lt (M.read32_bound c.registers 0))) in
+ let cbase = const16 (const4 c7) in
+ let c3 = make3 cbase in
+ let x3 : v c3 3 ≡ F.pack (L.window (A.rev 16 s)) =
+   make3_exact cbase (L.window (A.rev 0 s)) (L.window_bound (A.rev 0 s)) x7 refl refl
+   ∙ ap F.pack (R.back16_exact (A.rev 0 s)) ∙ ap (λ t. F.pack (L.window t)) (A.rev_add 16 0 s) in
+ let c6 = make6 c3 in
+ let x6 : v c6 6 ≡ F.pack (L.window (A.rev 4 s)) =
+   make6_exact c3 (L.window (A.rev 0 s)) (L.window_bound (A.rev 0 s)) x7 refl refl
+   ∙ ap F.pack (R.back4_exact (A.rev 0 s)) ∙ ap (λ t. F.pack (L.window t)) (A.rev_add 4 0 s) in
+ let c2 = make2 c6 in
+ let x2 : v c2 2 ≡ F.pack (L.window (A.rev 20 s)) =
+   make2_exact c6 (L.window (A.rev 16 s)) (L.window_bound (A.rev 16 s)) x3 refl refl
+   ∙ ap F.pack (R.back4_exact (A.rev 16 s)) ∙ ap (λ t. F.pack (L.window t)) (A.rev_add 4 16 s) in
+ let c5 = make5 c2 in
+ let x5 : v c5 5 ≡ F.pack (L.window (A.rev 8 s)) =
+   make5_exact c2 (L.window (A.rev 4 s)) (L.window_bound (A.rev 4 s)) x6 refl refl
+   ∙ ap F.pack (R.back4_exact (A.rev 4 s)) ∙ ap (λ t. F.pack (L.window t)) (A.rev_add 4 4 s) in
+ let c1 = make1 c5 in
+ let x1 : v c1 1 ≡ F.pack (L.window (A.rev 24 s)) =
+   make1_exact c5 (L.window (A.rev 20 s)) (L.window_bound (A.rev 20 s)) x2 refl refl
+   ∙ ap F.pack (R.back4_exact (A.rev 20 s)) ∙ ap (λ t. F.pack (L.window t)) (A.rev_add 4 20 s) in
+ let c4 = make4 c1 in
+ let x4 : v c4 4 ≡ F.pack (L.window (A.rev 12 s)) =
+   make4_exact c1 (L.window (A.rev 8 s)) (L.window_bound (A.rev 8 s)) x5 refl refl
+   ∙ ap F.pack (R.back4_exact (A.rev 8 s)) ∙ ap (λ t. F.pack (L.window t)) (A.rev_add 4 8 s) in
+ let c0 = make0 c4 in
+ let x0 : v c0 0 ≡ F.pack (L.window (A.rev 28 s)) =
+   make0_exact c4 (L.window (A.rev 24 s)) (L.window_bound (A.rev 24 s)) x1 refl refl
+   ∙ ap F.pack (R.back4_exact (A.rev 24 s)) ∙ ap (λ t. F.pack (L.window t)) (A.rev_add 4 24 s) in
+ record {
+  x0 = x0 ∙ ap (λ t. F.pack (L.window t)) (sym (A.rev_mod 28 s));
+  x1 = x1 ∙ ap (λ t. F.pack (L.window t)) (sym (A.rev_mod 24 s));
+  x2 = x2 ∙ ap (λ t. F.pack (L.window t)) (sym (A.rev_mod 20 s));
+  x3 = x3 ∙ ap (λ t. F.pack (L.window t)) (sym (A.rev_mod 16 s));
+  x4 = x4 ∙ ap (λ t. F.pack (L.window t)) (sym (A.rev_mod 12 s));
+  x5 = x5 ∙ ap (λ t. F.pack (L.window t)) (sym (A.rev_mod 8 s));
+  x6 = x6 ∙ ap (λ t. F.pack (L.window t)) (sym (A.rev_mod 4 s));
+  x7 = x7 ∙ ap (λ t. F.pack (L.window t)) (sym (A.rev_mod 0 s));
+  t0 = refl;t1 = refl;p0 = refl;p1 = refl;w0 = refl;w1 = refl;mul = refl;inc = refl;ones = refl;weights0 = refl;weights1 = refl;xb = N.window_bound (N.initial s).seed;ab = W.acc_bounds (N.initial s);
+ }

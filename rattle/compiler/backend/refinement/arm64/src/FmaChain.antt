@@ -1,0 +1,150 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Exact local two-FMA residency experiment. Intermediate store is retained.
+-- This is an instruction-sequence proof, not a body-compiler selection.
+from Prim.Native.Nat use ℕ, ◌^◌, ◌<◌, ◌*◌
+from RattleArm64.Syntax use Instr, fp_mul_add, fmadd, load_store_simd, unsigned_off
+from RattleArm64.Step use Registers, exec_instr, all_read, all_write, addr_of_mode, store_value, advance, write_vec
+from RattleArm64.Words use trunc, write_le, read_le, read_write_le_same
+from RattleArm64.Simd use fp_bits, fp_load
+from RattleArm64.FpArithmetic use fused_result
+from RattleArm64.FpFused use fused_after, fused_exact
+from RattleIeee.Float use Format, binary32, binary64
+from RattleFunction.Processor use Rights, Cpu
+from native.Bool use eqb
+from native.Nat use mod-mod
+from std.Bool use true, false
+from std.Option use some, none, Option
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, ◌≡◌, ◌∙◌
+
+abbrev pub width : Format → ℕ
+width binary32 = 4
+width binary64 = 8
+
+abbrev pub spill_i : Format → ℕ → Instr
+spill_i f off = load_store_simd (width f) false (unsigned_off off) 0 0
+abbrev pub reload_i : Format → Instr
+reload_i f = load_store_simd (width f) true (unsigned_off 0) 0 2
+abbrev pub first_i : Format → Instr
+first_i f = fp_mul_add f fmadd 1 2 0 0
+abbrev pub second_spill_i : Format → Instr
+second_spill_i f = fp_mul_add f fmadd 4 2 3 0
+abbrev pub second_live_i : Format → Instr
+second_live_i f = fp_mul_add f fmadd 4 0 3 0
+
+abbrev pub baseline_code : Format → List Instr
+baseline_code f = [ first_i f, spill_i f 0, reload_i f, second_spill_i f, spill_i f 1 ]
+abbrev pub resident_code : Format → List Instr
+resident_code f = [ first_i f, spill_i f 0, second_live_i f, spill_i f 1 ]
+
+abbrev pub at : Format → ℕ → Cpu Registers → ℕ
+at f off cpu = (addr_of_mode (width f) (unsigned_off off) cpu.registers 0).0
+abbrev pub store_after : Format → ℕ → Cpu Registers → Cpu Registers
+store_after f off cpu = record {
+  registers = advance cpu.registers;
+  bytes = write_le (width f) (store_value true (width f) cpu.registers 0) (at f off cpu) cpu.bytes;
+}
+abbrev pub reload_after : Format → Cpu Registers → Cpu Registers
+reload_after f cpu = record cpu {
+  registers = advance (write_vec 2 (read_le (width f) cpu.bytes (at f 0 cpu)) cpu.registers);
+}
+
+pub store_step : (f : Format) (off : ℕ) (rights : Rights) (cpu : Cpu Registers)
+    → all_write rights (at f off cpu) (width f) ≡ true
+    → exec_instr rights (spill_i f off) cpu ≡ some (store_after f off cpu)
+store_step f off rights cpu allowed = rw allowed refl
+
+pub reload_step : (f : Format) (rights : Rights) (cpu : Cpu Registers)
+    → all_read rights (at f 0 cpu) (width f) ≡ true
+    → exec_instr rights (reload_i f) cpu ≡ some (reload_after f cpu)
+reload_step f rights cpu allowed = rw allowed refl
+
+abbrev pub first_store : Format → Cpu Registers → Cpu Registers
+first_store f cpu = store_after f 0 (fused_after f 1 2 0 0 cpu)
+abbrev pub baseline_after : Format → Cpu Registers → Cpu Registers
+baseline_after f cpu = store_after f 1 (fused_after f 4 2 3 0 (reload_after f (first_store f cpu)))
+abbrev pub resident_after : Format → Cpu Registers → Cpu Registers
+resident_after f cpu = store_after f 1 (fused_after f 4 0 3 0 (first_store f cpu))
+
+pub loaded_matches : (f : Format) (cpu : Cpu Registers)
+    → fp_load f ((reload_after f (store_after f 0 cpu)).registers.v 2)
+      ≡ fp_load f ((store_after f 0 cpu).registers.v 0)
+loaded_matches binary32 cpu =
+    let v = cpu.registers.v 0 in
+    let addr = at binary32 0 cpu in
+    let value : read_le 4 ((store_after binary32 0 cpu).bytes) addr ≡ trunc 32 (trunc 32 v) =
+        read_write_le_same 4 (trunc 32 v) addr cpu.bytes in
+    let raw : (reload_after binary32 (store_after binary32 0 cpu)).registers.v 2 ≡ trunc 128 (trunc 32 (trunc 32 v)) =
+        ap (trunc 128) value in
+    rw raw (grind_qf)
+loaded_matches binary64 cpu =
+    let v = cpu.registers.v 0 in
+    let addr = at binary64 0 cpu in
+    let value : read_le 8 ((store_after binary64 0 cpu).bytes) addr ≡ trunc 64 (trunc 64 v) =
+        read_write_le_same 8 (trunc 64 v) addr cpu.bytes in
+    let raw : (reload_after binary64 (store_after binary64 0 cpu)).registers.v 2 ≡ trunc 128 (trunc 64 (trunc 64 v)) =
+        ap (trunc 128) value in
+    rw raw (grind_qf)
+
+pub second_result_same : (f : Format) (cpu : Cpu Registers)
+    → let first = first_store f cpu in
+      let reloaded = reload_after f first in
+      fused_result f (reloaded.registers.v 3) (reloaded.registers.v 4) (reloaded.registers.v 2)
+        ≡ fused_result f (first.registers.v 3) (first.registers.v 4) (first.registers.v 0)
+second_result_same f cpu = rw (loaded_matches f (fused_after f 1 2 0 0 cpu)) refl
+
+-- Both sequences write precisely the same intermediate and final bytes,
+-- produce the same low vector lane and cumulative status, and preserve
+-- input registers. PC and reloaded scratch lane V2 differ, deliberately.
+pub equivalent : (f : Format) (before : Cpu Registers)
+    → let a = baseline_after f before in
+      let b = resident_after f before in
+      (a.bytes ≡ b.bytes)
+      × (a.registers.v 0 ≡ b.registers.v 0)
+      × (a.registers.fpsr ≡ b.registers.fpsr)
+      × (a.registers.fpcr ≡ b.registers.fpcr)
+      × (a.registers.nzcv ≡ b.registers.nzcv)
+      × (a.registers.x ≡ b.registers.x)
+      × (a.registers.sp ≡ b.registers.sp)
+equivalent f before =
+    let eq = second_result_same f before in
+    (rw eq refl, rw eq refl, rw eq refl, refl, refl, refl, refl)
+
+-- Actual instruction execution under readable/writable output-home guards.
+abbrev pub run_instrs : Rights → List Instr → Cpu Registers → Option (Cpu Registers)
+run_instrs _ [] before = some before
+run_instrs rights (i ∷ rest) before = elim (exec_instr rights i before) [
+  | some after ↦ run_instrs rights rest after
+  | none ↦ none
+]
+
+pub baseline_execution : (rights : Rights) (f : Format) (cpu : Cpu Registers)
+    → eqb cpu.registers.fpcr 0 ≡ true
+    → all_write rights (at f 0 cpu) (width f) ≡ true
+    → all_read rights (at f 0 cpu) (width f) ≡ true
+    → all_write rights (at f 1 cpu) (width f) ≡ true
+    → run_instrs rights (baseline_code f) cpu ≡ some (baseline_after f cpu)
+baseline_execution rights f cpu default write0 read0 write1 =
+    let a = fused_after f 1 2 0 0 cpu in
+    let b = store_after f 0 a in
+    let c = reload_after f b in
+    let d = fused_after f 4 2 3 0 c in
+    rw (fused_exact rights f 1 2 0 0 cpu default,
+        store_step f 0 rights a write0,
+        reload_step f rights b read0,
+        fused_exact rights f 4 2 3 0 c default,
+        store_step f 1 rights d write1) refl
+
+pub resident_execution : (rights : Rights) (f : Format) (cpu : Cpu Registers)
+    → eqb cpu.registers.fpcr 0 ≡ true
+    → all_write rights (at f 0 cpu) (width f) ≡ true
+    → all_write rights (at f 1 cpu) (width f) ≡ true
+    → run_instrs rights (resident_code f) cpu ≡ some (resident_after f cpu)
+resident_execution rights f cpu default write0 write1 =
+    let a = fused_after f 1 2 0 0 cpu in
+    let b = store_after f 0 a in
+    let c = fused_after f 4 0 3 0 b in
+    rw (fused_exact rights f 1 2 0 0 cpu default,
+        store_step f 0 rights a write0,
+        fused_exact rights f 4 0 3 0 b default,
+        store_step f 1 rights c write1) refl

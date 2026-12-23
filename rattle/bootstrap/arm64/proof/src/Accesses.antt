@@ -50,7 +50,7 @@ from RattleMini.Simple use evaluate, set_word, simple, sized_place
 from RattleMini.Words use Command
 from RattleMiniArm64Proof.Addressing use memory_step, save_pointer
 from RattleMiniArm64Proof.Invariant use
-    Activation, At, Described, GoalArm64, IsDoneBy, IsFrame, IsOwed, Ready, Scope, encoding_in,
+    Activation, At, Described, GoalArm64, IsDoneBy, IsDoneAt, stable_is_done, IsFrame, IsOwed, Ready, Scope, encoding_in,
     frame_pointer, is_ordered, is_temporary, is_unreachable, rights_in, stack_pointer
 from RattleMiniArm64Proof.Simple use
     access, access_in, address, after_scratch, bounds, faulted, finish, home_is, home_size,
@@ -182,10 +182,11 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
   mod _ {scope : Scope this} {goal : GoalArm64 this} {locals : Locals} {pc : ℕ} {target : Local}
       {home : Home} (listed : this.prepared.plan.home target ≡ some home) {command : Command}
       (rest : Flow → Computation)
-      (next : (changed : Locals) (later : Heap) (s : Cpu Registers)
-        → IsOwed this scope command changed later s
-        → At this goal scope.frames (rest (normally changed)) later pc s)
-      (h : Heap) (cpu : Cpu Registers) (ready : Ready this scope locals h.memory cpu)
+      (h : Heap) (cpu : Cpu Registers)
+      (next : (changed : Locals) (later : Heap)
+        → IsOwed this scope command changed later cpu
+        → At this goal scope.frames (rest (normally changed)) later pc cpu)
+      (ready : Ready this scope locals h.memory cpu)
       (wf : IsWellFormed this.host.setting h.memory cpu.bytes) where
     abbrev caller : Value → Computation
     caller v =
@@ -219,7 +220,7 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
                 ∙ home_size this target home listed in
               rw (found, pure-bind v caller)
                 (finish this scope goal later pc cpu locals target home listed command rest ready wf
-                  (λ changed. next changed later cpu) v
+                  (λ changed. next changed later) v
                   λ typed.
                     let same =
                       sym length ∙ size_of_value c.declarations v home.type home.size typed room in
@@ -323,17 +324,17 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
                   mem frames touched current at
           ]
 
-  pub load_runs : (scope : Scope this) (target : Local) (name : Place) (command : Command)
+  pub load_runs_at : (scope : Scope this) (target : Local) (name : Place) (command : Command)
       → simple this.prepared.context this.prepared.plan this.host.places (assign target (load name))
         ≡ some command
-      → IsDoneBy this scope (assign target (load name)) command
-  load_runs scope target name command compiled goal locals h pc cpu rest ready next cur thread mem
+      → IsDoneAt this scope (assign target (load name)) command
+  load_runs_at scope target name command compiled goal locals h pc cpu rest ready next cur thread mem
         frames touched current at =
       assumes λ valid.
         let wf : IsWellFormed this.host.setting h.memory cpu.bytes = rw (mem, current) at valid.0 in
         let (home, listed, code) = selection this target (load name) command compiled in
         let run =
-          reading {scope = scope} {goal = goal} {locals = locals} {pc = pc} listed rest next h cpu
+          reading {scope = scope} {goal = goal} {locals = locals} {pc = pc} listed rest h cpu next
             ready wf name code in
         let cont = finish_with this.prepared.context (local_types this.prepared.f) locals target in
         run cur
@@ -341,6 +342,13 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
               bind_assoc (run_action (Mir.evaluate c locals (load name))) cont rest)
             at thread)
           mem frames touched current at
+
+  pub load_runs : (scope : Scope this) (target : Local) (name : Place) (command : Command)
+      → simple this.prepared.context this.prepared.plan this.host.places (assign target (load name))
+        ≡ some command
+      → IsDoneBy this scope (assign target (load name)) command
+  load_runs scope target name command compiled =
+      stable_is_done this {statement = assign target (load name)} (load_runs_at scope target name command compiled)
 
   mod _ {scope : Scope this} {locals : Locals} {h : Heap} {cpu : Cpu Registers}
       (ready : Ready this scope locals h.memory cpu)
@@ -553,9 +561,9 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
       {cpu : Cpu Registers} (ready : Ready this scope locals h.memory cpu)
       (wf : IsWellFormed this.host.setting h.memory cpu.bytes) (name : Place) (a : Operand)
       (command : Command) (rest : Flow → Computation)
-      (next : (changed : Locals) (later : Heap) (s : Cpu Registers)
-        → IsOwed this scope command changed later s
-        → At this goal scope.frames (rest (normally changed)) later pc s) where
+      (next : (changed : Locals) (later : Heap)
+        → IsOwed this scope command changed later cpu
+        → At this goal scope.frames (rest (normally changed)) later pc cpu) where
     abbrev ending : Value → Tree (Op ⊕ Call) Flow
     ending _ = pure (normally locals)
 
@@ -592,7 +600,7 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
                 stored {h = h} ready wf pointer layout.size align bytes m public
                   (writes ∙ ap (λ (it : Unit {0} × Memory). done it.1) same) in
               rw (pure-bind unit afterwards, pure-bind (normally locals) rest)
-                (next locals _ cpu (owed m changed)))
+                (next locals _ (owed m changed)))
 
     writing :
         simple this.prepared.context this.prepared.plan this.host.places (store name a)
@@ -854,7 +862,7 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
                             let fits = this.host.places_fit (static_item id) offset located_s in
                             rw has_layout (
                               loads {scope = scope} {goal = goal} {locals = locals} {pc = pc} listed
-                                rest next h cpu ready wf (object word home.type) p layout moves
+                                rest h cpu (λ changed later. next changed later cpu) ready wf (object word home.type) p layout moves
                                 (rw same_c at is_layout)
                                 (λ touched_l.
                                   let now =
@@ -911,11 +919,11 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
                         at before)
                       mem frames touched current at
 
-  pub store_runs : (scope : Scope this) (name : Place) (a : Operand) (command : Command)
+  pub store_runs_at : (scope : Scope this) (name : Place) (a : Operand) (command : Command)
       → simple this.prepared.context this.prepared.plan this.host.places (store name a)
         ≡ some command
-      → IsDoneBy this scope (store name a) command
-  store_runs scope name a command compiled goal locals h pc cpu rest ready next cur thread mem
+      → IsDoneAt this scope (store name a) command
+  store_runs_at scope name a command compiled goal locals h pc cpu rest ready next cur thread mem
         frames touched current at =
       assumes λ valid.
         let wf : IsWellFormed this.host.setting h.memory cpu.bytes = rw (mem, current) at valid.0 in
@@ -926,3 +934,10 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
             (ctx_as_arm64_eq this.prepared.context (on_arm64 this)) refl in
         writing {goal = goal} {pc = pc} {h = h} ready wf name a command rest next compiled cur
           (rw (← equal) at thread) mem frames touched current at
+
+  pub store_runs : (scope : Scope this) (name : Place) (a : Operand) (command : Command)
+      → simple this.prepared.context this.prepared.plan this.host.places (store name a)
+        ≡ some command
+      → IsDoneBy this scope (store name a) command
+  store_runs scope name a command compiled =
+      stable_is_done this {statement = store name a} (store_runs_at scope name a command compiled)

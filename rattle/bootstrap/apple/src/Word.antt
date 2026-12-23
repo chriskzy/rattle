@@ -5,7 +5,7 @@
 -- `omega` and `grind` stay on native ℕ without unfolding `from_bits`.
 
 from Prim.Native.Nat use
-    bit_and, bit_or, bit_xor, max, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+    bit_and, bit_or, bit_xor, log2, max, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Prim.Native.String use String, ◌++◌
 use RattleApple.Arm64 as Arm64
 use RattleApple.Darwin as Darwin
@@ -15,8 +15,8 @@ from RattleIntegers.Integer use
 from RattleIntegers.Proofs.Integer use eq_of_parts, integers, negative_part-mul, positive_part-mul
 from RattleIntegers.Proofs.Modulo use modulo-add, modulo-mul, modulo-sub
 from RattleLanguage.Bits use bit_at, from_places, rotated_right
-from RattleLanguage.Operators use exact, int_binary, wrap
-from RattleLanguage.Options use bind, is_some, only_if, ◌>>=◌
+from RattleLanguage.Operators use exact, int_binary, quotient, wrap
+from RattleLanguage.Options use bind, find, is_some, only_if, ◌>>=◌
 from RattleLanguage.Syntax use
     BinaryOp, IntTy, Ty, UnaryOp, add, bool, div, eq, ge, gt, i128, i16, i32, i64, i8, int, isize,
     le, lt, mul, ne, rem, rotate_left, rotate_right, shl, shr, strict, sub, u128, u16, u32, u64, u8,
@@ -205,8 +205,112 @@ udiv_val_eq _ _ _ = refl
 pub udiv_reg_eq : (a b : ℕ) → 0 < b → cond (eqb b 0) 0 (a / b) ≡ a / b
 udiv_reg_eq a b posb = grind_qf only posb
 
+-- Full u32 range reciprocal quotients. These proofs establish the exact
+-- machine sequence result, including the 64-bit product reduction.
+
+pub udiv3_magic32 : (a : ℕ) → a < 2 ^ 32
+    → (a * 2863311531 % 2 ^ 64) / 2 ^ 33 ≡ a / 3
+udiv3_magic32 a ha =
+    rw (mod-eq_of_lt (omega only ha)) (omega only ha)
+
+pub udiv5_magic32 : (a : ℕ) → a < 2 ^ 32
+    → (a * 3435973837 % 2 ^ 64) / 2 ^ 34 ≡ a / 5
+udiv5_magic32 a ha =
+    rw (mod-eq_of_lt (omega only ha)) (omega only ha)
+
+pub udiv9_magic32 : (a : ℕ) → a < 2 ^ 32
+    → (a * 954437177 % 2 ^ 64) / 2 ^ 33 ≡ a / 9
+udiv9_magic32 a ha =
+    rw (mod-eq_of_lt (omega only ha)) (omega only ha)
+
+pub udiv10_magic32 : (a : ℕ) → a < 2 ^ 32
+    → (a * 3435973837 % 2 ^ 64) / 2 ^ 35 ≡ a / 10
+udiv10_magic32 a ha =
+    rw (mod-eq_of_lt (omega only ha)) (omega only ha)
+
+pub udiv12_magic32 : (a : ℕ) → a < 2 ^ 32
+    → (a * 2863311531 % 2 ^ 64) / 2 ^ 35 ≡ a / 12
+udiv12_magic32 a ha =
+    rw (mod-eq_of_lt (omega only ha)) (omega only ha)
+
+pub udiv13_magic32 : (a : ℕ) → a < 2 ^ 32
+    → (a * 1321528399 % 2 ^ 64) / 2 ^ 34 ≡ a / 13
+udiv13_magic32 a ha =
+    rw (mod-eq_of_lt (omega only ha)) (omega only ha)
+
+pub udiv17_magic32 : (a : ℕ) → a < 2 ^ 32
+    → (a * 4042322161 % 2 ^ 64) / 2 ^ 36 ≡ a / 17
+udiv17_magic32 a ha =
+    rw (mod-eq_of_lt (omega only ha)) (omega only ha)
+
+pub udiv255_magic32 : (a : ℕ) → a < 2 ^ 32
+    → (a * 2155905153 % 2 ^ 64) / 2 ^ 39 ≡ a / 255
+udiv255_magic32 a ha =
+    rw (mod-eq_of_lt (omega only ha)) (omega only ha)
+
+pub udiv257_magic32 : (a : ℕ) → a < 2 ^ 32
+    → (a * 4278255361 % 2 ^ 64) / 2 ^ 40 ≡ a / 257
+udiv257_magic32 a ha =
+    rw (mod-eq_of_lt (omega only ha)) (omega only ha)
+
+pub udiv1000_magic32 : (a : ℕ) → a < 2 ^ 32
+    → (a * 274877907 % 2 ^ 64) / 2 ^ 38 ≡ a / 1000
+udiv1000_magic32 a ha =
+    rw (mod-eq_of_lt (omega only ha)) (omega only ha)
+
+pub udiv65535_magic32 : (a : ℕ) → a < 2 ^ 32
+    → (a * 2147516417 % 2 ^ 64) / 2 ^ 47 ≡ a / 65535
+udiv65535_magic32 a ha =
+    rw (mod-eq_of_lt (omega only ha)) (omega only ha)
+
+abbrev pub magic32_divisors : List ℕ
+magic32_divisors = [ 3, 5, 9, 10, 12, 13, 17, 255, 257, 1000, 65535 ]
+
+abbrev pub magic32 : ℕ → Option (ℕ × ℕ)
+magic32 d =
+    cond (eqb d 3) (some (2863311531, 33)) (
+    cond (eqb d 5) (some (3435973837, 34)) (
+    cond (eqb d 9) (some (954437177, 33)) (
+    cond (eqb d 10) (some (3435973837, 35)) (
+    cond (eqb d 12) (some (2863311531, 35)) (
+    cond (eqb d 13) (some (1321528399, 34)) (
+    cond (eqb d 17) (some (4042322161, 36)) (
+    cond (eqb d 255) (some (2155905153, 39)) (
+    cond (eqb d 257) (some (4278255361, 40)) (
+    cond (eqb d 1000) (some (274877907, 38)) (
+    cond (eqb d 65535) (some (2147516417, 47)) (
+    none)))))))))))
+
 pub urem_val_eq : (a b : ℕ) → 0 < b → pos a %ℤ pos b ≡ pos (a % b)
 urem_val_eq _ _ _ = refl
+
+-- The MIR remainder first requires a valid quotient, even though it
+-- discards that quotient. Prove that the unsigned quotient fits, rather
+-- than asking the remainder result's bound to establish it.
+pub uquotient_strict : (ty : IntTy) (a b : ℕ)
+    → is_apple_unsigned ty ≡ true → a < 2 ^ width ty → 0 < b
+    → quotient strict ty (pos a) (pos b) ≡ some (Value.int ty (pos (a / b)))
+uquotient_strict u8 a b _ ha hb = grind_qf only (ha,hb,div-le_self a b)
+uquotient_strict u16 a b _ ha hb = grind_qf only (ha,hb,div-le_self a b)
+uquotient_strict u32 a b _ ha hb = grind_qf only (ha,hb,div-le_self a b)
+uquotient_strict u64 a b _ ha hb = grind_qf only (ha,hb,div-le_self a b)
+uquotient_strict _ _ _ never _ _ = absurd (false≢true never)
+
+pub uquotient_wrapping : (ty : IntTy) (a b : ℕ)
+    → is_apple_unsigned ty ≡ true → a < 2 ^ width ty → 0 < b
+    → quotient wrapping ty (pos a) (pos b) ≡ some (Value.int ty (pos (a / b)))
+uquotient_wrapping u8 a b _ ha hb = grind_qf only (ha,hb,div-le_self a b)
+uquotient_wrapping u16 a b _ ha hb = grind_qf only (ha,hb,div-le_self a b)
+uquotient_wrapping u32 a b _ ha hb = grind_qf only (ha,hb,div-le_self a b)
+uquotient_wrapping u64 a b _ ha hb = grind_qf only (ha,hb,div-le_self a b)
+uquotient_wrapping _ _ _ never _ _ = absurd (false≢true never)
+
+pub urem_result_mod : (reg b : ℕ) → 0 < b → b ≤ reg → (a : ℕ)
+    → (a % b) % reg ≡ a % b
+urem_result_mod reg b hb fits_b a = mod-eq_of_lt (omega only (mod-lt a hb, fits_b))
+
+pub urem_quotient_mod : (reg a b : ℕ) → a < reg → (a / b) % reg ≡ a / b
+urem_quotient_mod reg a b ha = mod-eq_of_lt (omega only (ha, div-le_self a b))
 
 pub urem_reg_eq : (reg a b : ℕ) → a < reg → 0 < b → (a + reg - a / b * b % reg) % reg ≡ a % b
 urem_reg_eq reg a b ha posb =
@@ -1671,6 +1775,10 @@ signed_mod_reg i32 x _ = native.Nat.mod-mod x (2 ^ 32)
 signed_mod_reg i64 x _ = native.Nat.mod-mod x (2 ^ 64)
 signed_mod_reg _ _ never = absurd (false≢true never)
 
+-- A zero-extended computed W value is already in the X-register range.
+pub mod32_mod64 : (x : ℕ) → x % 2 ^ 32 % 2 ^ 64 ≡ x % 2 ^ 32
+mod32_mod64 x = mod-eq_of_lt (omega only (mod-lt x {m = 2 ^ 32} omega))
+
 pub mod64_mod32 : (x : ℕ) → x % 2 ^ 64 % 2 ^ 32 ≡ x % 2 ^ 32
 mod64_mod32 x =
     let dm : x / 2 ^ 64 * 2 ^ 64 + x % 2 ^ 64 ≡ x = div-add-mod' x (2 ^ 64) in
@@ -3003,6 +3111,9 @@ pub record Hints : Type 0 where
   next : ℕ
   names : ℕ → String
   known : ℕ → Option ℕ
+  -- Reordering a terminal sum for exact MADD must not rewrite other local
+  -- expressions: their range/MIR facts refer to the original operand order.
+  terminal_comm : ℕ → String
   pub depth : ℕ
   pub lets : String
   pub close_lets : String
@@ -3105,6 +3216,7 @@ empty_hints = record {
   next = 0;
   names = number;
   known = λ _. none;
+  terminal_comm = λ _. "";
   depth = 0;
   lets = "";
   close_lets = "";
@@ -3184,6 +3296,16 @@ rebind hints dest kind value = record hints {
   next = suc hints.next;
   names = λ reg. cond (eqb reg dest) (number hints.next) (hints.names reg);
   known = λ reg. cond (eqb reg dest) value (hints.known reg);
+  terminal_comm = λ reg. cond (eqb reg dest) "" (hints.terminal_comm reg);
+}
+
+-- Restore one register's interpretation after a use with a different width.
+abbrev pub restore_reg : Hints → Hints → ℕ → Hints
+restore_reg hints original reg = record hints {
+  kinds = λ r. cond (eqb r reg) (original.kinds r) (hints.kinds r);
+  names = λ r. cond (eqb r reg) (original.names r) (hints.names r);
+  known = λ r. cond (eqb r reg) (original.known r) (hints.known r);
+  terminal_comm = λ r. cond (eqb r reg) (original.terminal_comm r) (hints.terminal_comm r);
 }
 
 abbrev pub copy : Hints → (dest src : ℕ) → Hints
@@ -3191,6 +3313,7 @@ copy hints dest src = record hints {
   kinds = λ reg. cond (eqb reg dest) (hints.kinds src) (hints.kinds reg);
   names = λ reg. cond (eqb reg dest) (hints.names src) (hints.names reg);
   known = λ reg. cond (eqb reg dest) (hints.known src) (hints.known reg);
+  terminal_comm = λ reg. cond (eqb reg dest) (hints.terminal_comm src) (hints.terminal_comm reg);
 }
 
 abbrev pub parallel : Hints → List (ℕ × ℕ) → Hints
@@ -3202,6 +3325,7 @@ parallel hints copies = go copies hints
       kinds = λ reg. cond (eqb reg dest) (hints.kinds src) (current.kinds reg);
       names = λ reg. cond (eqb reg dest) (hints.names src) (current.names reg);
       known = λ reg. cond (eqb reg dest) (hints.known src) (current.known reg);
+      terminal_comm = λ reg. cond (eqb reg dest) (hints.terminal_comm src) (current.terminal_comm reg);
     })
 
 abbrev pub literal : Hints → (dest : ℕ) → ScalarKind → ℕ → Hints
@@ -3383,6 +3507,12 @@ binary hints (k_int ty) op dest left right =
       lets = hints.lets ++ extra ++ binding (k_int ty) i expr bound;
       machine = hints.machine ++ m_laws ++ machine_facts (k_int ty) i;
       mir = hints.mir ++ r_laws ++ mir_facts (k_int ty) i;
+      terminal_comm = λ reg. cond (eqb reg dest)
+        (cond is_narrow "" (elim op [
+          | add strict ↦ ", native.Nat.add_comm " ++ pair
+          | add wrapping ↦ ", native.Nat.add_comm " ++ pair
+          | _ ↦ ""
+        ])) (hints.terminal_comm reg);
     })
 
     symbolic_unsigned : Option Hints
@@ -3459,13 +3589,19 @@ binary hints (k_int ty) op dest left right =
           | rem strict ↦
               step ("N.◌%◌ " ++ pair) "omega" nz
                 (", RattleApple.Word.urem_reg_eq " ++ reg_size_s ++ " " ++ pair ++ " " ++ ba_reg
-                  ++ " nz" ++ i)
-                (", RattleApple.Word.urem_val_eq " ++ pair ++ " nz" ++ i)
+                  ++ " nz" ++ i ++ ", RattleApple.Word.urem_quotient_mod " ++ reg_size_s ++ " " ++ pair ++ " " ++ ba_reg
+                  ++ ", RattleApple.Word.urem_result_mod " ++ reg_size_s ++ " " ++ b
+                  ++ " nz" ++ i ++ " (omega only " ++ bb ++ ")")
+                (", RattleApple.Word.uquotient_strict " ++ name ++ " " ++ pair ++ " refl " ++ ba ++ " nz" ++ i
+                  ++ ", RattleApple.Word.urem_val_eq " ++ pair ++ " nz" ++ i)
           | rem wrapping ↦
               step ("N.◌%◌ " ++ pair) "omega" nz
                 (", RattleApple.Word.urem_reg_eq " ++ reg_size_s ++ " " ++ pair ++ " " ++ ba_reg
-                  ++ " nz" ++ i)
-                (", RattleApple.Word.urem_val_eq " ++ pair ++ " nz" ++ i)
+                  ++ " nz" ++ i ++ ", RattleApple.Word.urem_quotient_mod " ++ reg_size_s ++ " " ++ pair ++ " " ++ ba_reg
+                  ++ ", RattleApple.Word.urem_result_mod " ++ reg_size_s ++ " " ++ b
+                  ++ " nz" ++ i ++ " (omega only " ++ bb ++ ")")
+                (", RattleApple.Word.uquotient_wrapping " ++ name ++ " " ++ pair ++ " refl " ++ ba ++ " nz" ++ i
+                  ++ ", RattleApple.Word.urem_val_eq " ++ pair ++ " nz" ++ i)
           | BinaryOp.min strict ↦
               step ("N.min " ++ pair) "omega" "" (", RattleApple.Word.umin_raw_eq " ++ pair)
                 (", RattleApple.Word.umin_eq " ++ pair)
@@ -3784,6 +3920,114 @@ binary hints (k_int ty) op dest left right =
                   ++ "} omega))")
           | _ ↦ none
         ]
+
+-- A literal in the MIR need not occupy a hardware register. Use a virtual
+-- index outside the architectural register file only as proof-generation
+-- metadata; literal introduces no assertion about physical register contents.
+abbrev pub binary_literal : Hints → ScalarKind → BinaryOp → (dest left value : ℕ) → Option Hints
+binary_literal hints kind op dest left value =
+    elim (binary (literal hints 32 kind value) kind op dest left 32) [
+      | some h ↦ some (restore_reg h hints 32)
+      | none ↦ none
+    ]
+
+-- A low contiguous bitmask is identical to remainder modulo a power of
+-- two. The existing UBFM decoder evaluates the latter exactly.
+abbrev pub low_mask_width : (bits value : ℕ) → Option ℕ
+low_mask_width bits value =
+    let k = log2 (value + 1) in
+    only_if (ltb 0 k && ltb k bits && eqb value (2 ^ k - 1)) k
+
+pub low_mask_mod_eq : (k a : ℕ) → a % 2 ^ k ≡ bit_and a (2 ^ k - 1)
+low_mask_mod_eq k a = sym (bit_and-two-pow-sub-one k a)
+
+abbrev pub binary_low_mask : Hints → ScalarKind → (dest left value : ℕ) → Option Hints
+binary_low_mask hints kind dest left value = do
+    width ← low_mask_width (kind_width kind) value
+    h ← binary_literal hints kind BinaryOp.bit_and dest left value
+    some (record h {
+      machine = h.machine ++ ", RattleApple.Word.low_mask_mod_eq " ++ number width ++ " " ++ reg_expr hints left;
+    })
+
+-- Reuse the standard MIR div/rem facts and append the exact reciprocal
+-- evaluation equality to the machine proof. The literal itself is virtual.
+abbrev pub binary_magic32 : Hints → BinaryOp → (dest left value : ℕ) → Option Hints
+binary_magic32 hints op dest left value = do
+    _ ← magic32 value
+    h ← binary_literal hints (k_int u32) op dest left value
+    let a = reg_expr hints left
+    let ba = "b" ++ hints.names left
+    some (record h {
+      machine = h.machine ++ ", RattleApple.Word.udiv" ++ number value ++ "_magic32 " ++ a ++ " " ++ ba;
+    })
+
+-- The solver certifies this bounded family of fixed powers, with a
+-- hardware SDIV fallback for other divisors including negative values.
+abbrev pub signed_power_shift : (bits value : ℕ) → Option ℕ
+signed_power_shift bits value =
+    find (λ k. ltb k (bits - 1) && eqb (2 ^ k) value)
+      [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 30, 31, 62 ]
+
+-- Signed literal metadata is sign-biased while the machine lemma
+-- equates the raw-bit bias sequence with ordinary SDIV.
+abbrev pub binary_signed_power : Hints → ScalarKind → BinaryOp → (dest left value : ℕ) → Option Hints
+binary_signed_power hints kind op dest left value = do
+    ty ← elim kind [ k_int k ↦ only_if (eqb_IntTy k i32 || eqb_IntTy k i64) k | _ ↦ none ]
+    shift ← signed_power_shift (width ty) value
+    h ← binary_literal hints kind op dest left (2 ^ (width ty - 1) + value)
+    let a = reg_expr hints left
+    let ba = "b" ++ hints.names left
+    let name = int_ty_name ty
+    let wide = cond (eqb (width ty) 64) "std.Bool.true" "std.Bool.false"
+    let variant = cond (ltb 30 shift) "_wide " (" " ++ wide ++ " ")
+    some (record h {
+      machine = h.machine ++ ", RattleApple.Arm64.signed_div" ++ number value ++ "_bias" ++ variant
+        ++ " (RattleApple.Word.raw_signed " ++ name ++ " " ++ a ++ ")"
+        ++ " (RattleApple.Word.raw_signed_lt " ++ name ++ " refl " ++ ba ++ ")";
+    })
+
+pub rotate_zero_eq : (w a : ℕ) → a < 2 ^ w → rotated_right w a 0 ≡ a
+rotate_zero_eq w a ha =
+    from_own_bits w a (λ place. bit_at a ((place + 0) % w))
+      (λ place below. ap (bit_at a) (ap (λ x. x % w) (native.Nat.add-zero place) ∙ mod-eq_of_lt below))
+    ∙ mod-eq_of_lt ha
+
+-- An unsigned low byte/half duplicated into a W register contains both
+-- halves of every narrow rotation. UBFX evaluates the exact rotated
+-- window while preserving all modular truncations of hardware writes.
+pub narrow_rot_window : (w a k : ℕ)
+    → (eqb w 8 || eqb w 16) ≡ true
+    → a < 2 ^ w → k < w
+    → (((a + a * 2 ^ w % 2 ^ 32) % 2 ^ 32) / 2 ^ k % 2 ^ w) % 2 ^ 32
+       ≡ rotated_right w a k
+narrow_rot_window w a k hw ha hk =
+    let product : a * 2 ^ w < 2 ^ 32 = grind_qf only (hw,ha) in
+    let doubled : a + a * 2 ^ w < 2 ^ 32 = grind_qf only (hw,ha) in
+    let result : (a + a * 2 ^ w) / 2 ^ k % 2 ^ w < 2 ^ 32 =
+      grind_qf only (hw, mod-lt ((a + a * 2 ^ w) / 2 ^ k) (two-pow-pos w)) in
+    rw (mod-eq_of_lt product, mod-eq_of_lt doubled, mod-eq_of_lt result, native.Nat.add_comm a (a * 2 ^ w))
+      (sym (rotated_by_window w a k ha (omega only hk)))
+
+-- A shift/rotate literal is unsigned count metadata, independent of the
+-- value's signedness and width. No physical count register is required.
+abbrev pub binary_rotate_literal : Hints → ScalarKind → BinaryOp → (dest left count : ℕ) → Option Hints
+binary_rotate_literal hints kind op dest left count =
+    let ck = k_int (cond (eqb (kind_width kind) 64) u64 u32) in
+    elim (binary (literal hints 32 ck count) kind op dest left 32) [
+      | some h ↦
+        let base = restore_reg h hints 32 in
+        let bits = kind_width kind in
+        let shift : ℕ = elim op [ rotate_left ↦ (bits - count % bits) % bits | _ ↦ count % bits ] in
+        some (record base {
+          machine = base.machine ++ cond (eqb_kind kind (k_int u8) || eqb_kind kind (k_int u16))
+            (cond (eqb shift 0)
+              (", RattleApple.Word.rotate_zero_eq " ++ number bits ++ " " ++ reg_expr hints left ++ " b" ++ hints.names left)
+              (", RattleApple.Word.narrow_rot_window " ++ number bits ++ " " ++ reg_expr hints left
+                ++ " " ++ number shift ++ " refl b" ++ hints.names left ++ " omega")) "";
+        })
+      | none ↦ none
+    ]
+
 
 abbrev pub unary : Hints → ScalarKind → UnaryOp → (dest src : ℕ) → Option Hints
 unary hints k_bool UnaryOp.not dest src =
@@ -4114,7 +4358,10 @@ cast hints from to dest src =
                       lets = hints.lets ++ binding (k_int d) i a "omega";
                       machine =
                           cond (is_some kv) hints.machine
-                            (hints.machine ++ machine_facts (k_int d) i);
+                            (hints.machine
+                              ++ cond (eqb (width s) 32 && eqb (width d) 64)
+                                ", RattleApple.Word.mod32_mod64" ""
+                              ++ machine_facts (k_int d) i);
                       mir = cond (is_some kv) hints.mir (hints.mir ++ mir_facts (k_int d) i);
                     }))
                   (cond (not ss && ds)
@@ -4639,7 +4886,33 @@ proof hints (some (_, reg)) =
     let i = hints.names reg in
     let machine =
       ", simp (native.Bits.zero-bit_or, RattleApple.Word.mod64_mod32, native.Nat.mod-mod"
-      ++ hints.machine ++ ") steps 50000000" in
+      ++ hints.machine ++ hints.terminal_comm reg ++ ") steps 50000000" in
+    hints.lets ++ "(x" ++ i ++ ", b" ++ i ++ machine ++ ", simp (" ++ tree_laws ++ hints.mir
+    ++ ") steps 50000000)" ++ hints.close_lets
+
+pub left_associate_add : (a b c : ℕ) → a + (b + c) ≡ (a + b) + c
+left_associate_add a b c = sym (native.Nat.add_assoc a b c)
+
+-- Explicit latency schedules may reassociate modulo-word sums. Keep the
+-- additional rewrite facts off the ordinary proof generation path.
+pub rotate_dot_terms : (a b c d : ℕ) → ((b + c) + d) + a ≡ ((a + b) + c) + d
+rotate_dot_terms a b c d = omega
+
+abbrev pub dot_rotation_hint : ScalarKind → List ℕ → String
+dot_rotation_hint kind [ a,b,c,d,e,f,g,h ] =
+    let sz = number (2 ^ kind_reg_bits kind) in
+    let value : ℕ → String = λ x. "(N.◌%◌ (initial.x " ++ number x ++ ") " ++ sz ++ ")" in
+    let product : ℕ → ℕ → String = λ x y. "(N.◌*◌ " ++ value x ++ " " ++ value y ++ ")" in
+    ", RattleApple.Word.rotate_dot_terms " ++ product a b ++ " " ++ product c d
+      ++ " " ++ product e f ++ " " ++ product g h
+dot_rotation_hint _ _ = ""
+
+abbrev pub reassociate_proof : Hints → ℕ → String → String
+reassociate_proof hints reg extra =
+    let i = hints.names reg in
+    let machine =
+      ", simp (native.Bits.zero-bit_or, RattleApple.Word.mod64_mod32, native.Nat.mod-mod, native.Nat.mod-add-mod, native.Nat.add-mod-mod, RattleApple.Word.left_associate_add"
+      ++ hints.machine ++ hints.terminal_comm reg ++ extra ++ ") steps 50000000" in
     hints.lets ++ "(x" ++ i ++ ", b" ++ i ++ machine ++ ", simp (" ++ tree_laws ++ hints.mir
     ++ ") steps 50000000)" ++ hints.close_lets
 

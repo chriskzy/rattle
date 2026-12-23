@@ -18,7 +18,7 @@ from RattleLanguage.Operators use binary_value, funnel_value, wide_values, wrap
 from RattleLanguage.Options use bind, only_if, ◌>>=◌
 from RattleLanguage.Syntax use
     BinaryOp, Intrinsic, Ordering, Ty, addr, atomic_load, atomic_store, black_box, can_fetch,
-    compare_exchange, distance, expose_provenance, fence, fetch, funnel_shl, funnel_shr, map_pages,
+    compare_exchange, distance, expose_provenance, fence, fetch, file_map_readonly_request, funnel_shl, funnel_shr, map_pages,
     offset, prefetch, remap_pages, select, spawn, spin_loop, swap, system_call, transmute, u32, u64,
     unit, unmap_pages, wait, wake, wide, with_addr, with_exposed_provenance
 from RattleLanguage.Target use address_space, signed_word, unsigned_word
@@ -32,6 +32,7 @@ from native.List use length
 from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
 
 abbrev pub null : Pointer
 null = record { address = 0; provenance = no_provenance }
@@ -205,7 +206,15 @@ mod _ (context : Context) where
     count ← as_number u32 value
     performs (on_world (wake pointer.address (some count))) λ _. some unit
   -- The result is an `isize`. `Platform.antt` has the rest.
+  intrinsic_action file_map_readonly_request _ = none
   intrinsic_action (system_call name) operands =
       let ty = signed_word context.declarations.target in
       performs (system_call name operands) λ result. some (int ty result)
   intrinsic_action _ _ = none
+
+-- No ordinary memory/world operation or pointer can be returned from the
+-- reserved tag in any context until its separate typed event is integrated.
+pub reserved_file_request_has_no_action :
+    (context : Context) (operands : List Value)
+    → intrinsic_action context file_map_readonly_request operands ≡ none
+reserved_file_request_has_no_action context operands = refl

@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: Apache-2.0
+#[unsafe(no_mangle)]
+pub extern "C" fn f16_normal(input: u16) -> u32 {
+    let x = input as u32;
+    let s = (x & 0x8000) << 16;
+    let f = x & 1023;
+    let e = (x >> 10) & 31;
+    s | ((e + 112) << 23) | (f << 13)
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn f16_special(input: u16) -> u32 {
+    let x = input as u32;
+    let s = (x & 0x8000) << 16;
+    let f = x & 1023;
+    if f == 0 { s | 0x7f800000 } else { s | 0x7fc00000 | (f << 13) }
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn f16_sub0(input: u16) -> u32 {
+    let x = input as u32;
+    let s = (x & 0x8000) << 16;
+    let f = x & 1023;
+    if f >= 512 { s | (112 << 23) | ((f & 511) << 14) } else if f >= 256 { s | (111 << 23) | ((f & 255) << 15) } else { s | (110 << 23) | ((f & 127) << 16) }
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn f16_sub1(input: u16) -> u32 {
+    let x = input as u32;
+    let s = (x & 0x8000) << 16;
+    let f = x & 1023;
+    if f >= 64 { s | (109 << 23) | ((f & 63) << 17) } else if f >= 32 { s | (108 << 23) | ((f & 31) << 18) } else { s | (107 << 23) | ((f & 15) << 19) }
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn f16_sub2(input: u16) -> u32 {
+    let x = input as u32;
+    let s = (x & 0x8000) << 16;
+    let f = x & 1023;
+    if f >= 8 { s | (106 << 23) | ((f & 7) << 20) } else if f >= 4 { s | (105 << 23) | ((f & 3) << 21) } else { s | (104 << 23) | ((f & 1) << 22) }
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn f16_sub3(input: u16) -> u32 {
+    let x = input as u32;
+    let s = (x & 0x8000) << 16;
+    let f = x & 1023;
+    if f == 0 { s } else { s | (103 << 23) | ((f & 0) << 23) }
+}

@@ -1,0 +1,299 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Default FPCR scalar add/sub/multiply/divide, exact result and cumulative FPSR.
+-- ARM detects tininess before rounding and preserves NaN payloads.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌^◌, ◌/◌
+from RattleIeee.Float use Float, Format, binary32, binary64, canonical_nan, fin, inf, nan, is_nan, neg, up, down, emax
+from RattleIeee.Round use round
+use RattleIeee.Arithmetic as IEEE
+from RattleArm64.Simd use fp_load, fp_store
+from RattleFunction.Proofs.Blocks use by_test
+
+from native.Bool use eqb, ltb
+from std.Bool use Bool, beq, cond, true, false, not, ◌&&◌, ◌||◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+pub data Op : Type 0 where
+  plus minus times divide : Op
+
+-- A finite ratio is a magnitude in real-value units, not a rounded result.
+pub data Exact : Type 0 where
+  ratio : (negative : Bool) (numerator denominator : ℕ) → Exact
+  infinite : Bool → Exact
+  dividedByZero : Bool → Exact
+  invalid : Exact
+
+abbrev pub exact_sum : Bool → ℕ → Bool → ℕ → ℕ → Exact
+exact_sum s a t b c =
+    cond (beq s t) (ratio s (a + b) c)
+      (cond (ltb a b) (ratio t (b - a) c) (ratio (s && ltb b a) (a - b) c))
+
+abbrev pub exact_add : Float → Float → Exact
+exact_add (nan _ _ _) _ = invalid
+exact_add (inf s) (nan _ _ _) = invalid
+exact_add (inf s) (inf t) = cond (beq s t) (infinite s) invalid
+exact_add (inf s) (fin _ _ _) = infinite s
+exact_add (fin _ _ _) (nan _ _ _) = invalid
+exact_add (fin _ _ _) (inf t) = infinite t
+exact_add (fin s m e) (fin t n d) =
+    exact_sum s (m * up e * down d) t (n * up d * down e) (down e * down d)
+
+abbrev pub exact_mul : Float → Float → Exact
+exact_mul (nan _ _ _) _ = invalid
+exact_mul (inf _) (nan _ _ _) = invalid
+exact_mul (inf s) (inf t) = infinite (IEEE.unlike s t)
+exact_mul (inf s) (fin t n _) = cond (eqb n 0) invalid (infinite (IEEE.unlike s t))
+exact_mul (fin _ _ _) (nan _ _ _) = invalid
+exact_mul (fin s m _) (inf t) = cond (eqb m 0) invalid (infinite (IEEE.unlike s t))
+exact_mul (fin s m e) (fin t n d) =
+    ratio (IEEE.unlike s t) (m * up e * (n * up d)) (down e * down d)
+
+abbrev pub exact_div : Float → Float → Exact
+exact_div (nan _ _ _) _ = invalid
+exact_div (inf _) (nan _ _ _) = invalid
+exact_div (inf _) (inf _) = invalid
+exact_div (inf s) (fin t _ _) = infinite (IEEE.unlike s t)
+exact_div (fin _ _ _) (nan _ _ _) = invalid
+exact_div (fin s _ _) (inf t) = ratio (IEEE.unlike s t) 0 1
+exact_div (fin s m e) (fin t n d) =
+    cond (eqb n 0) (cond (eqb m 0) invalid (dividedByZero (IEEE.unlike s t)))
+      (ratio (IEEE.unlike s t) (m * up e * down d) (n * up d * down e))
+
+abbrev pub exact_op : Op → Float → Float → Exact
+exact_op plus x y = exact_add x y
+exact_op minus x y = exact_add x (neg y)
+exact_op times x y = exact_mul x y
+exact_op divide x y = exact_div x y
+
+abbrev pub ieee_op : Op → Format → Float → Float → Float
+ieee_op plus = IEEE.add
+ieee_op minus = IEEE.sub
+ieee_op times = IEEE.mul
+ieee_op divide = IEEE.div
+
+-- Default FPCR disables flushing and alternate rounding. An operation on
+-- finite inputs raises overflow and inexact if rounding yields infinity.
+-- Otherwise lost precision is detected by exact cross-multiplication.
+-- For tiny nonzero exact magnitudes, UFC is set only if inexact, even
+-- where rounding crosses the minimum-normal boundary.
+abbrev pub result_of : Format → Exact → Float
+result_of f (ratio s a b) = round f s a b
+result_of _ (infinite s) = inf s
+result_of _ (dividedByZero s) = inf s
+result_of _ invalid = canonical_nan
+
+abbrev pub tiny_before : Format → ℕ → ℕ → Bool
+tiny_before f a b = not (eqb a 0) && ltb (a * 2 ^ (emax f - 1)) b
+
+abbrev pub finite_status : Format → ℕ → ℕ → Float → ℕ
+finite_status _ a b (inf _) = 20
+finite_status f a b (fin _ m e) =
+    let lost = not (eqb (a * down e) (m * up e * b)) in
+    cond lost (cond (tiny_before f a b) 24 16) 0
+finite_status _ _ _ (nan _ _ _) = 1
+
+pub record RoundedResult : Type 0 where
+  pub value : Float
+  pub raised : ℕ
+
+abbrev pub round_with_status : Format → Bool → ℕ → ℕ → RoundedResult
+round_with_status f s a b =
+    let value = round f s a b in
+    record { value = value; raised = finite_status f a b value }
+
+abbrev pub status_of : Format → Exact → ℕ
+status_of f (ratio s a b) = (round_with_status f s a b).raised
+status_of _ (infinite _) = 0
+status_of _ (dividedByZero _) = 2
+status_of _ invalid = 1
+
+-- Model value equals the existing IEEE semantic operator by construction.
+-- The additional exception bits are NOT inferred from canonicalized NaNs.
+pub sum_matches : (f : Format) (s t : Bool) (a b c : ℕ)
+    → result_of f (exact_sum s a t b c) ≡ IEEE.sum f s a t b c
+sum_matches f s t a b c =
+    by_test (beq s t) (λ same. rw same refl)
+      λ diff. rw diff (by_test (ltb a b) (λ small. rw small refl) λ large. rw large refl)
+
+pub add_matches : (f : Format) (x y : Float)
+    → result_of f (exact_add x y) ≡ IEEE.add f x y
+add_matches f (nan _ _ _) y = refl
+add_matches f (inf s) (nan _ _ _) = refl
+add_matches f (inf s) (inf t) =
+    by_test (beq s t) (λ same. rw same refl) λ diff. rw diff refl
+add_matches f (inf s) (fin t n d) = refl
+add_matches f (fin s m e) (nan _ _ _) = refl
+add_matches f (fin s m e) (inf t) = refl
+add_matches f (fin s m e) (fin t n d) = sum_matches f s t _ _ _
+
+pub mul_matches : (f : Format) (x y : Float)
+    → result_of f (exact_mul x y) ≡ IEEE.mul f x y
+mul_matches f (nan _ _ _) y = refl
+mul_matches f (inf s) (nan _ _ _) = refl
+mul_matches f (inf s) (inf t) = refl
+mul_matches f (inf s) (fin t n d) =
+    by_test (eqb n 0) (λ zero. rw zero refl) λ nonzero. rw nonzero refl
+mul_matches f (fin s m e) (nan _ _ _) = refl
+mul_matches f (fin s m e) (inf t) =
+    by_test (eqb m 0) (λ zero. rw zero refl) λ nonzero. rw nonzero refl
+mul_matches f (fin s m e) (fin t n d) = refl
+
+pub div_matches : (f : Format) (x y : Float)
+    → result_of f (exact_div x y) ≡ IEEE.div f x y
+div_matches f (nan _ _ _) y = refl
+div_matches f (inf s) (nan _ _ _) = refl
+div_matches f (inf s) (inf t) = refl
+div_matches f (inf s) (fin t n d) = refl
+div_matches f (fin s m e) (nan _ _ _) = refl
+div_matches binary32 (fin s m e) (inf t) = refl
+div_matches binary64 (fin s m e) (inf t) = refl
+div_matches f (fin s m e) (fin t n d) =
+    by_test (eqb n 0)
+      (λ zero. rw zero (by_test (eqb m 0) (λ both. rw both refl) λ nonzero. rw nonzero refl))
+      λ nonzero. rw nonzero refl
+
+pub exact_matches : (op : Op) (f : Format) (x y : Float)
+    → result_of f (exact_op op x y) ≡ ieee_op op f x y
+exact_matches plus f x y = add_matches f x y
+exact_matches minus f x y = add_matches f x (neg y)
+exact_matches times f x y = mul_matches f x y
+exact_matches divide f x y = div_matches f x y
+
+-- ARM default FPProcessNaNs: first signalling operand, then first quiet
+-- operand. Subtraction does not alter a selected NaN's sign or payload.
+abbrev pub signalling : Float → Bool
+signalling (nan _ false _) = true
+signalling _ = false
+abbrev pub selected_nan : Float → Float → Option Float
+selected_nan (nan s false p) _ = some (nan s true p)
+selected_nan _ (nan s false p) = some (nan s true p)
+selected_nan (nan s true p) _ = some (nan s true p)
+selected_nan _ (nan s true p) = some (nan s true p)
+selected_nan _ _ = none
+
+pub record Result : Type 0 where
+  pub bits : ℕ
+  pub raised : ℕ
+
+abbrev pub binary_result : Op → Format → ℕ → ℕ → Result
+binary_result op f a b =
+    let x = fp_load f a in
+    let y = fp_load f b in
+    elim (selected_nan x y) [
+      | some quiet ↦ record { bits = fp_store f quiet; raised = cond (signalling x || signalling y) 1 0 }
+      | none ↦ let exact = exact_op op x y in
+               record { bits = fp_store f (result_of f exact); raised = status_of f exact }
+    ]
+
+pub no_nan_selected : (x y : Float) → is_nan x ≡ false → is_nan y ≡ false → selected_nan x y ≡ none
+no_nan_selected (nan _ _ _) _ never _ = absurd (cc only never)
+no_nan_selected _ (nan _ _ _) _ never = absurd (cc only never)
+no_nan_selected (fin _ _ _) (fin _ _ _) _ _ = refl
+no_nan_selected (inf _) (fin _ _ _) _ _ = refl
+no_nan_selected (fin _ _ _) (inf _) _ _ = refl
+no_nan_selected (inf _) (inf _) _ _ = refl
+
+pub binary_matches : (op : Op) (f : Format) (a b : ℕ)
+    → is_nan (fp_load f a) ≡ false → is_nan (fp_load f b) ≡ false
+    → (binary_result op f a b).bits ≡ fp_store f (ieee_op op f (fp_load f a) (fp_load f b))
+binary_matches op f a b x y = rw (no_nan_selected (fp_load f a) (fp_load f b) x y, exact_matches op f (fp_load f a) (fp_load f b)) refl
+
+
+-- FCVT S,D with default FPCR. The quiet bit is stored separately by
+-- Float; shrinking the payload by 29 retains its high 22 bits.
+abbrev pub narrow_float : Float → Result
+narrow_float value = elim value [
+  | nan s q p ↦ record { bits = fp_store binary32 (nan s true (p / 2 ^ 29)); raised = cond q 0 1 }
+  | inf s ↦ record { bits = fp_store binary32 (inf s); raised = 0 }
+  | fin s m e ↦ let rounded = round_with_status binary32 s (m * up e) (down e) in
+                record { bits = fp_store binary32 rounded.value; raised = rounded.raised }
+]
+
+abbrev pub narrow_result : ℕ → Result
+narrow_result raw = narrow_float (fp_load binary64 raw)
+
+
+-- Positive finite in-format inputs have a square root between min-normal
+-- and max-finite. Inexactness is determined by squaring the rounded
+-- magnitude as an exact rational, not by floating comparison.
+abbrev pub root_status : Float → Float → ℕ
+root_status (nan _ q _) _ = cond q 0 1
+root_status _ (nan _ _ _) = 1
+root_status (fin _ m e) (fin _ n d) =
+    cond (eqb (m * up e * (down d * down d)) (n * n * (up d * up d) * down e)) 0 16
+root_status _ _ = 0
+
+abbrev pub root_float : Format → Float → Result
+root_float f (nan s q p) =
+    record {bits = fp_store f (nan s true p); raised = cond q 0 1}
+root_float f value =
+    let out = IEEE.sqrt f value in
+    record {bits = fp_store f out; raised = root_status value out}
+
+abbrev pub root_result : Format → ℕ → Result
+root_result f raw = root_float f (fp_load f raw)
+
+
+-- Explicit a*b+c, one rounding. ARM processes addend first for NaN priority.
+-- A quiet NaN addend does not suppress invalid zero-times-infinity.
+abbrev pub invalid_product : Float → Float → Bool
+invalid_product (inf _) (fin _ n _) = eqb n 0
+invalid_product (fin _ m _) (inf _) = eqb m 0
+invalid_product _ _ = false
+
+abbrev pub exact_fused : Float → Float → Float → Exact
+exact_fused (nan _ _ _) _ _ = invalid
+exact_fused (inf s) y z = elim (exact_mul (inf s) y) [
+  | infinite sign ↦ exact_add (inf sign) z
+  | _ ↦ invalid
+]
+exact_fused (fin _ _ _) (nan _ _ _) _ = invalid
+exact_fused (fin s m e) (inf t) z = elim (exact_mul (fin s m e) (inf t)) [
+  | infinite sign ↦ exact_add (inf sign) z
+  | _ ↦ invalid
+]
+exact_fused (fin _ _ _) (fin _ _ _) (nan _ _ _) = invalid
+exact_fused (fin _ _ _) (fin _ _ _) (inf t) = infinite t
+exact_fused (fin s m e) (fin t n d) (fin u k g) =
+    exact_sum (IEEE.unlike s t) (m * up e * (n * up d) * down g)
+        u (k * up g * (down e * down d)) (down e * down d * down g)
+
+pub fused_matches : (f : Format) (a b c : Float)
+    → result_of f (exact_fused a b c) ≡ IEEE.mul_add f a b c
+fused_matches f (nan _ _ _) b c = refl
+fused_matches f (inf s) (nan _ _ _) c = add_matches f canonical_nan c
+fused_matches f (inf s) (inf t) c = add_matches f (inf (IEEE.unlike s t)) c
+fused_matches f (inf s) (fin t n d) c =
+    by_test (eqb n 0) (λ zero. rw zero (add_matches f canonical_nan c))
+      λ nonzero. rw nonzero (add_matches f (inf (IEEE.unlike s t)) c)
+fused_matches f (fin _ _ _) (nan _ _ _) c = refl
+fused_matches f (fin s m e) (inf t) c =
+    by_test (eqb m 0) (λ zero. rw zero (add_matches f canonical_nan c))
+      λ nonzero. rw nonzero (add_matches f (inf (IEEE.unlike s t)) c)
+fused_matches f (fin _ _ _) (fin _ _ _) (nan _ _ _) = refl
+fused_matches f (fin _ _ _) (fin _ _ _) (inf t) = refl
+fused_matches f (fin s m e) (fin t n d) (fin u k g) =
+    sum_matches f (IEEE.unlike s t) u _ _ _
+
+abbrev pub selected_fused_nan : Float → Float → Float → Option Float
+selected_fused_nan (nan s false p) _ _ = some (nan s true p)
+selected_fused_nan _ (nan s false p) _ = some (nan s true p)
+selected_fused_nan _ _ (nan s false p) = some (nan s true p)
+selected_fused_nan (nan s true p) _ _ = some (nan s true p)
+selected_fused_nan _ (nan s true p) _ = some (nan s true p)
+selected_fused_nan _ _ (nan s true p) = some (nan s true p)
+selected_fused_nan _ _ _ = none
+
+abbrev pub fused_float : Format → Float → Float → Float → Result
+fused_float f a b c =
+    let signal = signalling c || signalling a || signalling b in
+    let exact = exact_fused a b c in
+    cond (not signal && invalid_product a b)
+      (record {bits = fp_store f canonical_nan; raised = 1})
+      (elim (selected_fused_nan c a b) [
+        | some quiet ↦ record {bits = fp_store f quiet; raised = cond signal 1 0}
+        | none ↦ record {bits = fp_store f (result_of f exact); raised = status_of f exact}
+      ])
+
+abbrev pub fused_result : Format → ℕ → ℕ → ℕ → Result
+fused_result f a b c = fused_float f (fp_load f a) (fp_load f b) (fp_load f c)

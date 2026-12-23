@@ -1,0 +1,198 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Scoped effect of packed SCVTF/UCVTF at default FPCR. The entire
+-- architectural after-state is explicit: unlike a GPR-only instruction,
+-- this cast changes a vector register and can set FPSR.IXC.
+from Prim.Native.Nat use bit_or, ℕ, suc, zero
+from RattleArm64.Step use Registers, exec_instr, advance, write_vec, all_read, all_write, store_value, addr_of_mode
+from RattleArm64.Syntax use vec_icvtf32, load_store_simd, unsigned_off
+from RattleArm64.Words use read_le, write_le, trunc, to_signed
+from RattleArm64.Simd use vec_icvtf32 as cast_lanes, inexact_i32_f32, scvtf, ucvtf, pack_lanes
+from RattleFunction.Processor use Cpu, Rights
+from native.Bool use eqb
+from std.Bool use Bool, cond, true, false
+from std.Option use some, none
+from std.List use [], ◌∷◌
+from std.Path use refl, ◌∙◌, ◌≡◌
+from RattleIeee.Float use Format, binary32, is_nan
+from RattleIeee.Round use units, odd
+from RattleIeee.Convert use of_int
+from RattleIeee.Bits use to_bits
+from RattleLanguage.Syntax use strict, i32, u32, Ty
+from RattleLanguage.Value use int, float
+from RattleLanguage.Operators use rounded_value
+from RattleIntegers.Integer use pos, negsuc, ℤ
+from RattleFunction.Proofs.Blocks use by_test
+from native.Bool use ltb
+from native.Nat use mod-mod
+from Prim.Native.Nat use ◌*◌, ◌^◌, ◌+◌, ◌/◌
+from RattleIeee.Float use low, emax, prec
+abbrev pub fp_after : Bool → ℕ → ℕ → Cpu Registers → Cpu Registers
+fp_after signed rn rd before =
+  let r = before.registers in
+  let lanes = r.v rn in
+  record before { registers = advance
+    (write_vec rd (cast_lanes signed lanes)
+      (record r { fpsr = cond (inexact_i32_f32 signed lanes) (bit_or r.fpsr 16) r.fpsr })) }
+
+pub packed_cast_exact_state : (rights : Rights) (signed : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → eqb before.registers.fpcr 0 ≡ true
+    → exec_instr rights (vec_icvtf32 signed rn rd) before ≡ some (fp_after signed rn rd before)
+packed_cast_exact_state rights signed rn rd before default = rw default refl
+
+pub packed_cast_rejects_other_rounding : (rights : Rights) (signed : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → eqb before.registers.fpcr 0 ≡ false
+    → exec_instr rights (vec_icvtf32 signed rn rd) before ≡ none
+packed_cast_rejects_other_rounding rights signed rn rd before other = rw other refl
+
+pub packed_cast_keeps_other_vector : (signed : Bool) (rn rd other : ℕ) (before : Cpu Registers)
+    → eqb other rd ≡ false
+    → (fp_after signed rn rd before).registers.v other ≡ before.registers.v other
+packed_cast_keeps_other_vector signed rn rd other before distinct = rw distinct refl
+
+pub packed_cast_keeps_gpr : (signed : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → (fp_after signed rn rd before).registers.x ≡ before.registers.x
+packed_cast_keeps_gpr _ _ _ _ = refl
+
+pub packed_cast_keeps_memory : (signed : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → (fp_after signed rn rd before).bytes ≡ before.bytes
+packed_cast_keeps_memory _ _ _ _ = refl
+
+pub packed_cast_keeps_fpcr : (signed : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → (fp_after signed rn rd before).registers.fpcr ≡ before.registers.fpcr
+packed_cast_keeps_fpcr _ _ _ _ = refl
+
+pub packed_cast_keeps_stack : (signed : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → (fp_after signed rn rd before).registers.sp ≡ before.registers.sp
+packed_cast_keeps_stack _ _ _ _ = refl
+
+pub packed_cast_keeps_thread_pointer : (signed : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → (fp_after signed rn rd before).registers.tpidrro ≡ before.registers.tpidrro
+packed_cast_keeps_thread_pointer _ _ _ _ = refl
+
+pub packed_cast_keeps_nzcv : (signed : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → (fp_after signed rn rd before).registers.nzcv ≡ before.registers.nzcv
+packed_cast_keeps_nzcv _ _ _ _ = refl
+
+pub packed_cast_keeps_exclusive : (signed : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → (fp_after signed rn rd before).registers.exclusive ≡ before.registers.exclusive
+packed_cast_keeps_exclusive _ _ _ _ = refl
+
+pub packed_cast_updates_fpsr : (signed : Bool) (rn rd : ℕ) (before : Cpu Registers)
+    → (fp_after signed rn rd before).registers.fpsr ≡
+        cond (inexact_i32_f32 signed (before.registers.v rn)) (bit_or before.registers.fpsr 16) before.registers.fpsr
+packed_cast_updates_fpsr _ _ _ _ = refl
+
+-- Composition for two casts using one scratch V register. This does not
+-- establish a call ABI or license clobbering vector state outside that scope.
+pub two_casts_keep_other_vector :
+    (a b : Bool) (ra rb scratch other : ℕ) (before : Cpu Registers)
+    → eqb other scratch ≡ false
+    → (fp_after b rb scratch (fp_after a ra scratch before)).registers.v other ≡ before.registers.v other
+two_casts_keep_other_vector a b ra rb scratch other before distinct =
+    packed_cast_keeps_other_vector b rb scratch other (fp_after a ra scratch before) distinct
+    ∙ packed_cast_keeps_other_vector a ra scratch other before distinct
+
+-- The native kernel used by the test fixture has pointers in X0 and X1.
+-- It loads the entire source before writing the result, including when the
+-- buffers overlap. No additional register or memory access is allowed.
+abbrev pub packed_load : Cpu Registers → Cpu Registers
+packed_load before = record before {
+  registers = advance (write_vec 0 (read_le 16 before.bytes (addr_of_mode 16 (unsigned_off 0) before.registers 0).0) before.registers);
+}
+
+abbrev pub packed_store : Cpu Registers → Cpu Registers
+packed_store before = record {
+  registers = advance before.registers;
+  bytes = write_le 16 (store_value true 16 before.registers 0)
+      (addr_of_mode 16 (unsigned_off 0) before.registers 1).0 before.bytes;
+}
+
+pub packed_load_step : (rights : Rights) (before : Cpu Registers)
+    → all_read rights (addr_of_mode 16 (unsigned_off 0) before.registers 0).0 16 ≡ true
+    → exec_instr rights (load_store_simd 16 true (unsigned_off 0) 0 0) before ≡ some (packed_load before)
+packed_load_step rights before allowed = rw allowed refl
+
+pub packed_store_step : (rights : Rights) (before : Cpu Registers)
+    → all_write rights (addr_of_mode 16 (unsigned_off 0) before.registers 1).0 16 ≡ true
+    → exec_instr rights (load_store_simd 16 false (unsigned_off 0) 1 0) before ≡ some (packed_store before)
+packed_store_step rights before allowed = rw allowed refl
+
+pub packed_load_rejects : (rights : Rights) (before : Cpu Registers)
+    → all_read rights (addr_of_mode 16 (unsigned_off 0) before.registers 0).0 16 ≡ false
+    → exec_instr rights (load_store_simd 16 true (unsigned_off 0) 0 0) before ≡ none
+packed_load_rejects rights before denied = rw denied refl
+
+pub packed_store_rejects : (rights : Rights) (before : Cpu Registers)
+    → all_write rights (addr_of_mode 16 (unsigned_off 0) before.registers 1).0 16 ≡ false
+    → exec_instr rights (load_store_simd 16 false (unsigned_off 0) 1 0) before ≡ none
+packed_store_rejects rights before denied = rw denied refl
+
+pub packed_kernel_steps : (rights : Rights) (signed : Bool) (before : Cpu Registers)
+    → eqb before.registers.fpcr 0 ≡ true
+    → all_read rights (addr_of_mode 16 (unsigned_off 0) before.registers 0).0 16 ≡ true
+    → all_write rights (addr_of_mode 16 (unsigned_off 0) before.registers 1).0 16 ≡ true
+    → (exec_instr rights (load_store_simd 16 true (unsigned_off 0) 0 0) before ≡ some (packed_load before))
+      × (exec_instr rights (vec_icvtf32 signed 0 0) (packed_load before) ≡ some (fp_after signed 0 0 (packed_load before)))
+      × (exec_instr rights (load_store_simd 16 false (unsigned_off 0) 1 0) (fp_after signed 0 0 (packed_load before))
+          ≡ some (packed_store (fp_after signed 0 0 (packed_load before))))
+packed_kernel_steps rights signed before default can_read can_write =
+    (packed_load_step rights before can_read,
+      packed_cast_exact_state rights signed 0 0 (packed_load before) default,
+      packed_store_step rights (fp_after signed 0 0 (packed_load before)) can_write)
+
+pub packed_kernel_snapshot : (signed : Bool) (before : Cpu Registers)
+    → (packed_store (fp_after signed 0 0 (packed_load before))).bytes ≡
+      write_le 16 (store_value true 16 (fp_after signed 0 0 (packed_load before)).registers 0)
+        (addr_of_mode 16 (unsigned_off 0) before.registers 1).0 before.bytes
+packed_kernel_snapshot _ _ = refl
+
+-- MIR strict integer rounding uses the same IEEE conversion as SCVTF.
+-- Integer-to-float conversion does not produce NaN, even for a huge integer.
+pub odd_not_nan : (d : ℕ) (sign : Bool) (q k l : ℕ) → is_nan (odd d sign q k l) ≡ false
+odd_not_nan d sign zero k l = refl
+odd_not_nan d sign (suc q) k l = refl
+
+pub units_not_nan : (fmt : Format) (sign : Bool) (q k : ℕ) → is_nan (units fmt sign q k) ≡ false
+units_not_nan fmt sign q k =
+    by_test (ltb (q * 2 ^ k) (2 ^ (low fmt + suc (emax fmt))))
+      (λ small. rw small (odd_not_nan (suc (prec fmt)) sign q k (low fmt)))
+      (λ large. rw large refl)
+
+pub int_round_not_nan : (a : ℤ) → is_nan (of_int binary32 a) ≡ false
+int_round_not_nan (pos n) = units_not_nan binary32 false _ _
+int_round_not_nan (negsuc n) = units_not_nan binary32 true _ _
+
+pub mir_signed_conversion : (bits : ℕ)
+    → (out : ℕ) ×
+      (rounded_value strict (Ty.float binary32) (int i32 (to_signed 32 bits)) ≡ some (float binary32 out))
+      × (scvtf 32 binary32 bits ≡ trunc 32 out)
+mir_signed_conversion bits =
+    let value = of_int binary32 (to_signed 32 bits) in
+    (to_bits binary32 value, rw (int_round_not_nan (to_signed 32 bits)) refl, refl)
+
+pub mir_unsigned_conversion : (bits : ℕ)
+    → (out : ℕ) ×
+      (rounded_value strict (Ty.float binary32) (int u32 (pos (trunc 32 bits))) ≡ some (float binary32 out))
+      × (ucvtf 32 binary32 bits ≡ trunc 32 out)
+mir_unsigned_conversion bits =
+    let value = of_int binary32 (pos (trunc 32 bits)) in
+    (to_bits binary32 value, rw (int_round_not_nan (pos (trunc 32 bits))) refl, refl)
+
+-- Expose every source MIR value and the resulting packed machine bits.
+-- Division is written recursively in lane_input's uses here, exactly like
+-- unpack_lanes. pack_lanes truncates each result to its 32-bit memory field.
+pub mir_four_signed : (vec : ℕ)
+    → (a b c d : ℕ) ×
+      (rounded_value strict (Ty.float binary32) (int i32 (to_signed 32 (trunc 32 vec))) ≡ some (float binary32 a))
+      × (rounded_value strict (Ty.float binary32) (int i32 (to_signed 32 (trunc 32 (vec / 2 ^ 32)))) ≡ some (float binary32 b))
+      × (rounded_value strict (Ty.float binary32) (int i32 (to_signed 32 (trunc 32 (vec / 2 ^ 32 / 2 ^ 32)))) ≡ some (float binary32 c))
+      × (rounded_value strict (Ty.float binary32) (int i32 (to_signed 32 (trunc 32 (vec / 2 ^ 32 / 2 ^ 32 / 2 ^ 32)))) ≡ some (float binary32 d))
+      × (cast_lanes true vec ≡ pack_lanes 32 [ a, b, c, d ])
+mir_four_signed vec =
+    let (a, pa, ea) = mir_signed_conversion (trunc 32 vec) in
+    let (b, pb, eb) = mir_signed_conversion (trunc 32 (vec / 2 ^ 32)) in
+    let (c, pc, ec) = mir_signed_conversion (trunc 32 (vec / 2 ^ 32 / 2 ^ 32)) in
+    let (d, pd, ed) = mir_signed_conversion (trunc 32 (vec / 2 ^ 32 / 2 ^ 32 / 2 ^ 32)) in
+    (a, b, c, d, pa, pb, pc, pd, rw (ea, eb, ec, ed, mod-mod a (2 ^ 32), mod-mod b (2 ^ 32), mod-mod c (2 ^ 32), mod-mod d (2 ^ 32)) refl)

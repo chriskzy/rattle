@@ -1,0 +1,580 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Qualification of the bounded two-buffer preadv path. The independent
+-- Linux-parser reference and actual Darwin row are proved equivalent;
+-- unqualified vector and arbitrary FFI calls remain refused.
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌%◌, ◌^◌, ◌<◌, ◌≤◌
+use RattleLinux.Vectored as V
+use RattleDarwin.PairRead as PR
+use RattleDarwinProcess.LibSystem as D
+from RattleDarwin.SystemCalls use darwin_row, darwin_calls, empty_buffer, max_iosize
+from RattleDarwin.Proofs use same_fp_addrs
+from RattleArm64.Memory use Arm64Memory, empty_arm64_memory
+from RattleArm64.Step use Registers, all_read, all_write
+from RattleArm64.Words use trunc, empty_flags, write_le, read_le
+from RattleFunction.Processor use Rights, plain
+from RattleFunction.Agreement use Encodes
+from RattleDenotation.Platform use Buffer, Footprint, Exchange, OpenCall, SystemCall
+from RattleIntegers.Integer use ℤ, pos, negsuc
+from RattleLanguage.Bytes use Bytes, Range, range, overwrite, digits, read_digits, in_range, from_offset, byte_number, read_provenance
+from RattleLanguage.Options use all, only_if, bind, ◌>>=◌
+from RattleLanguage.Syntax use u32, u64
+from RattleLanguage.Target use apple_arm64
+from RattleMachine.World use World, start_call, fill_buffers
+from RattleMachine.History use empty_history
+from RattleMemory.Memory use Memory, pages, new_block, Block, pointer_into, load_bytes
+from RattleMemory.Result use Result, done, undefined, impossible
+from RattleLanguage.Value use Provenance, Pointer, Value, ptr, int, byte, no_provenance, uninit
+from native.Bool use eqb, ltb, leb
+from native.List use length
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use refl, subst, ◌≡◌
+
+abbrev pub buffer_shape : Buffer → Bool
+buffer_shape b = ltb 0 b.start.address && ltb 0 b.size && leb b.size max_iosize && leb (b.start.address + b.size) (2 ^ 64)
+
+abbrev pub separate : Buffer → Buffer → Bool
+separate a b = V.is_before a b || V.is_before b a
+
+abbrev pub pair_shape : (fd offset : ℕ) → (descriptors a b : Buffer) → Bool
+pair_shape fd offset descriptors a b =
+  ltb fd (2 ^ 31) && ltb offset (2 ^ 63) && ltb 0 descriptors.start.address &&
+  eqb descriptors.size 32 && eqb (descriptors.start.address % 8) 0 &&
+  leb (descriptors.start.address + 32) (2 ^ 64) && buffer_shape a && buffer_shape b &&
+  separate descriptors a && separate descriptors b && separate a b &&
+  leb (a.size + b.size) max_iosize && leb (offset + a.size + b.size) (2 ^ 63 - 1)
+
+pub pair_bounded : (fd off : ℕ) (list a b : Buffer) → pair_shape fd off list a b ≡ true
+  → (0 < a.size) × (0 < b.size) × (a.size + b.size ≤ max_iosize) ×
+    (off + a.size + b.size < 2 ^ 63)
+pair_bounded fd off list a b valid = grind_qf only valid
+
+pub pair_no_alias : (fd off : ℕ) (list a b : Buffer) → pair_shape fd off list a b ≡ true
+  → (separate list a ≡ true) × (separate list b ≡ true) × (separate a b ≡ true)
+pair_no_alias fd off list a b valid = grind_qf only valid
+
+pub no_list_overlap : (fd off : ℕ) (list a b : Buffer) → pair_shape fd off list a b ≡ true
+  → (a.start.address + a.size ≤ list.start.address ⊎ list.start.address + list.size ≤ a.start.address)
+no_list_overlap fd off list a b valid = grind_qf only valid
+
+abbrev pub pair_list : List Value → Buffer
+pair_list [ int u32 (pos _), ptr list, int u32 (pos count), int u64 (pos _) ] =
+  cond (eqb count 2) (V.list_at list 2) empty_buffer
+pair_list _ = empty_buffer
+
+-- `V.buffers_in` is the actual existing provenance-preserving Linux parser
+-- for pointer+size ABI records. The narrowed i32 count is Darwin-specific.
+unfoldable pub pair_footprint : Bytes → List Value → Option Footprint
+pair_footprint bytes [ int u32 (pos fd), ptr list, int u32 (pos count), int u64 (pos offset) ] = do
+  _ ← only_if (eqb count 2) tt
+  parsed ← V.buffers_in 2 bytes
+  elim parsed [
+    | [ a, b ] ↦ only_if (pair_shape fd offset (V.list_at list 2) a b)
+      (record { arguments = [ fd, 2, offset, a.size, b.size ]; sent = []; filled = [ a, b ] })
+    | _ ↦ none
+  ]
+pair_footprint _ _ = none
+
+abbrev pub exact_prefixes : (count size_a size_b : ℕ) → List ℕ → List ℕ → Bool
+exact_prefixes count size_a size_b a b =
+  leb count (size_a + size_b) && eqb (length a) (min count size_a) &&
+  eqb (length b) (count - size_a) && all (λ x. ltb x 256) a && all (λ x. ltb x 256) b
+
+pub prefixes_exact_count : (count size_a size_b : ℕ) (a b : List ℕ)
+  → exact_prefixes count size_a size_b a b ≡ true
+  → (length a + length b ≡ count) × (length a ≤ size_a) × (length b ≤ size_b)
+prefixes_exact_count count size_a size_b a b valid = grind_qf only valid
+
+pub earlier_short_leaves_later_empty : (count size_a size_b : ℕ) (a b : List ℕ)
+  → exact_prefixes count size_a size_b a b ≡ true → count ≤ size_a → length b ≡ 0
+earlier_short_leaves_later_empty count size_a size_b a b valid earlier = grind_qf only (valid, earlier)
+
+abbrev pub success : Exchange → Bool
+success call = elim call.result [
+  | pos count ↦ elim call.request.arguments [
+    | [ _, count_tag, _, size_a, size_b ] ↦ elim call.received [
+      | [ a, b ] ↦ eqb count_tag 2 && exact_prefixes count size_a size_b a b
+      | _ ↦ false
+    ]
+    | _ ↦ false
+  ]
+  | _ ↦ false
+]
+
+abbrev pub allows : Exchange → Bool
+allows ex = elim ex.result [
+  | negsuc n ↦ ltb n 4095 && eqb (length ex.received) 0
+  | pos _ ↦ success ex
+]
+
+abbrev pub pair_call : SystemCall
+pair_call = record {
+  header = λ _. empty_buffer;
+  list = λ _. pair_list;
+  footprint = λ _. pair_footprint;
+  accepts = λ sent. eqb (length sent) 0;
+  exits = false;
+  allows = λ _ ex. allows ex;
+  can_answer = λ _ _. (negsuc 0, refl, refl)
+}
+
+-- Native input adapter loads the actual descriptor bytes when their full
+-- range is readable and validates both writable data buffers independently.
+-- Source MIR's pointer provenance stays in its list; the raw native address
+-- is not used to mint source blocks.
+abbrev pub native_pointer : ℕ → Pointer
+native_pointer address = record { address = address; provenance = no_provenance }
+
+abbrev pub raw_list : (ram : ℕ → ℕ) (address : ℕ) → Bytes
+raw_list ram address = λ i. byte (ram (address + i) % 256) no_provenance
+
+abbrev pub native_operands : Registers → List Value
+native_operands r = [ int u32 (pos (trunc 32 (r.x 0))), ptr (native_pointer (trunc 64 (r.x 1))),
+    int u32 (pos (trunc 32 (r.x 2))), int u64 (pos (trunc 64 (r.x 3))) ]
+
+abbrev pub prepare_pair : Registers → Rights → (ℕ → ℕ) → Option OpenCall
+prepare_pair r rights ram = do
+  let list = trunc 64 (r.x 1)
+  _ ← only_if (eqb (trunc 32 (r.x 2)) 2 && leb (list + 32) (2 ^ 64) && all_read rights list 32) tt
+  fp ← pair_footprint (raw_list ram list) (native_operands r)
+  _ ← only_if (all (λ b. all_write rights b.start.address b.size) fp.filled) tt
+  some (record { row = pair_call; request = record { name = "preadv"; arguments = fp.arguments; sent = [] };
+    filled = fp.filled })
+
+-- Apply the actual existing Darwin reply-memory routine only after the
+-- bounded exact-prefix reply has been admitted. No new kernel effect is
+-- asserted, and the caller must have the matching prepared request receipt.
+abbrev pub pair_reply : Rights → Arm64Memory → ℕ → OpenCall → ℤ → List (List ℕ) → Option Arm64Memory
+pair_reply rights mem errno pending result bytes = do
+  let ex : Exchange = record { request = pending.request; received = bytes; result = result }
+  _ ← only_if (allows ex) tt
+  spec ← darwin_row "preadv"
+  D.reply_memory spec rights mem errno pending.filled ex
+
+abbrev pub pair_ops : (fd off : ℕ) → Pointer → List Value
+pair_ops fd off list = [ int u32 (pos fd), ptr list, int u32 (pos 2), int u64 (pos off) ]
+
+abbrev pub pair_fp : (fd off : ℕ) (a b : Buffer) → Footprint
+pair_fp fd off a b = record { arguments = [ fd, 2, off, a.size, b.size ]; sent = []; filled = [ a, b ] }
+
+pub pair_footprint_exact : (bytes : Bytes) (fd off : ℕ) (list : Pointer) (a b : Buffer)
+  → V.buffers_in 2 bytes ≡ some [ a, b ] → pair_shape fd off (V.list_at list 2) a b ≡ true
+  → pair_footprint bytes (pair_ops fd off list) ≡ some (pair_fp fd off a b)
+unfolding pair_footprint
+pair_footprint_exact bytes fd off list a b parsed valid = rw (parsed, valid) refl
+
+pub wrong_count_no_footprint : (bytes : Bytes) (fd off count : ℕ) (list : Pointer)
+  → eqb count 2 ≡ false
+  → pair_footprint bytes [ int u32 (pos fd), ptr list, int u32 (pos count), int u64 (pos off) ] ≡ none
+unfolding pair_footprint
+wrong_count_no_footprint bytes fd off count list invalid = rw invalid refl
+
+-- Addresses and lengths determine the bounded geometry; source allocation
+-- identities remain attached to its native-independent typed pointers.
+abbrev pub same_buf : Buffer → Buffer → Type 0
+same_buf a b = (a.start.address ≡ b.start.address) × (a.size ≡ b.size)
+
+pub shape_same_addresses : (fd off : ℕ) (sl hl sa ha sb hb : Buffer)
+  → same_buf sl hl → same_buf sa ha → same_buf sb hb
+  → pair_shape fd off sl sa sb ≡ pair_shape fd off hl ha hb
+shape_same_addresses fd off sl hl sa ha sb hb l a b = grind_qf only (l, a, b)
+
+pub matching_source_host_footprints : (source host : Bytes) (fd off : ℕ) (sl hl : Pointer)
+  (sa sb ha hb : Buffer)
+  → sl.address ≡ hl.address → same_buf sa ha → same_buf sb hb
+  → V.buffers_in 2 source ≡ some [ sa, sb ] → V.buffers_in 2 host ≡ some [ ha, hb ]
+  → pair_shape fd off (V.list_at sl 2) sa sb ≡ true
+  → same_fp_addrs (pair_footprint source (pair_ops fd off sl)) (pair_footprint host (pair_ops fd off hl))
+matching_source_host_footprints source host fd off sl hl sa sb ha hb l a b source_parse host_parse valid =
+  let hv : pair_shape fd off (V.list_at hl 2) ha hb ≡ true =
+    grind_qf only (shape_same_addresses fd off (V.list_at sl 2) (V.list_at hl 2) sa ha sb hb (l, refl) a b, valid) in
+  rw (pair_footprint_exact source fd off sl sa sb source_parse valid,
+      pair_footprint_exact host fd off hl ha hb host_parse hv)
+    (grind_qf only (a, b), tt, (a.0, a.1, (b.0, b.1, tt)))
+
+pub prepared_native_exact : (r : Registers) (rights : Rights) (ram : ℕ → ℕ) (a b : Buffer)
+  → trunc 32 (r.x 2) ≡ 2
+  → trunc 64 (r.x 1) + 32 ≤ 2 ^ 64 → all_read rights (trunc 64 (r.x 1)) 32 ≡ true
+  → V.buffers_in 2 (raw_list ram (trunc 64 (r.x 1))) ≡ some [ a, b ]
+  → pair_shape (trunc 32 (r.x 0)) (trunc 64 (r.x 3)) (V.list_at (native_pointer (trunc 64 (r.x 1))) 2) a b ≡ true
+  → all_write rights a.start.address a.size ≡ true → all_write rights b.start.address b.size ≡ true
+  → prepare_pair r rights ram ≡ some (record { row = pair_call;
+      request = record { name = "preadv"; arguments = [ trunc 32 (r.x 0), 2, trunc 64 (r.x 3), a.size, b.size ]; sent = [] };
+      filled = [ a, b ] })
+prepared_native_exact r rights ram a b count nowrap list_rights parsed valid wa wb =
+  let range_allowed : leb (trunc 64 (r.x 1) + 32) (2 ^ 64) ≡ true = grind_qf only nowrap in
+  let ops_equal : native_operands r ≡ pair_ops (trunc 32 (r.x 0)) (trunc 64 (r.x 3)) (native_pointer (trunc 64 (r.x 1))) = rw count refl in
+  let fp_valid : pair_footprint (raw_list ram (trunc 64 (r.x 1))) (native_operands r) ≡ some (pair_fp (trunc 32 (r.x 0)) (trunc 64 (r.x 3)) a b) =
+    rw ops_equal (pair_footprint_exact (raw_list ram (trunc 64 (r.x 1))) (trunc 32 (r.x 0))
+      (trunc 64 (r.x 3)) (native_pointer (trunc 64 (r.x 1))) a b parsed valid) in
+  rw (fp_valid, count, range_allowed, list_rights, wa, wb) refl
+
+-- Concrete proof receipts cover both source list provenance and native host
+-- register/descriptor snapshots on distinct, explicitly bounded buffers.
+abbrev pub sa : Pointer
+sa = pointer_into 0 16
+abbrev pub sb : Pointer
+sb = pointer_into 1 32
+abbrev pub sl : Pointer
+sl = pointer_into 2 64
+
+abbrev item : Pointer → ℕ → Bytes
+item start size = overwrite (range 8 8) (digits size no_provenance) (digits start.address start.provenance)
+
+abbrev descriptor_bytes : (a b : Pointer) → Bytes
+descriptor_bytes a b = overwrite (range 16 16) (item b 4) (item a 3)
+
+abbrev holding : Range → Bytes → Block
+holding addresses bytes = new_block pages addresses (overwrite addresses bytes λ _. uninit)
+
+abbrev pub example_world : (a b : Pointer) → World
+example_world a b = record {
+  memory = [ holding (range 16 3) (digits 0xaaaaaa no_provenance),
+    holding (range 32 4) (digits 0xbbbbbbbb no_provenance),
+    holding (range 64 32) (descriptor_bytes a b) ];
+  history = empty_history; sleepers = []; trace = []
+}
+
+abbrev pub source_call : (a b list : Pointer) → Result (OpenCall × World)
+source_call a b list = start_call apple_arm64 0 (some pair_call) "preadv" (pair_ops 9 17 list) (λ _. 0) (example_world a b)
+
+abbrev bind_result : {A B : Type 0} → Result A → (A → Result B) → Result B
+bind_result (done x) f = f x
+bind_result undefined _ = undefined
+bind_result impossible _ = impossible
+
+abbrev pub source_summary : (a b list : Pointer) → Result (List ℕ × List Buffer)
+source_summary a b list = bind_result (source_call a b list) λ p. done (p.0.request.arguments, p.0.filled)
+
+pub typed_source_receipt : source_summary sa sb sl ≡ done ([ 9, 2, 17, 3, 4 ], [ record {start = sa; size = 3}, record {start = sb; size = 4} ])
+unfolding pair_footprint
+typed_source_receipt = refl
+
+pub source_rejects_alias : source_summary sa sa sl ≡ undefined
+unfolding pair_footprint
+source_rejects_alias = refl
+
+pub source_rejects_forged_list : source_summary sa sb (native_pointer 64) ≡ undefined
+unfolding pair_footprint
+source_rejects_forged_list = refl
+
+abbrev pub source_partial : (a b : Pointer) → Result (Option ℕ × Option ℕ)
+source_partial a b = bind_result (source_call a b sl) λ pending.
+  bind_result (fill_buffers apple_arm64 0 pending.0.filled [ [ 101, 102, 103 ], [ 104, 105 ] ] pending.1) λ next.
+  bind_result (load_bytes next.memory sa 3 1) λ first.
+  bind_result (load_bytes next.memory sb 4 1) λ second.
+  done (read_digits 3 first, read_digits 4 second)
+
+pub source_partial_preserves_tail : source_partial sa sb ≡ done (some 0x676665, some 0xbbbb6968)
+unfolding pair_footprint
+source_partial_preserves_tail = refl
+
+pub source_forged_data_refused_on_fill : source_partial (native_pointer 16) sb ≡ undefined
+unfolding pair_footprint
+source_forged_data_refused_on_fill = refl
+
+abbrev pub example_registers : Registers
+example_registers = record {
+  pc = 0; x = λ i. cond (eqb i 0) 9 (cond (eqb i 1) 64 (cond (eqb i 2) 2 (cond (eqb i 3) 17 0)));
+  sp = 0; nzcv = empty_flags; v = λ _. 0; fpcr = 0; fpsr = 0; tpidrro = 0; exclusive = none
+}
+
+abbrev pub example_ram : ℕ → ℕ
+example_ram = write_le 8 4 88 (write_le 8 32 80 (write_le 8 3 72 (write_le 8 16 64
+    (write_le 4 0xbbbbbbbb 32 (write_le 3 0xaaaaaa 16 λ _. 0)))))
+
+abbrev pub example_rights : Rights
+example_rights = plain (λ addr. in_range (range 64 32) addr)
+    (λ addr. in_range (range 16 3) addr || in_range (range 32 4) addr || in_range (range 128 4) addr)
+
+abbrev pub example_pending : OpenCall
+example_pending = record {
+    row = pair_call; request = record {name = "preadv"; arguments = [ 9, 2, 17, 3, 4 ]; sent = []};
+    filled = [ record {start = native_pointer 16; size = 3}, record {start = native_pointer 32; size = 4} ]
+}
+
+pub actual_host_receipt : prepare_pair example_registers example_rights example_ram ≡ some example_pending
+unfolding pair_footprint
+actual_host_receipt = refl
+
+pub host_wrong_count : prepare_pair (record example_registers {x = λ i. cond (eqb i 2) 3 (example_registers.x i)}) example_rights example_ram ≡ none
+unfolding pair_footprint
+host_wrong_count = refl
+
+pub host_wrong_list_permissions : prepare_pair example_registers (plain (λ _. false) (λ _. true)) example_ram ≡ none
+unfolding pair_footprint
+host_wrong_list_permissions = refl
+
+pub host_wrong_destination_permissions : prepare_pair example_registers
+    (plain (λ addr. in_range (range 64 32) addr) (λ addr. in_range (range 16 3) addr)) example_ram ≡ none
+unfolding pair_footprint
+host_wrong_destination_permissions = refl
+
+pub host_reject_alias : prepare_pair example_registers example_rights (write_le 8 16 80 example_ram) ≡ none
+unfolding pair_footprint
+host_reject_alias = refl
+
+pub host_reject_huge_len : prepare_pair example_registers example_rights (write_le 8 (2 ^ 63) 72 example_ram) ≡ none
+unfolding pair_footprint
+host_reject_huge_len = refl
+
+abbrev pub host_result : (result : ℤ) → List (List ℕ) → Option (ℕ × ℕ × ℕ × ℕ)
+host_result result received = do
+  mem ← pair_reply example_rights (empty_arm64_memory example_ram) 128 example_pending result received
+  some (read_le 3 mem.ram 16, read_le 4 mem.ram 32, read_le 8 mem.ram 64, read_le 4 mem.ram 128)
+
+pub host_partial_preserves_tail : host_result (pos 5) [ [ 101, 102, 103 ], [ 104, 105 ] ] ≡ some (0x676665, 0xbbbb6968, 16, 0)
+host_partial_preserves_tail = refl
+
+pub host_zero_preserves_all : host_result (pos 0) [ [], [] ] ≡ some (0xaaaaaa, 0xbbbbbbbb, 16, 0)
+host_zero_preserves_all = refl
+
+pub host_error_no_data : host_result (negsuc 3) [] ≡ some (0xaaaaaa, 0xbbbbbbbb, 16, 4)
+host_error_no_data = refl
+
+pub host_reject_partial_out_of_order : host_result (pos 3) [ [ 101, 102 ], [ 103 ] ] ≡ none
+host_reject_partial_out_of_order = refl
+pub host_reject_more_than_reported : host_result (pos 1) [ [ 101, 102 ], [] ] ≡ none
+host_reject_more_than_reported = refl
+pub host_reject_oversized_result : host_result (pos 8) [ [ 101, 102, 103 ], [ 104, 105, 106, 107 ] ] ≡ none
+host_reject_oversized_result = refl
+pub host_reject_error_with_bytes : host_result (negsuc 3) [ [ 101 ], [] ] ≡ none
+host_reject_error_with_bytes = refl
+
+-- Numeric byte agreement, not provenance erasure; the two actual buffers
+-- may retain distinct source/native provenance throughout this proof.
+abbrev pub NumberAgree : ℕ → Bytes → Bytes → Type 0
+NumberAgree n a b = (i : ℕ) → i < n → byte_number (a i) ≡ byte_number (b i)
+
+pub numeric_same_digits : (n : ℕ) (a b : Bytes) → NumberAgree n a b
+    → read_digits n a ≡ read_digits n b
+numeric_same_digits zero a b _ = refl
+numeric_same_digits (suc n) a b agree = λ j.
+    bind (agree 0 omega j) λ low.
+    bind (numeric_same_digits n (λ i. a (suc i)) (λ i. b (suc i)) (λ i below. agree (suc i) omega) j)
+      λ high. some (low + 256 * high)
+
+pub numeric_offset : (off n : ℕ) (a b : Bytes) → NumberAgree (off + n) a b
+    → NumberAgree n (from_offset off a) (from_offset off b)
+numeric_offset off n a b agree i below = agree (off + i) omega
+
+pub numeric_first_field : (a b : Bytes) → NumberAgree 32 a b → read_digits 8 a ≡ read_digits 8 b
+numeric_first_field a b agree = numeric_same_digits 8 a b λ i below. agree i omega
+pub numeric_second_field : (a b : Bytes) → NumberAgree 32 a b
+  → read_digits 8 (from_offset 8 a) ≡ read_digits 8 (from_offset 8 b)
+numeric_second_field a b agree = numeric_same_digits 8 (from_offset 8 a) (from_offset 8 b) λ i below. agree (8 + i) omega
+pub numeric_third_field : (a b : Bytes) → NumberAgree 32 a b
+  → read_digits 8 (from_offset 16 a) ≡ read_digits 8 (from_offset 16 b)
+numeric_third_field a b agree = numeric_same_digits 8 (from_offset 16 a) (from_offset 16 b) λ i below. agree (16 + i) omega
+pub numeric_fourth_field : (a b : Bytes) → NumberAgree 32 a b
+  → read_digits 8 (from_offset 8 (from_offset 16 a)) ≡ read_digits 8 (from_offset 8 (from_offset 16 b))
+numeric_fourth_field a b agree = numeric_same_digits 8 (from_offset 8 (from_offset 16 a)) (from_offset 8 (from_offset 16 b)) λ i below. agree (16 + (8 + i)) omega
+
+abbrev pub decoded_pair : (fd off : ℕ) → (list : Pointer)
+  → (first second : RattleLanguage.Value.Provenance)
+  → Option ℕ → Option ℕ → Option ℕ → Option ℕ → Option Footprint
+decoded_pair fd off list first second (some a) (some n) (some b) (some m) =
+  let ba : Buffer = record { start = record { address = a; provenance = first }; size = n } in
+  let bb : Buffer = record { start = record { address = b; provenance = second }; size = m } in
+  only_if (pair_shape fd off (V.list_at list 2) ba bb) (pair_fp fd off ba bb)
+decoded_pair _ _ _ _ _ _ _ _ _ = none
+
+pub numeric_decode : (bytes : Bytes) (fd off : ℕ) (list : Pointer) →
+  pair_footprint bytes (pair_ops fd off list) ≡ decoded_pair fd off list
+    (read_provenance 8 bytes) (read_provenance 8 (from_offset 16 bytes))
+    (read_digits 8 bytes) (read_digits 8 (from_offset 8 bytes))
+    (read_digits 8 (from_offset 16 bytes)) (read_digits 8 (from_offset 8 (from_offset 16 bytes)))
+unfolding pair_footprint
+numeric_decode bytes fd off list = go (read_digits 8 bytes) (read_digits 8 (from_offset 8 bytes))
+  (read_digits 8 (from_offset 16 bytes)) (read_digits 8 (from_offset 8 (from_offset 16 bytes))) refl refl refl refl
+  where
+    go : (a n b m : Option ℕ) →
+      read_digits 8 bytes ≡ a → read_digits 8 (from_offset 8 bytes) ≡ n →
+      read_digits 8 (from_offset 16 bytes) ≡ b → read_digits 8 (from_offset 8 (from_offset 16 bytes)) ≡ m →
+      pair_footprint bytes (pair_ops fd off list) ≡ decoded_pair fd off list
+        (read_provenance 8 bytes) (read_provenance 8 (from_offset 16 bytes)) a n b m
+    go none _ _ _ e _ _ _ = rw e refl
+    go (some _) none _ _ e f _ _ = rw (e, f) refl
+    go (some _) (some _) none _ e f g _ = rw (e, f, g) refl
+    go (some _) (some _) (some _) none e f g h = rw (e, f, g, h) refl
+    go (some _) (some _) (some _) (some _) e f g h = rw (e, f, g, h) refl
+
+pub decoded_pair_same : (fd off : ℕ) (sl hl : Pointer)
+  (sp sq hp hq : RattleLanguage.Value.Provenance) (a n b m : Option ℕ)
+  → sl.address ≡ hl.address
+  → same_fp_addrs (decoded_pair fd off sl sp sq a n b m) (decoded_pair fd off hl hp hq a n b m)
+decoded_pair_same _ _ _ _ _ _ _ _ none _ _ _ _ = tt
+decoded_pair_same _ _ _ _ _ _ _ _ (some _) none _ _ _ = tt
+decoded_pair_same _ _ _ _ _ _ _ _ (some _) (some _) none _ _ = tt
+decoded_pair_same _ _ _ _ _ _ _ _ (some _) (some _) (some _) none _ = tt
+decoded_pair_same fd off sl hl sp sq hp hq (some a) (some n) (some b) (some m) same =
+  let sa : Buffer = record { start = record { address = a; provenance = sp }; size = n } in
+  let sb : Buffer = record { start = record { address = b; provenance = sq }; size = m } in
+  let ha : Buffer = record { start = record { address = a; provenance = hp }; size = n } in
+  let hb : Buffer = record { start = record { address = b; provenance = hq }; size = m } in
+  let shape : pair_shape fd off (V.list_at sl 2) sa sb ≡ pair_shape fd off (V.list_at hl 2) ha hb =
+    shape_same_addresses fd off (V.list_at sl 2) (V.list_at hl 2) sa ha sb hb (same, refl) (refl, refl) (refl, refl) in
+  go sa sb ha hb (pair_shape fd off (V.list_at sl 2) sa sb) (pair_shape fd off (V.list_at hl 2) ha hb) (refl, refl) (refl, refl) shape
+  where
+    go : (sa sb ha hb : Buffer) (st ht : Bool)
+        → same_buf sa ha → same_buf sb hb → st ≡ ht →
+        same_fp_addrs (only_if st (pair_fp fd off sa sb)) (only_if ht (pair_fp fd off ha hb))
+    go sa sb ha hb false false _ _ _ = tt
+    go sa sb ha hb false true _ _ diff = absurd (grind_qf only diff)
+    go sa sb ha hb true false _ _ diff = absurd (grind_qf only diff)
+    go sa sb ha hb true true (a, n) (b, m) _ = (grind_qf only (n, m), tt, (a, n, (b, m, tt)))
+
+pub byte_equivalent_pair_footprints : (source host : Bytes) (fd off : ℕ) (sl hl : Pointer)
+  → NumberAgree 32 source host → sl.address ≡ hl.address
+  → same_fp_addrs (pair_footprint source (pair_ops fd off sl)) (pair_footprint host (pair_ops fd off hl))
+byte_equivalent_pair_footprints source host fd off sl hl agree same =
+  rw (numeric_decode source fd off sl, numeric_decode host fd off hl,
+    ← numeric_first_field source host agree, ← numeric_second_field source host agree,
+    ← numeric_third_field source host agree, ← numeric_fourth_field source host agree)
+    (decoded_pair_same fd off sl hl
+      (read_provenance 8 source) (read_provenance 8 (from_offset 16 source))
+      (read_provenance 8 host) (read_provenance 8 (from_offset 16 host))
+      (read_digits 8 source) (read_digits 8 (from_offset 8 source))
+      (read_digits 8 (from_offset 16 source)) (read_digits 8 (from_offset 8 (from_offset 16 source))) same)
+
+pub production_decoded_same : (fd off : ℕ) (list : Pointer) (p q : RattleLanguage.Value.Provenance)
+  (a n b m : Option ℕ) → decoded_pair fd off list p q a n b m ≡ PR.decoded_pair fd off list p q a n b m
+production_decoded_same _ _ _ _ _ none _ _ _ = refl
+production_decoded_same _ _ _ _ _ (some _) none _ _ = refl
+production_decoded_same _ _ _ _ _ (some _) (some _) none _ = refl
+production_decoded_same _ _ _ _ _ (some _) (some _) (some _) none = refl
+production_decoded_same fd off list p q (some a) (some n) (some b) (some m) = refl
+
+pub production_footprint_same : (bytes : Bytes) (fd off : ℕ) (list : Pointer)
+  → pair_footprint bytes (pair_ops fd off list) ≡ PR.pair_footprint bytes (pair_ops fd off list)
+production_footprint_same bytes fd off list =
+  rw (numeric_decode bytes fd off list)
+    (production_decoded_same fd off list (read_provenance 8 bytes) (read_provenance 8 (from_offset 16 bytes))
+      (read_digits 8 bytes) (read_digits 8 (from_offset 8 bytes))
+      (read_digits 8 (from_offset 16 bytes)) (read_digits 8 (from_offset 8 (from_offset 16 bytes))))
+
+pub production_pair_equivalence : (source host : Bytes) (fd off : ℕ) (sl hl : Pointer)
+  → NumberAgree 32 source host → sl.address ≡ hl.address
+  → same_fp_addrs (PR.pair_footprint source (pair_ops fd off sl)) (PR.pair_footprint host (pair_ops fd off hl))
+production_pair_equivalence source host fd off sl hl agree same =
+  rw (← production_footprint_same source fd off sl, ← production_footprint_same host fd off hl)
+    (byte_equivalent_pair_footprints source host fd off sl hl agree same)
+
+abbrev pub actual_source : (a b list : Pointer) → Result (OpenCall × World)
+actual_source a b list = start_call apple_arm64 0 (darwin_calls "preadv") "preadv" (pair_ops 9 17 list) (λ _. 0) (example_world a b)
+
+pub production_source_receipt : bind_result (actual_source sa sb sl) (λ p. done p.0.filled)
+    ≡ done [ record { start = sa; size = 3 }, record { start = sb; size = 4 } ]
+production_source_receipt = refl
+
+abbrev pub actual_host : Registers → Rights → (ℕ → ℕ) → Option OpenCall
+actual_host reg rights ram = do spec ← darwin_row "preadv"; D.prepare_call spec reg rights ram
+
+pub production_host_receipt : bind {B = List ℕ × List Buffer} (actual_host example_registers example_rights example_ram)
+    (λ p. some (p.request.arguments, p.filled)) ≡ some ([ 9, 2, 17, 3, 4 ], example_pending.filled)
+production_host_receipt = refl
+
+pub production_host_refusal : actual_host example_registers (plain (λ _. false) (λ _. true)) example_ram ≡ none
+production_host_refusal = refl
+
+pub production_output_refusal : actual_host example_registers
+    (plain (λ addr. in_range (range 64 32) addr) (λ addr. in_range (range 16 3) addr)) example_ram ≡ none
+production_output_refusal = refl
+
+abbrev pub actual_reply : (result : ℤ) → List (List ℕ) → Option (ℕ × ℕ)
+actual_reply result received = do
+  spec ← darwin_row "preadv"
+  p ← D.prepare_call spec example_registers example_rights example_ram
+  let ex : Exchange = record {request = p.request; result = result; received = received}
+  _ ← only_if (p.row.allows [] ex) tt
+  mem ← D.reply_memory spec example_rights (empty_arm64_memory example_ram) 128 p.filled ex
+  some (read_le 3 mem.ram 16, read_le 4 mem.ram 32)
+
+pub production_short_actual : actual_reply (pos 5) [ [ 101, 102, 103 ], [ 104, 105 ] ] ≡ some (0x676665, 0xbbbb6968)
+production_short_actual = refl
+pub production_bad_reply : actual_reply (pos 3) [ [ 101, 102 ], [ 103 ] ] ≡ none
+production_bad_reply = refl
+
+
+-- An owned typed descriptor supplies fully initialized bytes. ARM RAM
+-- representation carries their numeric value, not source provenance.
+abbrev pub InitializedBytes : (n : ℕ) → Bytes → Type 0
+InitializedBytes n bytes = (i : ℕ) → i < n → (value : ℕ) × (p : Provenance) × (bytes i ≡ byte value p)
+
+pub encoded_byte_number : (Describes : Provenance → Type 0) (memory : Memory) (value actual : ℕ) (p : Provenance)
+  → Encodes Describes memory (byte value p) actual → actual < 256
+  → byte_number (byte value p) ≡ byte_number (byte (actual % 256) no_provenance)
+encoded_byte_number Describes memory value actual p encoded bounded =
+  let reduced : actual % 256 ≡ actual = omega only bounded in
+  grind_qf only (encoded.0, reduced)
+
+pub numeric_agreement_from_initialized : (Describes : Provenance → Type 0) (memory : Memory)
+  (source : Bytes) (ram : ℕ → ℕ) (start : ℕ)
+  → InitializedBytes 32 source
+  → ((i : ℕ) → i < 32 → Encodes Describes memory (source i) (ram (start + i)))
+  → ((i : ℕ) → i < 32 → ram (start + i) < 256)
+  → NumberAgree 32 source (raw_list ram start)
+numeric_agreement_from_initialized Describes memory source ram start initialized encoded bounded i below =
+  let (value, p, same) = initialized i below in
+  let proof : Encodes Describes memory (byte value p) (ram (start + i)) =
+    subst (λ v. Encodes Describes memory v (ram (start + i))) same (encoded i below) in
+  rw same (encoded_byte_number Describes memory value (ram (start + i)) p proof (bounded i below))
+
+-- Reading a numeric field successfully witnesses initialization of all
+-- its constituent bytes, not just a matching aggregate checksum.
+pub initialized_head : (b : RattleLanguage.Value.Byte) (n : ℕ)
+  → byte_number b ≡ some n → (p : Provenance) × (b ≡ byte n p)
+initialized_head uninit n never = absurd (grind_qf only never)
+initialized_head (byte x p) n same = (p, grind_qf only same)
+
+abbrev pub FoundNumber : ℕ → Bytes → Type 0
+FoundNumber n bytes = (word : ℕ) × (read_digits n bytes ≡ some word)
+
+pub initialized_from_digits : (n : ℕ) (bytes : Bytes) → FoundNumber n bytes → InitializedBytes n bytes
+initialized_from_digits zero bytes _ = λ i below. absurd (omega only below)
+initialized_from_digits (suc n) bytes (word, found) = go (initialized_from_digits n (λ i. bytes (suc i))) (byte_number (bytes 0)) (read_digits n λ i. bytes (suc i)) refl refl found
+  where
+    go : (FoundNumber n (λ i. bytes (suc i)) → InitializedBytes n (λ i. bytes (suc i))) → (lo hi : Option ℕ) → byte_number (bytes 0) ≡ lo →
+      read_digits n (λ i. bytes (suc i)) ≡ hi →
+      read_digits (suc n) bytes ≡ some word → InitializedBytes (suc n) bytes
+    go _ none _ low _ never _ _ = absurd (grind_qf only (low, never))
+    go _ (some low) none found_low high never _ _ = absurd (grind_qf only (found_low, high, never))
+    go _ (some low) (some high) found_low found_high _ zero _ =
+      let (p, same) = initialized_head (bytes 0) low found_low in (low, p, same)
+    go recurse (some low) (some high) _ found_high _ (suc i) below =
+      recurse (high, found_high) i (omega only below)
+
+pub four_fields_initialized : (bytes : Bytes) → FoundNumber 8 bytes
+  → FoundNumber 8 (from_offset 8 bytes) → FoundNumber 8 (from_offset 16 bytes)
+  → FoundNumber 8 (from_offset 8 (from_offset 16 bytes)) → InitializedBytes 32 bytes
+four_fields_initialized bytes a b c d i below =
+  choose (ltb i 8) (ltb i 16) (ltb i 24) refl refl refl
+  where
+    choose : (first second third : Bool) → ltb i 8 ≡ first → ltb i 16 ≡ second → ltb i 24 ≡ third
+      → (value : ℕ) × (p : Provenance) × (bytes i ≡ byte value p)
+    choose true _ _ e _ _ = initialized_from_digits 8 bytes a i (grind_qf only e)
+    choose false true _ e f _ =
+      let (value, p, same) = initialized_from_digits 8 (from_offset 8 bytes) b (i - 8) (grind_qf only (e, f)) in
+      let place : 8 + (i - 8) ≡ i = grind_qf only e in
+      (value, p, rw (← place) same)
+    choose false false true e f g =
+      let (value, p, same) = initialized_from_digits 8 (from_offset 16 bytes) c (i - 16) (grind_qf only (f, g)) in
+      let place : 16 + (i - 16) ≡ i = grind_qf only f in
+      (value, p, rw (← place) same)
+    choose false false false e f g =
+      let (value, p, same) = initialized_from_digits 8 (from_offset 8 (from_offset 16 bytes)) d (i - 24) (grind_qf only (g, below)) in
+      let place : 16 + (8 + (i - 24)) ≡ i = grind_qf only g in
+      (value, p, rw (← place) same)
+
+pub production_bad_second_prefix : actual_reply (pos 1) [ [ 101 ], [ 104 ] ] ≡ none
+production_bad_second_prefix = refl
+pub production_bad_first_size : actual_reply (pos 3) [ [ 101, 102, 103, 104 ], [] ] ≡ none
+production_bad_first_size = refl
+pub production_eof : actual_reply (pos 0) [ [], [] ] ≡ some (0xaaaaaa, 0xbbbbbbbb)
+production_eof = refl
+pub production_errno : actual_reply (negsuc 3) [] ≡ some (0xaaaaaa, 0xbbbbbbbb)
+production_errno = refl
+pub production_error_with_bytes : actual_reply (negsuc 3) [ [ 101 ], [] ] ≡ none
+production_error_with_bytes = refl

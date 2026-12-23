@@ -1,0 +1,193 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Arithmetic and protocol obligations of caller-owned scratch access.
+-- The native source buffer and descriptor ownership, and the pread syscall
+-- semantics, are prerequisites: this does not give raw mmap provenance.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌^◌, ◌<◌, ◌≤◌
+use RattleDarwinProcess.FileBacked as F
+from native.Bool use eqb, ltb, leb
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
+
+-- Same short-circuit, subtraction-safe checks as copy_into on Apple.
+abbrev pub accepts : (extent offset size at n : ℕ) → Bool
+accepts extent offset size at n =
+  ltb 0 n && leb at size && leb n (size - at) &&
+  leb offset extent && leb size (extent - offset) && leb extent 0x7fffffffffffffff
+
+pub accepted_range : (extent offset size at n : ℕ)
+  → accepts extent offset size at n ≡ true
+  → (0 < n) × (at + n ≤ size) × (offset + at + n ≤ extent)
+accepted_range extent offset size at n valid = grind_qf only valid
+
+pub accepted_signed_offsets : (extent offset size at n done : ℕ)
+  → accepts extent offset size at n ≡ true → done < n
+  → offset + at + done < 2 ^ 63
+accepted_signed_offsets extent offset size at n done valid progress = grind_qf only (valid, progress)
+
+abbrev pub count : (n done : ℕ) → ℕ
+count n done = cond (leb (n - done) 67108864) (n - done) 67108864
+
+pub chunk_in_buffer : (n done : ℕ) → done < n
+  → (0 < count n done) × (count n done ≤ 67108864) × (done + count n done ≤ n)
+chunk_in_buffer n done progress = grind_qf only progress
+
+pub chunk_in_file : (extent offset size at n done : ℕ)
+  → accepts extent offset size at n ≡ true → done < n
+  → (offset + at + done + count n done ≤ extent) ×
+      (at + done + count n done ≤ size)
+chunk_in_file extent offset size at n done valid progress =
+  grind_qf only (accepted_range extent offset size at n valid, chunk_in_buffer n done progress)
+
+-- Only positive kernel replies no larger than the submitted count advance.
+abbrev pub advance : (n done got : ℕ) → Option ℕ
+advance n done got = cond (ltb done n && ltb 0 got && leb got (count n done)) (some (done + got)) none
+
+pub advance_progress : (n done got next : ℕ)
+  → advance n done got ≡ some next
+  → (done < next) × (next ≤ n) × (n - next < n - done)
+advance_progress n done got next valid = grind_qf only valid
+
+pub zero_read_stops : (n done : ℕ) → advance n done 0 ≡ none
+zero_read_stops n done = grind_qf
+
+pub oversized_read_refused : (n done got : ℕ) → count n done < got
+  → advance n done got ≡ none
+oversized_read_refused n done got invalid = grind_qf only invalid
+
+-- Any byte the successful pread is allowed to change lies in both the
+-- caller-provided fixed array and the owned request's slice, not slack.
+pub accepted_write_byte : (extent offset size at n done got next i : ℕ)
+  → accepts extent offset size at n ≡ true
+  → advance n done got ≡ some next → i < got
+  → (done + i < n) × (at + done + i < size) × (offset + at + done + i < extent)
+accepted_write_byte extent offset size at n done got next i valid advancing index =
+  grind_qf only (accepted_range extent offset size at n valid, advancing, index)
+
+pub rejected_outside : accepts 15 0 15 12 5 ≡ false
+rejected_outside = refl
+pub rejected_max_word : accepts 15 0 15 (2 ^ 64 - 1) 5 ≡ false
+rejected_max_word = refl
+pub accepted_tail : accepts 16400 16384 16 11 5 ≡ true
+accepted_tail = refl
+pub large_chunk_capped : count (2 ^ 30) 1 ≡ 67108864
+large_chunk_capped = refl
+pub accepted_partial : advance 17 5 3 ≡ some 8
+accepted_partial = refl
+pub accepted_last : advance 17 8 9 ≡ some 17
+accepted_last = refl
+pub exhausted_stops : advance 17 17 1 ≡ none
+exhausted_stops = refl
+
+-- A source-owned, typed request already proved to belong to its private
+-- backing can supply the range check without inventing any map pointer.
+pub typed_subrange_accepted : (backing : F.PinnedBacking) (req : F.MapRequest) (at n : ℕ)
+  → F.request_shape backing req ≡ true
+  → 0 < n → at + n ≤ req.length
+  → accepts backing.extent req.offset req.length at n ≡ true
+typed_subrange_accepted backing req at n typed positive bounded = grind_qf only (typed, positive, bounded)
+
+pub typed_chunk_boundary : (backing : F.PinnedBacking) (req : F.MapRequest) (at n done : ℕ)
+  → F.request_shape backing req ≡ true
+  → 0 < n → at + n ≤ req.length → done < n
+  → (req.offset + at + done + count n done ≤ backing.extent) ×
+    (at + done + count n done ≤ req.length)
+typed_chunk_boundary backing req at n done typed positive bounded progress =
+  chunk_in_file backing.extent req.offset req.length at n done
+    (typed_subrange_accepted backing req at n typed positive bounded) progress
+
+-- Pread's successful returned prefix is the only permitted new output.
+-- This is a conditional byte-level contract, not a proof of physical bytes
+-- supplied by a real kernel. The owned immutable source comes from backing.
+abbrev pub after_chunk : (before source : ℕ → ℕ) → (start done got i : ℕ) → ℕ
+after_chunk before source start done got i =
+    cond (leb done i && ltb i (done + got)) (source (start + i)) (before i)
+
+pub preserves_outside_chunk : (before source : ℕ → ℕ) (start done got i : ℕ)
+  → i < done → after_chunk before source start done got i ≡ before i
+preserves_outside_chunk before source start done got i earlier = grind_qf only earlier
+
+pub writes_exact_chunk : (before source : ℕ → ℕ) (start done got i : ℕ)
+  → done ≤ i → i < done + got
+  → after_chunk before source start done got i ≡ source (start + i)
+writes_exact_chunk before source start done got i begins ends = grind_qf only (begins, ends)
+
+pub chunk_preserves_unwritten_tail : (before source : ℕ → ℕ) (start done got i : ℕ)
+  → done + got ≤ i → after_chunk before source start done got i ≡ before i
+chunk_preserves_unwritten_tail before source start done got i tail = grind_qf only tail
+
+pub advance_exact_prefix : (before source : ℕ → ℕ) (start n done got next : ℕ)
+  → advance n done got ≡ some next
+  → ((i : ℕ) → i < done → before i ≡ source (start + i))
+  → (i : ℕ) → i < next → after_chunk before source start done got i ≡ source (start + i)
+advance_exact_prefix before source start n done got next accepted prefix i in_next =
+    go (ltb i done) refl
+  where
+    go : (earlier : Bool) → ltb i done ≡ earlier
+      → after_chunk before source start done got i ≡ source (start + i)
+    go true prior = let before_done : i < done = grind_qf only prior in
+      rw (preserves_outside_chunk before source start done got i before_done) (prefix i before_done)
+    go false later = writes_exact_chunk before source start done got i (grind_qf only later)
+      (grind_qf only (in_next, accepted))
+
+-- A valid borrowed N-byte array supplies the address-range premise. The
+-- implementation derives a pointer from that array's original provenance.
+pub current_address_no_wrap : (address n done : ℕ)
+  → address + n ≤ 2 ^ 64 → done < n → address + done < 2 ^ 64
+current_address_no_wrap address n done allocation progress = omega only (allocation, progress)
+
+-- The direct-pointer first read can complete without a loop only if its
+-- submitted chunk covers the entire positive buffer and its reply is exact.
+abbrev pub first_complete : (n got : ℕ) → Bool
+first_complete n got = ltb 0 n && eqb (count n 0) n && eqb got n
+
+pub first_complete_same_as_loop : (n got : ℕ)
+  → first_complete n got ≡ true → advance n 0 got ≡ some n
+first_complete_same_as_loop n got completed = grind_qf only completed
+
+pub first_complete_excludes_partial : (n got : ℕ)
+  → first_complete n got ≡ true → (got ≡ n) × (n ≤ 67108864)
+first_complete_excludes_partial n got completed = grind_qf only completed
+
+pub incomplete_accepted_first_advances : (n got next : ℕ)
+  → advance n 0 got ≡ some next → first_complete n got ≡ false
+  → (0 < next) × (next < n)
+incomplete_accepted_first_advances n got next advanced incomplete = grind_qf only (advanced, incomplete)
+
+-- This is the exact numeric invariant a moved owned tile may carry into
+-- repeated reads. It captures no raw address or extra descriptor, and its
+-- current immutable backing is still required by the caller (not inferred).
+pub record Tile (backing : F.PinnedBacking) (req : F.MapRequest) (n : ℕ) : Type 0 where
+  pub at : ℕ
+  pub start : ℕ
+  pub typed : F.request_shape backing req ≡ true
+  pub positive : 0 < n
+  pub capped : n ≤ 67108864
+  pub bounded : at + n ≤ req.length
+  pub starts : start ≡ req.offset + at
+
+pub prepare_tile : (backing : F.PinnedBacking) (req : F.MapRequest) (at n : ℕ)
+  → F.request_shape backing req ≡ true → 0 < n → n ≤ 67108864 → at + n ≤ req.length
+  → Tile backing req n
+prepare_tile backing req at n typed positive cap bounded = record {
+  at = at; start = req.offset + at; typed = typed; positive = positive;
+  capped = cap; bounded = bounded; starts = refl
+}
+
+pub tile_full_read : (backing : F.PinnedBacking) (req : F.MapRequest) (n : ℕ)
+  (tile : Tile backing req n)
+  → (tile.start + n ≤ backing.extent) × (0 < n) × (n ≤ 67108864)
+tile_full_read backing req n tile = grind_qf only
+  (tile.typed, tile.starts, tile.positive, tile.capped, tile.bounded)
+
+pub tile_chunk_is_unclamped : (backing : F.PinnedBacking) (req : F.MapRequest) (n done : ℕ)
+  (tile : Tile backing req n) → done < n
+  → count n done ≡ n - done
+tile_chunk_is_unclamped backing req n done tile prior = grind_qf only tile.capped
+
+pub tile_partial_read : (backing : F.PinnedBacking) (req : F.MapRequest) (n done : ℕ)
+  (tile : Tile backing req n) → done < n
+  → (tile.start + done < 2 ^ 63) ×
+    (tile.start + done + (n - done) ≤ backing.extent) × (n - done ≤ 67108864)
+tile_partial_read backing req n done tile progressing = grind_qf only
+  (tile.typed, tile_full_read backing req n tile, progressing)

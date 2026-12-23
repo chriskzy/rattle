@@ -45,3 +45,27 @@ pub mod Returning
 pub mod Control
 pub mod Stack
 pub mod Entering
+pub mod PackedCasts
+pub mod PackedLaneHolds
+
+pub mod FrameOffsets
+pub mod ScalarCastFrame
+pub mod ScalarCastHolds
+pub mod ScalarCastSource
+pub mod SingleWidenFrame
+pub mod SingleWidenHolds
+pub mod SingleWidenSource
+pub mod DoubleNarrowFrame
+pub mod FloatRootFrame
+pub mod FloatFusedFrame
+pub mod FloatFusedHolds
+pub mod FloatFusedSource
+pub mod FloatFusedChain
+pub mod FloatRootHolds
+pub mod FloatRootSource
+pub mod DoubleNarrowHolds
+pub mod DoubleNarrowSource
+pub mod FloatArithmeticFrame
+pub mod FloatArithmeticHolds
+pub mod FloatArithmeticSource
+pub mod FrameAliases

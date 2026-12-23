@@ -1,0 +1,778 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from FmaStoragePromotion.SweptWhole use swept
+from FmaStoragePromotion.CompactLayout use compact_types, rename, mapped
+from Prim.Native.Nat use ℕ
+from RattleDenotation.Context use Context
+from RattleIeee.Float use binary32, binary64
+from RattleDenotation.Program use Program
+from RattleLanguage.Syntax use Function, Local, local_types
+from RattleMirOptimizer.Operands use with_body
+from RattleMirOptimizer.Copying use Host, Guest, CopiesAt, Copies, Starts, IsPlaced, host_of, guest_of, to_caller, copy_nothing, copy_next, join_assignment, copy_assign, copy_store, copy_with_storage, copy_block, copy_loop, copy_cond, copy_exit, copy_return, copy_unreachable
+from RattleMirOptimizer.Matching use same_operand, same_load, same_deref, same_field, same_element, same_binary, same_mul_add, same_bit_cast, same_truncating_cast, same_intrinsic, same_black_box, next_pair, no_pairs
+from RattleMirOptimizer.Renaming use same_copy, same_constant
+from RattleLanguage.Options use any
+from native.Bool use eqb
+from std.List use [], ◌∷◌
+from std.Bool use false
+from std.Option use none, some
+from std.Path use refl, ◌≡◌
+use RattleLanguage.Syntax as M
+
+abbrev pub compact : Context → Function
+compact ctx = record (swept ctx) {variables = compact_types; body = (M.seq (M.block (M.seq (M.with_storage 9 (M.float binary32) (M.seq (M.with_storage 8 (M.float binary32) (M.seq (M.with_storage 5 (M.int M.u32) (M.seq (M.with_storage 2 (M.int M.u32) (M.seq (M.assign 1 (M.operand (M.constant (M.int M.u32) 1065353216))) (M.seq (M.store (M.deref (M.copy 2) (M.int M.u32)) (M.copy 1)) (M.seq (M.assign 3 (M.load (M.deref (M.copy 2) (M.int M.u32)))) (M.seq (M.assign 4 (M.intrinsic (M.black_box (M.int M.u32)) (M.copy 3 ∷ []))) M.skip))))) (M.seq (M.store (M.deref (M.copy 5) (M.int M.u32)) (M.copy 4)) (M.seq (M.assign 6 (M.load (M.deref (M.copy 5) (M.int M.u32)))) (M.seq (M.assign 7 (M.bit_cast (M.int M.u32) (M.float binary32) (M.copy 6))) M.skip))))) (M.seq (M.assign 389 (M.operand (M.copy 7))) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 388 (M.operand (M.copy 389))) (M.seq (M.exit 1) M.skip))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 18 (M.float binary32) (M.seq (M.with_storage 17 (M.float binary32) (M.seq (M.with_storage 14 (M.int M.u32) (M.seq (M.with_storage 11 (M.int M.u32) (M.seq (M.assign 10 (M.operand (M.constant (M.int M.u32) 1073741824))) (M.seq (M.store (M.deref (M.copy 11) (M.int M.u32)) (M.copy 10)) (M.seq (M.assign 12 (M.load (M.deref (M.copy 11) (M.int M.u32)))) (M.seq (M.assign 13 (M.intrinsic (M.black_box (M.int M.u32)) (M.copy 12 ∷ []))) M.skip))))) (M.seq (M.store (M.deref (M.copy 14) (M.int M.u32)) (M.copy 13)) (M.seq (M.assign 15 (M.load (M.deref (M.copy 14) (M.int M.u32)))) (M.seq (M.assign 16 (M.bit_cast (M.int M.u32) (M.float binary32) (M.copy 15))) M.skip))))) (M.seq (M.assign 391 (M.operand (M.copy 16))) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 390 (M.operand (M.copy 391))) (M.seq (M.exit 1) M.skip))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 24 (M.float binary32) (M.seq (M.with_storage 23 (M.float binary32) (M.seq (M.with_storage 21 (M.float binary32) (M.seq (M.with_storage 20 (M.float binary32) (M.seq (M.with_storage 19 (M.float binary32) (M.seq (M.assign 22 (M.mul_add M.strict (M.float binary32) (M.copy 388) (M.copy 388) (M.copy 388))) M.skip)) M.skip)) M.skip)) (M.seq (M.assign 393 (M.operand (M.copy 22))) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 392 (M.operand (M.copy 393))) (M.seq (M.exit 1) M.skip))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 30 (M.float binary32) (M.seq (M.with_storage 29 (M.float binary32) (M.seq (M.with_storage 27 (M.float binary32) (M.seq (M.with_storage 26 (M.float binary32) (M.seq (M.with_storage 25 (M.float binary32) (M.seq (M.assign 28 (M.mul_add M.strict (M.float binary32) (M.copy 392) (M.copy 390) (M.copy 392))) M.skip)) M.skip)) M.skip)) (M.seq (M.assign 395 (M.operand (M.copy 28))) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 394 (M.operand (M.copy 395))) (M.seq (M.exit 1) M.skip))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 42 M.unit (M.seq (M.block (M.seq (M.block (M.seq (M.with_storage 35 (M.int M.u32) (M.seq (M.with_storage 32 (M.float binary32) (M.seq (M.assign 396 (M.operand (M.copy 392))) (M.seq (M.assign 33 (M.operand (M.copy 396))) (M.seq (M.assign 34 (M.bit_cast (M.float binary32) (M.int M.u32) (M.copy 33))) M.skip)))) (M.seq (M.store (M.deref (M.copy 35) (M.int M.u32)) (M.copy 34)) (M.seq (M.assign 36 (M.operand (M.constant (M.int M.u32) 1073741824))) (M.seq (M.assign 37 (M.load (M.deref (M.copy 35) (M.int M.u32)))) (M.seq (M.assign 38 (M.binary M.ne (M.int M.u32) (M.copy 37) (M.copy 36))) M.skip)))))) (M.seq (M.cond (M.copy 38) M.skip (M.seq (M.exit 0) M.skip)) (M.seq (M.with_storage 40 (M.generic 7) (M.seq (M.assign 0 (M.operand (M.constant (M.int M.u8) 2))) (M.seq (M.exit 2) (M.seq (M.store (M.deref (M.copy 40) (M.generic 7)) (M.copy 39)) M.skip)))) (M.seq M.unreachable (M.seq M.unreachable (M.seq (M.assign 31 (M.operand (M.copy 41))) (M.seq (M.exit 1) M.skip)))))))) (M.seq (M.assign 31 (M.operand (M.constant M.unit 0))) M.skip))) (M.seq (M.store (M.deref (M.copy 42) M.unit) (M.copy 31)) M.skip))) (M.seq (M.with_storage 54 M.unit (M.seq (M.block (M.seq (M.block (M.seq (M.with_storage 47 (M.int M.u32) (M.seq (M.with_storage 44 (M.float binary32) (M.seq (M.assign 397 (M.operand (M.copy 394))) (M.seq (M.assign 45 (M.operand (M.copy 397))) (M.seq (M.assign 46 (M.bit_cast (M.float binary32) (M.int M.u32) (M.copy 45))) M.skip)))) (M.seq (M.store (M.deref (M.copy 47) (M.int M.u32)) (M.copy 46)) (M.seq (M.assign 48 (M.operand (M.constant (M.int M.u32) 1086324736))) (M.seq (M.assign 49 (M.load (M.deref (M.copy 47) (M.int M.u32)))) (M.seq (M.assign 50 (M.binary M.ne (M.int M.u32) (M.copy 49) (M.copy 48))) M.skip)))))) (M.seq (M.cond (M.copy 50) M.skip (M.seq (M.exit 0) M.skip)) (M.seq (M.with_storage 52 (M.generic 7) (M.seq (M.assign 0 (M.operand (M.constant (M.int M.u8) 3))) (M.seq (M.exit 2) (M.seq (M.store (M.deref (M.copy 52) (M.generic 7)) (M.copy 51)) M.skip)))) (M.seq M.unreachable (M.seq M.unreachable (M.seq (M.assign 43 (M.operand (M.copy 53))) (M.seq (M.exit 1) M.skip)))))))) (M.seq (M.assign 43 (M.operand (M.constant M.unit 0))) M.skip))) (M.seq (M.store (M.deref (M.copy 54) M.unit) (M.copy 43)) M.skip))) (M.seq (M.with_storage 63 (M.float binary64) (M.seq (M.with_storage 62 (M.float binary64) (M.seq (M.with_storage 59 (M.int M.u64) (M.seq (M.with_storage 56 (M.int M.u64) (M.seq (M.assign 55 (M.operand (M.constant (M.int M.u64) 4607182418800017408))) (M.seq (M.store (M.deref (M.copy 56) (M.int M.u64)) (M.copy 55)) (M.seq (M.assign 57 (M.load (M.deref (M.copy 56) (M.int M.u64)))) (M.seq (M.assign 58 (M.intrinsic (M.black_box (M.int M.u64)) (M.copy 57 ∷ []))) M.skip))))) (M.seq (M.store (M.deref (M.copy 59) (M.int M.u64)) (M.copy 58)) (M.seq (M.assign 60 (M.load (M.deref (M.copy 59) (M.int M.u64)))) (M.seq (M.assign 61 (M.bit_cast (M.int M.u64) (M.float binary64) (M.copy 60))) M.skip))))) (M.seq (M.assign 399 (M.operand (M.copy 61))) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 398 (M.operand (M.copy 399))) (M.seq (M.exit 1) M.skip))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 72 (M.float binary64) (M.seq (M.with_storage 71 (M.float binary64) (M.seq (M.with_storage 68 (M.int M.u64) (M.seq (M.with_storage 65 (M.int M.u64) (M.seq (M.assign 64 (M.operand (M.constant (M.int M.u64) 4611686018427387904))) (M.seq (M.store (M.deref (M.copy 65) (M.int M.u64)) (M.copy 64)) (M.seq (M.assign 66 (M.load (M.deref (M.copy 65) (M.int M.u64)))) (M.seq (M.assign 67 (M.intrinsic (M.black_box (M.int M.u64)) (M.copy 66 ∷ []))) M.skip))))) (M.seq (M.store (M.deref (M.copy 68) (M.int M.u64)) (M.copy 67)) (M.seq (M.assign 69 (M.load (M.deref (M.copy 68) (M.int M.u64)))) (M.seq (M.assign 70 (M.bit_cast (M.int M.u64) (M.float binary64) (M.copy 69))) M.skip))))) (M.seq (M.assign 401 (M.operand (M.copy 70))) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 400 (M.operand (M.copy 401))) (M.seq (M.exit 1) M.skip))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 78 (M.float binary64) (M.seq (M.with_storage 77 (M.float binary64) (M.seq (M.with_storage 75 (M.float binary64) (M.seq (M.with_storage 74 (M.float binary64) (M.seq (M.with_storage 73 (M.float binary64) (M.seq (M.assign 76 (M.mul_add M.strict (M.float binary64) (M.copy 398) (M.copy 398) (M.copy 398))) M.skip)) M.skip)) M.skip)) (M.seq (M.assign 403 (M.operand (M.copy 76))) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 402 (M.operand (M.copy 403))) (M.seq (M.exit 1) M.skip))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 84 (M.float binary64) (M.seq (M.with_storage 83 (M.float binary64) (M.seq (M.with_storage 81 (M.float binary64) (M.seq (M.with_storage 80 (M.float binary64) (M.seq (M.with_storage 79 (M.float binary64) (M.seq (M.assign 82 (M.mul_add M.strict (M.float binary64) (M.copy 402) (M.copy 400) (M.copy 402))) M.skip)) M.skip)) M.skip)) (M.seq (M.assign 405 (M.operand (M.copy 82))) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 404 (M.operand (M.copy 405))) (M.seq (M.exit 1) M.skip))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 96 M.unit (M.seq (M.block (M.seq (M.block (M.seq (M.with_storage 89 (M.int M.u64) (M.seq (M.with_storage 86 (M.float binary64) (M.seq (M.assign 406 (M.operand (M.copy 402))) (M.seq (M.assign 87 (M.operand (M.copy 406))) (M.seq (M.assign 88 (M.bit_cast (M.float binary64) (M.int M.u64) (M.copy 87))) M.skip)))) (M.seq (M.store (M.deref (M.copy 89) (M.int M.u64)) (M.copy 88)) (M.seq (M.assign 90 (M.operand (M.constant (M.int M.u64) 4611686018427387904))) (M.seq (M.assign 91 (M.load (M.deref (M.copy 89) (M.int M.u64)))) (M.seq (M.assign 92 (M.binary M.ne (M.int M.u64) (M.copy 91) (M.copy 90))) M.skip)))))) (M.seq (M.cond (M.copy 92) M.skip (M.seq (M.exit 0) M.skip)) (M.seq (M.with_storage 94 (M.generic 7) (M.seq (M.assign 0 (M.operand (M.constant (M.int M.u8) 4))) (M.seq (M.exit 2) (M.seq (M.store (M.deref (M.copy 94) (M.generic 7)) (M.copy 93)) M.skip)))) (M.seq M.unreachable (M.seq M.unreachable (M.seq (M.assign 85 (M.operand (M.copy 95))) (M.seq (M.exit 1) M.skip)))))))) (M.seq (M.assign 85 (M.operand (M.constant M.unit 0))) M.skip))) (M.seq (M.store (M.deref (M.copy 96) M.unit) (M.copy 85)) M.skip))) (M.seq (M.with_storage 108 M.unit (M.seq (M.block (M.seq (M.block (M.seq (M.with_storage 101 (M.int M.u64) (M.seq (M.with_storage 98 (M.float binary64) (M.seq (M.assign 407 (M.operand (M.copy 404))) (M.seq (M.assign 99 (M.operand (M.copy 407))) (M.seq (M.assign 100 (M.bit_cast (M.float binary64) (M.int M.u64) (M.copy 99))) M.skip)))) (M.seq (M.store (M.deref (M.copy 101) (M.int M.u64)) (M.copy 100)) (M.seq (M.assign 102 (M.operand (M.constant (M.int M.u64) 4618441417868443648))) (M.seq (M.assign 103 (M.load (M.deref (M.copy 101) (M.int M.u64)))) (M.seq (M.assign 104 (M.binary M.ne (M.int M.u64) (M.copy 103) (M.copy 102))) M.skip)))))) (M.seq (M.cond (M.copy 104) M.skip (M.seq (M.exit 0) M.skip)) (M.seq (M.with_storage 106 (M.generic 7) (M.seq (M.assign 0 (M.operand (M.constant (M.int M.u8) 5))) (M.seq (M.exit 2) (M.seq (M.store (M.deref (M.copy 106) (M.generic 7)) (M.copy 105)) M.skip)))) (M.seq M.unreachable (M.seq M.unreachable (M.seq (M.assign 97 (M.operand (M.copy 107))) (M.seq (M.exit 1) M.skip)))))))) (M.seq (M.assign 97 (M.operand (M.constant M.unit 0))) M.skip))) (M.seq (M.store (M.deref (M.copy 108) M.unit) (M.copy 97)) M.skip))) (M.seq (M.with_storage 111 (M.int M.u64) (M.seq (M.with_storage 110 (M.int M.u64) (M.seq (M.assign 109 (M.operand (M.constant (M.int M.u64) 3634779178738126129))) (M.seq (M.store (M.deref (M.copy 110) (M.int M.u64)) (M.copy 109)) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 112 (M.load (M.deref (M.copy 110) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 111) (M.int M.u64)) (M.copy 112)) (M.seq (M.exit 1) M.skip)))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 115 (M.int M.u64) (M.seq (M.with_storage 114 (M.int M.u64) (M.seq (M.assign 113 (M.operand (M.constant (M.int M.u64) 7368678980650732165))) (M.seq (M.store (M.deref (M.copy 114) (M.int M.u64)) (M.copy 113)) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 116 (M.load (M.deref (M.copy 114) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 115) (M.int M.u64)) (M.copy 116)) (M.seq (M.exit 1) M.skip)))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 119 (M.int M.u64) (M.seq (M.with_storage 118 (M.int M.u64) (M.seq (M.assign 117 (M.operand (M.constant (M.int M.u64) 18144412614125652012))) (M.seq (M.store (M.deref (M.copy 118) (M.int M.u64)) (M.copy 117)) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 120 (M.load (M.deref (M.copy 118) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 119) (M.int M.u64)) (M.copy 120)) (M.seq (M.exit 1) M.skip)))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 123 (M.int M.u32) (M.seq (M.with_storage 122 (M.int M.u32) (M.seq (M.assign 121 (M.operand (M.constant (M.int M.u32) 0))) (M.seq (M.store (M.deref (M.copy 122) (M.int M.u32)) (M.copy 121)) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 124 (M.load (M.deref (M.copy 122) (M.int M.u32)))) (M.seq (M.store (M.deref (M.copy 123) (M.int M.u32)) (M.copy 124)) (M.seq (M.exit 1) M.skip)))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 127 (M.int M.u32) (M.seq (M.with_storage 126 (M.int M.u32) (M.seq (M.assign 125 (M.operand (M.constant (M.int M.u32) 0))) (M.seq (M.store (M.deref (M.copy 126) (M.int M.u32)) (M.copy 125)) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 128 (M.load (M.deref (M.copy 126) (M.int M.u32)))) (M.seq (M.store (M.deref (M.copy 127) (M.int M.u32)) (M.copy 128)) (M.seq (M.exit 1) M.skip)))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 131 (M.int M.u64) (M.seq (M.with_storage 130 (M.int M.u64) (M.seq (M.assign 129 (M.operand (M.constant (M.int M.u64) 0))) (M.seq (M.store (M.deref (M.copy 130) (M.int M.u64)) (M.copy 129)) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 132 (M.load (M.deref (M.copy 130) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 131) (M.int M.u64)) (M.copy 132)) (M.seq (M.exit 1) M.skip)))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 366 M.unit (M.seq (M.block (M.seq (M.loop (M.seq (M.block (M.seq (M.block (M.seq (M.with_storage 136 (M.int M.u32) (M.seq (M.assign 135 (M.load (M.deref (M.copy 123) (M.int M.u32)))) (M.seq (M.store (M.deref (M.copy 136) (M.int M.u32)) (M.copy 135)) (M.seq (M.assign 137 (M.operand (M.constant (M.int M.u32) 131072))) (M.seq (M.assign 138 (M.load (M.deref (M.copy 136) (M.int M.u32)))) (M.seq (M.assign 139 (M.binary M.lt (M.int M.u32) (M.copy 138) (M.copy 137))) M.skip)))))) (M.seq (M.cond (M.copy 139) M.skip (M.seq (M.exit 0) M.skip)) (M.seq (M.with_storage 145 (M.int M.u64) (M.seq (M.with_storage 144 (M.int M.u64) (M.seq (M.with_storage 141 (M.int M.u64) (M.seq (M.assign 140 (M.load (M.deref (M.copy 111) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 141) (M.int M.u64)) (M.copy 140)) (M.seq (M.assign 142 (M.load (M.deref (M.copy 141) (M.int M.u64)))) (M.seq (M.assign 143 (M.intrinsic (M.black_box (M.int M.u64)) (M.copy 142 ∷ []))) M.skip))))) (M.seq (M.store (M.deref (M.copy 144) (M.int M.u64)) (M.copy 143)) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 146 (M.load (M.deref (M.copy 144) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 145) (M.int M.u64)) (M.copy 146)) (M.seq (M.exit 1) M.skip)))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 152 (M.int M.u64) (M.seq (M.with_storage 151 (M.int M.u64) (M.seq (M.with_storage 148 (M.int M.u64) (M.seq (M.assign 147 (M.load (M.deref (M.copy 115) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 148) (M.int M.u64)) (M.copy 147)) (M.seq (M.assign 149 (M.load (M.deref (M.copy 148) (M.int M.u64)))) (M.seq (M.assign 150 (M.intrinsic (M.black_box (M.int M.u64)) (M.copy 149 ∷ []))) M.skip))))) (M.seq (M.store (M.deref (M.copy 151) (M.int M.u64)) (M.copy 150)) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 153 (M.load (M.deref (M.copy 151) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 152) (M.int M.u64)) (M.copy 153)) (M.seq (M.exit 1) M.skip)))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 159 (M.int M.u64) (M.seq (M.with_storage 158 (M.int M.u64) (M.seq (M.with_storage 155 (M.int M.u64) (M.seq (M.assign 154 (M.load (M.deref (M.copy 119) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 155) (M.int M.u64)) (M.copy 154)) (M.seq (M.assign 156 (M.load (M.deref (M.copy 155) (M.int M.u64)))) (M.seq (M.assign 157 (M.intrinsic (M.black_box (M.int M.u64)) (M.copy 156 ∷ []))) M.skip))))) (M.seq (M.store (M.deref (M.copy 158) (M.int M.u64)) (M.copy 157)) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 160 (M.load (M.deref (M.copy 158) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 159) (M.int M.u64)) (M.copy 160)) (M.seq (M.exit 1) M.skip)))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 173 (M.float binary32) (M.seq (M.with_storage 172 (M.float binary32) (M.seq (M.with_storage 169 (M.int M.u32) (M.seq (M.with_storage 165 (M.int M.u32) (M.seq (M.with_storage 162 (M.int M.u64) (M.seq (M.assign 161 (M.load (M.deref (M.copy 145) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 162) (M.int M.u64)) (M.copy 161)) (M.seq (M.assign 163 (M.load (M.deref (M.copy 162) (M.int M.u64)))) (M.seq (M.assign 164 (M.truncating_cast (M.int M.u64) (M.int M.u32) (M.copy 163))) M.skip))))) (M.seq (M.store (M.deref (M.copy 165) (M.int M.u32)) (M.copy 164)) (M.seq (M.assign 166 (M.operand (M.constant (M.int M.u32) 4286578687))) (M.seq (M.assign 167 (M.load (M.deref (M.copy 165) (M.int M.u32)))) (M.seq (M.assign 168 (M.binary M.bit_and (M.int M.u32) (M.copy 167) (M.copy 166))) M.skip)))))) (M.seq (M.store (M.deref (M.copy 169) (M.int M.u32)) (M.copy 168)) (M.seq (M.assign 170 (M.load (M.deref (M.copy 169) (M.int M.u32)))) (M.seq (M.assign 171 (M.bit_cast (M.int M.u32) (M.float binary32) (M.copy 170))) M.skip))))) (M.seq (M.assign 409 (M.operand (M.copy 171))) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 408 (M.operand (M.copy 409))) (M.seq (M.exit 1) M.skip))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 186 (M.float binary32) (M.seq (M.with_storage 185 (M.float binary32) (M.seq (M.with_storage 182 (M.int M.u32) (M.seq (M.with_storage 178 (M.int M.u32) (M.seq (M.with_storage 175 (M.int M.u64) (M.seq (M.assign 174 (M.load (M.deref (M.copy 152) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 175) (M.int M.u64)) (M.copy 174)) (M.seq (M.assign 176 (M.load (M.deref (M.copy 175) (M.int M.u64)))) (M.seq (M.assign 177 (M.truncating_cast (M.int M.u64) (M.int M.u32) (M.copy 176))) M.skip))))) (M.seq (M.store (M.deref (M.copy 178) (M.int M.u32)) (M.copy 177)) (M.seq (M.assign 179 (M.operand (M.constant (M.int M.u32) 4286578687))) (M.seq (M.assign 180 (M.load (M.deref (M.copy 178) (M.int M.u32)))) (M.seq (M.assign 181 (M.binary M.bit_and (M.int M.u32) (M.copy 180) (M.copy 179))) M.skip)))))) (M.seq (M.store (M.deref (M.copy 182) (M.int M.u32)) (M.copy 181)) (M.seq (M.assign 183 (M.load (M.deref (M.copy 182) (M.int M.u32)))) (M.seq (M.assign 184 (M.bit_cast (M.int M.u32) (M.float binary32) (M.copy 183))) M.skip))))) (M.seq (M.assign 411 (M.operand (M.copy 184))) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 410 (M.operand (M.copy 411))) (M.seq (M.exit 1) M.skip))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 199 (M.float binary32) (M.seq (M.with_storage 198 (M.float binary32) (M.seq (M.with_storage 195 (M.int M.u32) (M.seq (M.with_storage 191 (M.int M.u32) (M.seq (M.with_storage 188 (M.int M.u64) (M.seq (M.assign 187 (M.load (M.deref (M.copy 159) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 188) (M.int M.u64)) (M.copy 187)) (M.seq (M.assign 189 (M.load (M.deref (M.copy 188) (M.int M.u64)))) (M.seq (M.assign 190 (M.truncating_cast (M.int M.u64) (M.int M.u32) (M.copy 189))) M.skip))))) (M.seq (M.store (M.deref (M.copy 191) (M.int M.u32)) (M.copy 190)) (M.seq (M.assign 192 (M.operand (M.constant (M.int M.u32) 4286578687))) (M.seq (M.assign 193 (M.load (M.deref (M.copy 191) (M.int M.u32)))) (M.seq (M.assign 194 (M.binary M.bit_and (M.int M.u32) (M.copy 193) (M.copy 192))) M.skip)))))) (M.seq (M.store (M.deref (M.copy 195) (M.int M.u32)) (M.copy 194)) (M.seq (M.assign 196 (M.load (M.deref (M.copy 195) (M.int M.u32)))) (M.seq (M.assign 197 (M.bit_cast (M.int M.u32) (M.float binary32) (M.copy 196))) M.skip))))) (M.seq (M.assign 413 (M.operand (M.copy 197))) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 412 (M.operand (M.copy 413))) (M.seq (M.exit 1) M.skip))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 205 (M.float binary32) (M.seq (M.with_storage 204 (M.float binary32) (M.seq (M.with_storage 202 (M.float binary32) (M.seq (M.with_storage 201 (M.float binary32) (M.seq (M.with_storage 200 (M.float binary32) (M.seq (M.assign 203 (M.mul_add M.strict (M.float binary32) (M.copy 408) (M.copy 410) (M.copy 412))) M.skip)) M.skip)) M.skip)) (M.seq (M.assign 415 (M.operand (M.copy 203))) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 414 (M.operand (M.copy 415))) (M.seq (M.exit 1) M.skip))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 211 (M.float binary32) (M.seq (M.with_storage 210 (M.float binary32) (M.seq (M.with_storage 208 (M.float binary32) (M.seq (M.with_storage 207 (M.float binary32) (M.seq (M.with_storage 206 (M.float binary32) (M.seq (M.assign 209 (M.mul_add M.strict (M.float binary32) (M.copy 388) (M.copy 388) (M.copy 414))) M.skip)) M.skip)) M.skip)) (M.seq (M.assign 417 (M.operand (M.copy 209))) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 416 (M.operand (M.copy 417))) (M.seq (M.exit 1) M.skip))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 216 (M.int M.u32) (M.seq (M.with_storage 215 (M.int M.u32) (M.seq (M.with_storage 212 (M.float binary32) (M.seq (M.assign 418 (M.operand (M.copy 414))) (M.seq (M.assign 213 (M.operand (M.copy 418))) (M.seq (M.assign 214 (M.bit_cast (M.float binary32) (M.int M.u32) (M.copy 213))) M.skip)))) (M.seq (M.store (M.deref (M.copy 215) (M.int M.u32)) (M.copy 214)) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 217 (M.load (M.deref (M.copy 215) (M.int M.u32)))) (M.seq (M.store (M.deref (M.copy 216) (M.int M.u32)) (M.copy 217)) (M.seq (M.exit 1) M.skip)))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 222 (M.int M.u32) (M.seq (M.with_storage 221 (M.int M.u32) (M.seq (M.with_storage 218 (M.float binary32) (M.seq (M.assign 419 (M.operand (M.copy 416))) (M.seq (M.assign 219 (M.operand (M.copy 419))) (M.seq (M.assign 220 (M.bit_cast (M.float binary32) (M.int M.u32) (M.copy 219))) M.skip)))) (M.seq (M.store (M.deref (M.copy 221) (M.int M.u32)) (M.copy 220)) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 223 (M.load (M.deref (M.copy 221) (M.int M.u32)))) (M.seq (M.store (M.deref (M.copy 222) (M.int M.u32)) (M.copy 223)) (M.seq (M.exit 1) M.skip)))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 234 M.unit (M.seq (M.with_storage 231 (M.int M.u32) (M.seq (M.with_storage 227 (M.int M.u32) (M.seq (M.with_storage 225 (M.int M.u32) (M.seq (M.assign 224 (M.load (M.deref (M.copy 127) (M.int M.u32)))) (M.seq (M.store (M.deref (M.copy 225) (M.int M.u32)) (M.copy 224)) (M.seq (M.assign 226 (M.load (M.deref (M.copy 216) (M.int M.u32)))) (M.seq (M.store (M.deref (M.copy 227) (M.int M.u32)) (M.copy 226)) (M.seq (M.assign 228 (M.load (M.deref (M.copy 225) (M.int M.u32)))) (M.seq (M.assign 229 (M.load (M.deref (M.copy 227) (M.int M.u32)))) (M.seq (M.assign 230 (M.binary (M.add M.wrapping) (M.int M.u32) (M.copy 228) (M.copy 229))) M.skip)))))))) M.skip)) (M.seq (M.store (M.deref (M.copy 231) (M.int M.u32)) (M.copy 230)) (M.seq (M.assign 232 (M.load (M.deref (M.copy 231) (M.int M.u32)))) (M.seq (M.store (M.deref (M.copy 127) (M.int M.u32)) (M.copy 232)) (M.seq (M.assign 233 (M.operand (M.constant M.unit 0))) M.skip)))))) (M.seq (M.store (M.deref (M.copy 234) M.unit) (M.copy 233)) M.skip))) (M.seq (M.with_storage 245 M.unit (M.seq (M.with_storage 242 (M.int M.u32) (M.seq (M.with_storage 238 (M.int M.u32) (M.seq (M.with_storage 236 (M.int M.u32) (M.seq (M.assign 235 (M.load (M.deref (M.copy 127) (M.int M.u32)))) (M.seq (M.store (M.deref (M.copy 236) (M.int M.u32)) (M.copy 235)) (M.seq (M.assign 237 (M.load (M.deref (M.copy 222) (M.int M.u32)))) (M.seq (M.store (M.deref (M.copy 238) (M.int M.u32)) (M.copy 237)) (M.seq (M.assign 239 (M.load (M.deref (M.copy 236) (M.int M.u32)))) (M.seq (M.assign 240 (M.load (M.deref (M.copy 238) (M.int M.u32)))) (M.seq (M.assign 241 (M.binary (M.add M.wrapping) (M.int M.u32) (M.copy 239) (M.copy 240))) M.skip)))))))) M.skip)) (M.seq (M.store (M.deref (M.copy 242) (M.int M.u32)) (M.copy 241)) (M.seq (M.assign 243 (M.load (M.deref (M.copy 242) (M.int M.u32)))) (M.seq (M.store (M.deref (M.copy 127) (M.int M.u32)) (M.copy 243)) (M.seq (M.assign 244 (M.operand (M.constant M.unit 0))) M.skip)))))) (M.seq (M.store (M.deref (M.copy 245) M.unit) (M.copy 244)) M.skip))) (M.seq (M.with_storage 255 (M.float binary64) (M.seq (M.with_storage 254 (M.float binary64) (M.seq (M.with_storage 251 (M.int M.u64) (M.seq (M.with_storage 247 (M.int M.u64) (M.seq (M.assign 246 (M.load (M.deref (M.copy 145) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 247) (M.int M.u64)) (M.copy 246)) (M.seq (M.assign 248 (M.operand (M.constant (M.int M.u64) 18442240474082181119))) (M.seq (M.assign 249 (M.load (M.deref (M.copy 247) (M.int M.u64)))) (M.seq (M.assign 250 (M.binary M.bit_and (M.int M.u64) (M.copy 249) (M.copy 248))) M.skip)))))) (M.seq (M.store (M.deref (M.copy 251) (M.int M.u64)) (M.copy 250)) (M.seq (M.assign 252 (M.load (M.deref (M.copy 251) (M.int M.u64)))) (M.seq (M.assign 253 (M.bit_cast (M.int M.u64) (M.float binary64) (M.copy 252))) M.skip))))) (M.seq (M.assign 421 (M.operand (M.copy 253))) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 420 (M.operand (M.copy 421))) (M.seq (M.exit 1) M.skip))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 265 (M.float binary64) (M.seq (M.with_storage 264 (M.float binary64) (M.seq (M.with_storage 261 (M.int M.u64) (M.seq (M.with_storage 257 (M.int M.u64) (M.seq (M.assign 256 (M.load (M.deref (M.copy 152) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 257) (M.int M.u64)) (M.copy 256)) (M.seq (M.assign 258 (M.operand (M.constant (M.int M.u64) 18442240474082181119))) (M.seq (M.assign 259 (M.load (M.deref (M.copy 257) (M.int M.u64)))) (M.seq (M.assign 260 (M.binary M.bit_and (M.int M.u64) (M.copy 259) (M.copy 258))) M.skip)))))) (M.seq (M.store (M.deref (M.copy 261) (M.int M.u64)) (M.copy 260)) (M.seq (M.assign 262 (M.load (M.deref (M.copy 261) (M.int M.u64)))) (M.seq (M.assign 263 (M.bit_cast (M.int M.u64) (M.float binary64) (M.copy 262))) M.skip))))) (M.seq (M.assign 423 (M.operand (M.copy 263))) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 422 (M.operand (M.copy 423))) (M.seq (M.exit 1) M.skip))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 275 (M.float binary64) (M.seq (M.with_storage 274 (M.float binary64) (M.seq (M.with_storage 271 (M.int M.u64) (M.seq (M.with_storage 267 (M.int M.u64) (M.seq (M.assign 266 (M.load (M.deref (M.copy 159) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 267) (M.int M.u64)) (M.copy 266)) (M.seq (M.assign 268 (M.operand (M.constant (M.int M.u64) 18442240474082181119))) (M.seq (M.assign 269 (M.load (M.deref (M.copy 267) (M.int M.u64)))) (M.seq (M.assign 270 (M.binary M.bit_and (M.int M.u64) (M.copy 269) (M.copy 268))) M.skip)))))) (M.seq (M.store (M.deref (M.copy 271) (M.int M.u64)) (M.copy 270)) (M.seq (M.assign 272 (M.load (M.deref (M.copy 271) (M.int M.u64)))) (M.seq (M.assign 273 (M.bit_cast (M.int M.u64) (M.float binary64) (M.copy 272))) M.skip))))) (M.seq (M.assign 425 (M.operand (M.copy 273))) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 424 (M.operand (M.copy 425))) (M.seq (M.exit 1) M.skip))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 281 (M.float binary64) (M.seq (M.with_storage 280 (M.float binary64) (M.seq (M.with_storage 278 (M.float binary64) (M.seq (M.with_storage 277 (M.float binary64) (M.seq (M.with_storage 276 (M.float binary64) (M.seq (M.assign 279 (M.mul_add M.strict (M.float binary64) (M.copy 420) (M.copy 422) (M.copy 424))) M.skip)) M.skip)) M.skip)) (M.seq (M.assign 427 (M.operand (M.copy 279))) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 426 (M.operand (M.copy 427))) (M.seq (M.exit 1) M.skip))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 287 (M.float binary64) (M.seq (M.with_storage 286 (M.float binary64) (M.seq (M.with_storage 284 (M.float binary64) (M.seq (M.with_storage 283 (M.float binary64) (M.seq (M.with_storage 282 (M.float binary64) (M.seq (M.assign 285 (M.mul_add M.strict (M.float binary64) (M.copy 398) (M.copy 398) (M.copy 426))) M.skip)) M.skip)) M.skip)) (M.seq (M.assign 429 (M.operand (M.copy 285))) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 428 (M.operand (M.copy 429))) (M.seq (M.exit 1) M.skip))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 292 (M.int M.u64) (M.seq (M.with_storage 291 (M.int M.u64) (M.seq (M.with_storage 288 (M.float binary64) (M.seq (M.assign 430 (M.operand (M.copy 426))) (M.seq (M.assign 289 (M.operand (M.copy 430))) (M.seq (M.assign 290 (M.bit_cast (M.float binary64) (M.int M.u64) (M.copy 289))) M.skip)))) (M.seq (M.store (M.deref (M.copy 291) (M.int M.u64)) (M.copy 290)) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 293 (M.load (M.deref (M.copy 291) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 292) (M.int M.u64)) (M.copy 293)) (M.seq (M.exit 1) M.skip)))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 298 (M.int M.u64) (M.seq (M.with_storage 297 (M.int M.u64) (M.seq (M.with_storage 294 (M.float binary64) (M.seq (M.assign 431 (M.operand (M.copy 428))) (M.seq (M.assign 295 (M.operand (M.copy 431))) (M.seq (M.assign 296 (M.bit_cast (M.float binary64) (M.int M.u64) (M.copy 295))) M.skip)))) (M.seq (M.store (M.deref (M.copy 297) (M.int M.u64)) (M.copy 296)) (M.seq (M.block (M.seq (M.block (M.seq (M.assign 299 (M.load (M.deref (M.copy 297) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 298) (M.int M.u64)) (M.copy 299)) (M.seq (M.exit 1) M.skip)))) (M.seq M.unreachable M.skip))) M.skip)))) (M.seq (M.with_storage 310 M.unit (M.seq (M.with_storage 307 (M.int M.u64) (M.seq (M.with_storage 303 (M.int M.u64) (M.seq (M.with_storage 301 (M.int M.u64) (M.seq (M.assign 300 (M.load (M.deref (M.copy 131) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 301) (M.int M.u64)) (M.copy 300)) (M.seq (M.assign 302 (M.load (M.deref (M.copy 292) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 303) (M.int M.u64)) (M.copy 302)) (M.seq (M.assign 304 (M.load (M.deref (M.copy 301) (M.int M.u64)))) (M.seq (M.assign 305 (M.load (M.deref (M.copy 303) (M.int M.u64)))) (M.seq (M.assign 306 (M.binary (M.add M.wrapping) (M.int M.u64) (M.copy 304) (M.copy 305))) M.skip)))))))) M.skip)) (M.seq (M.store (M.deref (M.copy 307) (M.int M.u64)) (M.copy 306)) (M.seq (M.assign 308 (M.load (M.deref (M.copy 307) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 131) (M.int M.u64)) (M.copy 308)) (M.seq (M.assign 309 (M.operand (M.constant M.unit 0))) M.skip)))))) (M.seq (M.store (M.deref (M.copy 310) M.unit) (M.copy 309)) M.skip))) (M.seq (M.with_storage 321 M.unit (M.seq (M.with_storage 318 (M.int M.u64) (M.seq (M.with_storage 314 (M.int M.u64) (M.seq (M.with_storage 312 (M.int M.u64) (M.seq (M.assign 311 (M.load (M.deref (M.copy 131) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 312) (M.int M.u64)) (M.copy 311)) (M.seq (M.assign 313 (M.load (M.deref (M.copy 298) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 314) (M.int M.u64)) (M.copy 313)) (M.seq (M.assign 315 (M.load (M.deref (M.copy 312) (M.int M.u64)))) (M.seq (M.assign 316 (M.load (M.deref (M.copy 314) (M.int M.u64)))) (M.seq (M.assign 317 (M.binary (M.add M.wrapping) (M.int M.u64) (M.copy 315) (M.copy 316))) M.skip)))))))) M.skip)) (M.seq (M.store (M.deref (M.copy 318) (M.int M.u64)) (M.copy 317)) (M.seq (M.assign 319 (M.load (M.deref (M.copy 318) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 131) (M.int M.u64)) (M.copy 319)) (M.seq (M.assign 320 (M.operand (M.constant M.unit 0))) M.skip)))))) (M.seq (M.store (M.deref (M.copy 321) M.unit) (M.copy 320)) M.skip))) (M.seq (M.with_storage 332 M.unit (M.seq (M.with_storage 329 (M.int M.u64) (M.seq (M.with_storage 325 (M.int M.u64) (M.seq (M.with_storage 323 (M.int M.u64) (M.seq (M.assign 322 (M.load (M.deref (M.copy 111) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 323) (M.int M.u64)) (M.copy 322)) (M.seq (M.assign 324 (M.operand (M.constant (M.int M.u64) 11400714819323198485))) (M.seq (M.store (M.deref (M.copy 325) (M.int M.u64)) (M.copy 324)) (M.seq (M.assign 326 (M.load (M.deref (M.copy 323) (M.int M.u64)))) (M.seq (M.assign 327 (M.load (M.deref (M.copy 325) (M.int M.u64)))) (M.seq (M.assign 328 (M.binary (M.add M.wrapping) (M.int M.u64) (M.copy 326) (M.copy 327))) M.skip)))))))) M.skip)) (M.seq (M.store (M.deref (M.copy 329) (M.int M.u64)) (M.copy 328)) (M.seq (M.assign 330 (M.load (M.deref (M.copy 329) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 111) (M.int M.u64)) (M.copy 330)) (M.seq (M.assign 331 (M.operand (M.constant M.unit 0))) M.skip)))))) (M.seq (M.store (M.deref (M.copy 332) M.unit) (M.copy 331)) M.skip))) (M.seq (M.with_storage 343 M.unit (M.seq (M.with_storage 340 (M.int M.u64) (M.seq (M.with_storage 336 (M.int M.u64) (M.seq (M.with_storage 334 (M.int M.u64) (M.seq (M.assign 333 (M.load (M.deref (M.copy 115) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 334) (M.int M.u64)) (M.copy 333)) (M.seq (M.assign 335 (M.operand (M.constant (M.int M.u64) 15111065706836454659))) (M.seq (M.store (M.deref (M.copy 336) (M.int M.u64)) (M.copy 335)) (M.seq (M.assign 337 (M.load (M.deref (M.copy 334) (M.int M.u64)))) (M.seq (M.assign 338 (M.load (M.deref (M.copy 336) (M.int M.u64)))) (M.seq (M.assign 339 (M.binary (M.add M.wrapping) (M.int M.u64) (M.copy 337) (M.copy 338))) M.skip)))))))) M.skip)) (M.seq (M.store (M.deref (M.copy 340) (M.int M.u64)) (M.copy 339)) (M.seq (M.assign 341 (M.load (M.deref (M.copy 340) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 115) (M.int M.u64)) (M.copy 341)) (M.seq (M.assign 342 (M.operand (M.constant M.unit 0))) M.skip)))))) (M.seq (M.store (M.deref (M.copy 343) M.unit) (M.copy 342)) M.skip))) (M.seq (M.with_storage 354 M.unit (M.seq (M.with_storage 351 (M.int M.u64) (M.seq (M.with_storage 347 (M.int M.u64) (M.seq (M.with_storage 345 (M.int M.u64) (M.seq (M.assign 344 (M.load (M.deref (M.copy 119) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 345) (M.int M.u64)) (M.copy 344)) (M.seq (M.assign 346 (M.operand (M.constant (M.int M.u64) 10723151780598845931))) (M.seq (M.store (M.deref (M.copy 347) (M.int M.u64)) (M.copy 346)) (M.seq (M.assign 348 (M.load (M.deref (M.copy 345) (M.int M.u64)))) (M.seq (M.assign 349 (M.load (M.deref (M.copy 347) (M.int M.u64)))) (M.seq (M.assign 350 (M.binary (M.add M.wrapping) (M.int M.u64) (M.copy 348) (M.copy 349))) M.skip)))))))) M.skip)) (M.seq (M.store (M.deref (M.copy 351) (M.int M.u64)) (M.copy 350)) (M.seq (M.assign 352 (M.load (M.deref (M.copy 351) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 119) (M.int M.u64)) (M.copy 352)) (M.seq (M.assign 353 (M.operand (M.constant M.unit 0))) M.skip)))))) (M.seq (M.store (M.deref (M.copy 354) M.unit) (M.copy 353)) M.skip))) (M.seq (M.with_storage 363 M.unit (M.seq (M.with_storage 360 (M.int M.u32) (M.seq (M.with_storage 356 (M.int M.u32) (M.seq (M.assign 355 (M.load (M.deref (M.copy 123) (M.int M.u32)))) (M.seq (M.store (M.deref (M.copy 356) (M.int M.u32)) (M.copy 355)) (M.seq (M.assign 357 (M.operand (M.constant (M.int M.u32) 1))) (M.seq (M.assign 358 (M.load (M.deref (M.copy 356) (M.int M.u32)))) (M.seq (M.assign 359 (M.binary (M.add M.strict) (M.int M.u32) (M.copy 358) (M.copy 357))) M.skip)))))) (M.seq (M.store (M.deref (M.copy 360) (M.int M.u32)) (M.copy 359)) (M.seq (M.assign 361 (M.load (M.deref (M.copy 360) (M.int M.u32)))) (M.seq (M.store (M.deref (M.copy 123) (M.int M.u32)) (M.copy 361)) (M.seq (M.assign 362 (M.operand (M.constant M.unit 0))) M.skip)))))) (M.seq (M.store (M.deref (M.copy 363) M.unit) (M.copy 362)) M.skip))) (M.seq (M.assign 364 (M.operand (M.constant M.unit 0))) M.skip))))))))) M.skip))) M.skip))) M.skip))) M.skip))) M.skip))) M.skip))) M.skip))))) M.skip))) M.skip))) M.skip))) M.skip))) M.skip))) M.skip))) M.skip))) M.skip))) M.skip))) (M.seq (M.assign 134 (M.operand (M.copy 364))) (M.seq (M.exit 1) M.skip)))))) (M.seq (M.assign 133 (M.operand (M.constant M.unit 0))) (M.seq (M.exit 2) (M.seq M.unreachable (M.seq (M.assign 134 (M.operand (M.copy 365))) M.skip)))))) M.skip)) M.skip)) (M.seq (M.store (M.deref (M.copy 366) M.unit) (M.copy 133)) M.skip))) (M.seq (M.with_storage 376 M.unit (M.seq (M.block (M.seq (M.block (M.seq (M.with_storage 369 (M.int M.u32) (M.seq (M.assign 368 (M.load (M.deref (M.copy 127) (M.int M.u32)))) (M.seq (M.store (M.deref (M.copy 369) (M.int M.u32)) (M.copy 368)) (M.seq (M.assign 370 (M.operand (M.constant (M.int M.u32) 3272405264))) (M.seq (M.assign 371 (M.load (M.deref (M.copy 369) (M.int M.u32)))) (M.seq (M.assign 372 (M.binary M.ne (M.int M.u32) (M.copy 371) (M.copy 370))) M.skip)))))) (M.seq (M.cond (M.copy 372) M.skip (M.seq (M.exit 0) M.skip)) (M.seq (M.with_storage 374 (M.generic 7) (M.seq (M.assign 0 (M.operand (M.constant (M.int M.u8) 6))) (M.seq (M.exit 2) (M.seq (M.store (M.deref (M.copy 374) (M.generic 7)) (M.copy 373)) M.skip)))) (M.seq M.unreachable (M.seq M.unreachable (M.seq (M.assign 367 (M.operand (M.copy 375))) (M.seq (M.exit 1) M.skip)))))))) (M.seq (M.assign 367 (M.operand (M.constant M.unit 0))) M.skip))) (M.seq (M.store (M.deref (M.copy 376) M.unit) (M.copy 367)) M.skip))) (M.seq (M.with_storage 386 M.unit (M.seq (M.block (M.seq (M.block (M.seq (M.with_storage 379 (M.int M.u64) (M.seq (M.assign 378 (M.load (M.deref (M.copy 131) (M.int M.u64)))) (M.seq (M.store (M.deref (M.copy 379) (M.int M.u64)) (M.copy 378)) (M.seq (M.assign 380 (M.operand (M.constant (M.int M.u64) 15110283482436353317))) (M.seq (M.assign 381 (M.load (M.deref (M.copy 379) (M.int M.u64)))) (M.seq (M.assign 382 (M.binary M.ne (M.int M.u64) (M.copy 381) (M.copy 380))) M.skip)))))) (M.seq (M.cond (M.copy 382) M.skip (M.seq (M.exit 0) M.skip)) (M.seq (M.with_storage 384 (M.generic 7) (M.seq (M.assign 0 (M.operand (M.constant (M.int M.u8) 7))) (M.seq (M.exit 2) (M.seq (M.store (M.deref (M.copy 384) (M.generic 7)) (M.copy 383)) M.skip)))) (M.seq M.unreachable (M.seq M.unreachable (M.seq (M.assign 377 (M.operand (M.copy 385))) (M.seq (M.exit 1) M.skip)))))))) (M.seq (M.assign 377 (M.operand (M.constant M.unit 0))) M.skip))) (M.seq (M.store (M.deref (M.copy 386) M.unit) (M.copy 377)) M.skip))) (M.seq (M.assign 387 (M.operand (M.constant (M.int M.u8) 37))) M.skip)))))) M.skip))) M.skip))) M.skip))) M.skip))) M.skip))) M.skip))))) M.skip))) M.skip))) M.skip))) M.skip))))) M.skip))) M.skip))) M.skip))) (M.seq (M.assign 0 (M.operand (M.copy 387))) M.skip))) (M.seq (M.return (M.copy 0)) M.skip))}
+
+mod _ (ctx : Context) (program : Program) (same_declarations : program.declarations ≡ ctx.declarations) where
+  abbrev host : Host
+  host = host_of program (λ _. none) (compact ctx) ctx.environment
+  abbrev guest : Guest
+  guest = guest_of (swept ctx) ctx.environment rename (λ _. false) 0 to_caller
+
+  pub all_copies : Copies host guest 0 (swept ctx).body (compact ctx).body
+  all_copies =
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_intrinsic (same_black_box refl) (next_pair (same_copy refl) no_pairs))) copy_nothing)))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_bit_cast refl refl (same_copy refl))) copy_nothing)))))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing)))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_intrinsic (same_black_box refl) (next_pair (same_copy refl) no_pairs))) copy_nothing)))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_bit_cast refl refl (same_copy refl))) copy_nothing)))))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing)))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_mul_add refl (same_copy refl) (same_copy refl) (same_copy refl))) copy_nothing)) copy_nothing)) copy_nothing))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing)))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_mul_add refl (same_copy refl) (same_copy refl) (same_copy refl))) copy_nothing)) copy_nothing)) copy_nothing))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing)))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_bit_cast refl refl (same_copy refl))) copy_nothing))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_binary refl (same_copy refl) (same_copy refl))) copy_nothing))))))
+    (copy_next (refl,refl) (copy_cond (same_copy refl) copy_nothing
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_exit omega)
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl)) copy_nothing))))
+    (copy_next (refl,refl) copy_unreachable
+    (copy_next (refl,refl) copy_unreachable
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))))))))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl))) copy_nothing)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl)) copy_nothing)))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_bit_cast refl refl (same_copy refl))) copy_nothing))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_binary refl (same_copy refl) (same_copy refl))) copy_nothing))))))
+    (copy_next (refl,refl) (copy_cond (same_copy refl) copy_nothing
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_exit omega)
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl)) copy_nothing))))
+    (copy_next (refl,refl) copy_unreachable
+    (copy_next (refl,refl) copy_unreachable
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))))))))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl))) copy_nothing)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl)) copy_nothing)))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_intrinsic (same_black_box refl) (next_pair (same_copy refl) no_pairs))) copy_nothing)))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_bit_cast refl refl (same_copy refl))) copy_nothing)))))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing)))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_intrinsic (same_black_box refl) (next_pair (same_copy refl) no_pairs))) copy_nothing)))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_bit_cast refl refl (same_copy refl))) copy_nothing)))))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing)))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_mul_add refl (same_copy refl) (same_copy refl) (same_copy refl))) copy_nothing)) copy_nothing)) copy_nothing))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing)))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_mul_add refl (same_copy refl) (same_copy refl) (same_copy refl))) copy_nothing)) copy_nothing)) copy_nothing))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing)))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_bit_cast refl refl (same_copy refl))) copy_nothing))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_binary refl (same_copy refl) (same_copy refl))) copy_nothing))))))
+    (copy_next (refl,refl) (copy_cond (same_copy refl) copy_nothing
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_exit omega)
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl)) copy_nothing))))
+    (copy_next (refl,refl) copy_unreachable
+    (copy_next (refl,refl) copy_unreachable
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))))))))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl))) copy_nothing)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl)) copy_nothing)))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_bit_cast refl refl (same_copy refl))) copy_nothing))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_binary refl (same_copy refl) (same_copy refl))) copy_nothing))))))
+    (copy_next (refl,refl) (copy_cond (same_copy refl) copy_nothing
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_exit omega)
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl)) copy_nothing))))
+    (copy_next (refl,refl) copy_unreachable
+    (copy_next (refl,refl) copy_unreachable
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))))))))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl))) copy_nothing)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl)) copy_nothing)))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_loop
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_binary refl (same_copy refl) (same_copy refl))) copy_nothing))))))
+    (copy_next (refl,refl) (copy_cond (same_copy refl) copy_nothing
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_intrinsic (same_black_box refl) (next_pair (same_copy refl) no_pairs))) copy_nothing)))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_intrinsic (same_black_box refl) (next_pair (same_copy refl) no_pairs))) copy_nothing)))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_intrinsic (same_black_box refl) (next_pair (same_copy refl) no_pairs))) copy_nothing)))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_truncating_cast refl refl (same_copy refl))) copy_nothing)))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_binary refl (same_copy refl) (same_copy refl))) copy_nothing))))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_bit_cast refl refl (same_copy refl))) copy_nothing)))))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing)))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_truncating_cast refl refl (same_copy refl))) copy_nothing)))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_binary refl (same_copy refl) (same_copy refl))) copy_nothing))))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_bit_cast refl refl (same_copy refl))) copy_nothing)))))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing)))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_truncating_cast refl refl (same_copy refl))) copy_nothing)))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_binary refl (same_copy refl) (same_copy refl))) copy_nothing))))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_bit_cast refl refl (same_copy refl))) copy_nothing)))))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing)))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_mul_add refl (same_copy refl) (same_copy refl) (same_copy refl))) copy_nothing)) copy_nothing)) copy_nothing))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing)))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_mul_add refl (same_copy refl) (same_copy refl) (same_copy refl))) copy_nothing)) copy_nothing)) copy_nothing))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing)))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_bit_cast refl refl (same_copy refl))) copy_nothing))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_bit_cast refl refl (same_copy refl))) copy_nothing))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_binary refl (same_copy refl) (same_copy refl))) copy_nothing)))))))) copy_nothing))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl))) copy_nothing))))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl)) copy_nothing)))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_binary refl (same_copy refl) (same_copy refl))) copy_nothing)))))))) copy_nothing))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl))) copy_nothing))))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl)) copy_nothing)))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_binary refl (same_copy refl) (same_copy refl))) copy_nothing))))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_bit_cast refl refl (same_copy refl))) copy_nothing)))))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing)))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_binary refl (same_copy refl) (same_copy refl))) copy_nothing))))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_bit_cast refl refl (same_copy refl))) copy_nothing)))))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing)))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_binary refl (same_copy refl) (same_copy refl))) copy_nothing))))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_bit_cast refl refl (same_copy refl))) copy_nothing)))))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing)))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_mul_add refl (same_copy refl) (same_copy refl) (same_copy refl))) copy_nothing)) copy_nothing)) copy_nothing))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing)))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_mul_add refl (same_copy refl) (same_copy refl) (same_copy refl))) copy_nothing)) copy_nothing)) copy_nothing))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing)))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_bit_cast refl refl (same_copy refl))) copy_nothing))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_bit_cast refl refl (same_copy refl))) copy_nothing))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))))
+    (copy_next (refl,refl) copy_unreachable copy_nothing))) copy_nothing))))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_binary refl (same_copy refl) (same_copy refl))) copy_nothing)))))))) copy_nothing))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl))) copy_nothing))))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl)) copy_nothing)))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_binary refl (same_copy refl) (same_copy refl))) copy_nothing)))))))) copy_nothing))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl))) copy_nothing))))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl)) copy_nothing)))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_binary refl (same_copy refl) (same_copy refl))) copy_nothing)))))))) copy_nothing))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl))) copy_nothing))))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl)) copy_nothing)))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_binary refl (same_copy refl) (same_copy refl))) copy_nothing)))))))) copy_nothing))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl))) copy_nothing))))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl)) copy_nothing)))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_binary refl (same_copy refl) (same_copy refl))) copy_nothing)))))))) copy_nothing))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl))) copy_nothing))))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl)) copy_nothing)))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_binary refl (same_copy refl) (same_copy refl))) copy_nothing))))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl))) copy_nothing))))))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl)) copy_nothing)))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl))) copy_nothing))))))))) copy_nothing))) copy_nothing))) copy_nothing))) copy_nothing))) copy_nothing))) copy_nothing))) copy_nothing))))) copy_nothing))) copy_nothing))) copy_nothing))) copy_nothing))) copy_nothing))) copy_nothing))) copy_nothing))) copy_nothing))) copy_nothing)))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))))))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_exit omega)
+    (copy_next (refl,refl) copy_unreachable
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl))) copy_nothing)))))) copy_nothing)) copy_nothing))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl)) copy_nothing)))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_binary refl (same_copy refl) (same_copy refl))) copy_nothing))))))
+    (copy_next (refl,refl) (copy_cond (same_copy refl) copy_nothing
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_exit omega)
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl)) copy_nothing))))
+    (copy_next (refl,refl) copy_unreachable
+    (copy_next (refl,refl) copy_unreachable
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))))))))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl))) copy_nothing)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl)) copy_nothing)))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_block
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_load (same_deref (same_copy refl) refl)))
+    (copy_next (refl,refl) (copy_assign refl (same_binary refl (same_copy refl) (same_copy refl))) copy_nothing))))))
+    (copy_next (refl,refl) (copy_cond (same_copy refl) copy_nothing
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))
+    (copy_next (refl,refl) (copy_with_storage refl refl
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl)))
+    (copy_next (refl,refl) (copy_exit omega)
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl)) copy_nothing))))
+    (copy_next (refl,refl) copy_unreachable
+    (copy_next (refl,refl) copy_unreachable
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl)))
+    (copy_next (refl,refl) (copy_exit omega) copy_nothing))))))))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl))) copy_nothing)))
+    (copy_next (refl,refl) (copy_store (same_deref (same_copy refl) refl) (same_copy refl)) copy_nothing)))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_constant refl))) copy_nothing)))))) copy_nothing))) copy_nothing))) copy_nothing))) copy_nothing))) copy_nothing))) copy_nothing))))) copy_nothing))) copy_nothing))) copy_nothing))) copy_nothing))))) copy_nothing))) copy_nothing))) copy_nothing)))
+    (copy_next (refl,refl) (copy_assign refl (same_operand (same_copy refl))) copy_nothing)))
+    (copy_next (refl,refl) (copy_return refl (same_copy refl)) copy_nothing))
+
+  pub placed : IsPlaced host guest
+  placed = record {
+    in_range = λ x y _. omega;
+    apart = λ x z y a b. let (_,_,_,pa) = mapped x y a in let (_,_,_,pb) = mapped z y b in grind_qf only (pa,pb);
+    typed = λ x y _ same. let (_,old,new,_) = mapped x y same in rw (old,new) refl;
+  }
+
+  pub copies : Starts program.declarations (swept ctx) [] ctx.environment
+    → Starts program.declarations (compact ctx) [] ctx.environment
+    → CopiesAt program (λ _. none) (swept ctx) [] (compact ctx) []
+  copies starts_old starts_new = record {
+    old_terms = ctx.environment;
+    new_terms = ctx.environment;
+    local = rename;
+    is_dead = λ _. false;
+    old_starts = starts_old;
+    new_starts = starts_new;
+    keeps_parameters = λ _ never. absurd (omega only never);
+    parts = (no_pairs, refl, placed, all_copies);
+  }

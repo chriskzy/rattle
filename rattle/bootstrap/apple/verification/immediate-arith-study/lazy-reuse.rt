@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+#[unsafe(no_mangle)] pub extern "C" fn reuse(x:u32)->u32 {
+    let c=17u32; let a=core::intrinsics::wrapping_add::<u32>(x,c);
+    let b=core::intrinsics::wrapping_mul::<u32>(a,c);
+    core::intrinsics::wrapping_sub::<u32>(b,c)
+}

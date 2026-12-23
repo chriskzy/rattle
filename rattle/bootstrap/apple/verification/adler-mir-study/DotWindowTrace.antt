@@ -1,0 +1,352 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use AdlerMirStudy.Dot32Hot as W
+use AdlerMirStudy.Dot32Init as J
+use AdlerMirStudy.Dot32Finish as K
+use AdlerMirStudy.VectorTrace as V
+use AdlerMirStudy.DotWindowInit as R
+use AdlerMirStudy.Dot32Trace as Q
+use AdlerMirStudy.StraightSegment as Seg
+use RattleArm64.Step as S
+use RattleArm64.Decode as D
+use RattleArm64.Syntax as I
+use RattleArm64.Simd as Sm
+use AdlerMirStudy.VectorExport as E
+use AdlerMirStudy.DotWindowBytes as B
+use AdlerMirStudy.VectorHot as H
+use AdlerMirStudy.LaneFour as L
+use AdlerMirStudy.PackedFour as F
+use AdlerMirStudy.GroupMath as G
+use AdlerResidencyStudy as M
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, ◌<◌, ◌≤◌
+from RattleFunction.Processor use Cpu, Image
+from native.List use length
+from std.List use List, [], ◌∷◌
+from native.Bool use eqb
+from native.Nat use mod-eq_of_lt, mod-mod
+from std.Bool use false, true, cond, not
+from std.Option use some, none
+from std.Path use refl, ap, sym, subst, ◌∙◌, ◌≡◌
+
+abbrev instruction : ℕ → I.Instr
+instruction w = elim (D.decode w) [ some i ↦ i | none ↦ I.branch_reg I.ret 30 ]
+pub retire : (image : Image) (c : Cpu S.Registers) (w : ℕ) →
+ S.fetch_word image c.registers.pc ≡ some w →
+ D.decode w ≡ some (instruction w) →
+ S.exec_instr E.rights (instruction w) c ≡ some (H.act w c) →
+ E.Trace image c (H.act w c)
+retire image c w fetched decoded exec =
+ E.step (S.retires w (instruction w) fetched decoded exec) (E.stop _)
+abbrev pub prep_words : List ℕ
+prep_words = [ 0x528cc1a4, 0x72a00324, 0x529e6be5, 0x72a78dc5, 0x53057c69, 0x4b091463 ]
+pub prep_segment : Seg.Segment B.file 312 (length B.code) 0 prep_words
+prep_segment =
+ Seg.cons 0 164 193 140 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 4 36 3 160 114 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 8 229 107 158 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 12 197 141 167 114 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 16 105 124 5 83 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 20 99 20 9 75 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.empty 24))))))
+abbrev pub setup_words : List ℕ
+setup_words = [ 0x2a0903e8, 0x528b18a6, 0x72bfdc06, 0x5281fca7, 0x72a4bac7, 0x2a0003eb, 0x1b061d6a, 0x1b061d4c, 0x1b061d8d, 0x8b0b814a, 0x8b0c81ad, 0x9e6701a7, 0x9e670150, 0x4ed038e7, 0x52972e26, 0x72ad1926, 0x52964187, 0x72bcdfa7, 0x4e040cd4, 0x4e040cf5, 0x52817826, 0x72a2bf86, 0x5293f607, 0x72a1d647, 0x4e040cd6, 0x4e040cf7, 0x4eb71ee3, 0x4eb694e3, 0x4eb51ea6, 0x4eb494e6, 0x4eb51ea2, 0x4eb49462, 0x4eb51ea5, 0x4eb494c5, 0x4eb51ea1, 0x4eb49441, 0x4eb51ea4, 0x4eb494a4, 0x4eb51ea0, 0x4eb49420, 0x52831026, 0x72a4f6c6, 0x4e040cd4, 0x52979407, 0x72a0b567, 0x4e040cf5, 0x4e040ffa, 0x4e040ffb, 0x4e040ff8, 0x4e040ff9, 0x4e040ffc, 0x4e040ffd, 0x5280002a, 0x4e010d57, 0xd283e40a, 0xf2a3a3ca, 0xf2c3638a, 0xf2e3234a, 0xd282e30c, 0xf2a2a2cc, 0xf2c2628c, 0xf2e2224c, 0x9e67015e, 0x9e670190, 0x4ed03bde, 0xd281e20a, 0xf2a1a1ca, 0xf2c1618a, 0xf2e1214a, 0xd280e10c, 0xf2a0a0cc, 0xf2c0608c, 0xf2e0204c, 0x9e67015f, 0x9e670190, 0x4ed03bff ]
+pub setup_segment : Seg.Segment B.file 312 (length B.code) 28 setup_words
+setup_segment =
+ Seg.cons 28 232 3 9 42 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 32 166 24 139 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 36 6 220 191 114 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 40 167 252 129 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 44 199 186 164 114 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 48 235 3 0 42 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 52 106 29 6 27 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 56 76 29 6 27 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 60 141 29 6 27 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 64 74 129 11 139 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 68 173 129 12 139 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 72 167 1 103 158 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 76 80 1 103 158 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 80 231 56 208 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 84 38 46 151 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 88 38 25 173 114 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 92 135 65 150 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 96 167 223 188 114 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 100 212 12 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 104 245 12 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 108 38 120 129 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 112 134 191 162 114 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 116 7 246 147 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 120 71 214 161 114 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 124 214 12 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 128 247 12 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 132 227 30 183 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 136 227 148 182 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 140 166 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 144 230 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 148 162 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 152 98 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 156 165 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 160 197 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 164 161 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 168 65 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 172 164 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 176 164 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 180 160 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 184 32 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 188 38 16 131 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 192 198 246 164 114 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 196 212 12 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 200 7 148 151 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 204 103 181 160 114 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 208 245 12 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 212 250 15 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 216 251 15 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 220 248 15 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 224 249 15 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 228 252 15 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 232 253 15 4 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 236 42 0 128 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 240 87 13 1 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 244 10 228 131 210 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 248 202 163 163 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 252 138 99 195 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 256 74 35 227 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 260 12 227 130 210 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 264 204 162 162 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 268 140 98 194 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 272 76 34 226 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 276 94 1 103 158 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 280 144 1 103 158 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 284 222 59 208 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 288 10 226 129 210 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 292 202 161 161 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 296 138 97 193 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 300 74 33 225 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 304 12 225 128 210 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 308 204 160 160 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 312 140 96 192 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 316 76 32 224 242 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 320 95 1 103 158 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 324 144 1 103 158 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 328 255 59 208 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.empty 332))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+abbrev pub fwd_words : List ℕ
+fwd_words = [ 0x4eb8875a, 0x4eb9877b, 0x4eb51eb0, 0x4eb51eb1, 0x4eb51eb2, 0x4eb51eb3, 0x4eb49410, 0x4eb49431, 0x4eb49452, 0x4eb49473, 0x4e115a00, 0x4e135a41, 0x4e015800, 0x6e979418, 0x6e9e941c, 0x4eb51ea0, 0x4eb51ea1, 0x4eb51ea2, 0x4eb51ea3, 0x4eb49480, 0x4eb494a1, 0x4eb494c2, 0x4eb494e3, 0x4e015804, 0x4e035845, 0x4e055884, 0x6e979499, 0x6e9f949d ]
+pub fwd_segment : Seg.Segment B.file 312 (length B.code) 340 fwd_words
+fwd_segment =
+ Seg.cons 340 90 135 184 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 344 123 135 185 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 348 176 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 352 177 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 356 178 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 360 179 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 364 16 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 368 49 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 372 82 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 376 115 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 380 0 90 17 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 384 65 90 19 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 388 0 88 1 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 392 24 148 151 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 396 28 148 158 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 400 160 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 404 161 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 408 162 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 412 163 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 416 128 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 420 161 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 424 194 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 428 227 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 432 4 88 1 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 436 69 88 3 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 440 132 88 5 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 444 153 148 151 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 448 157 148 159 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.empty 452))))))))))))))))))))))))))))
+abbrev pub rev_words : List ℕ
+rev_words = [ 0x4eb8875a, 0x4eb9877b, 0x4eb51ea4, 0x4eb51ea5, 0x4eb51ea6, 0x4eb51ea7, 0x4eb49404, 0x4eb49425, 0x4eb49446, 0x4eb49467, 0x4e055880, 0x4e0758c1, 0x4e015800, 0x6e979419, 0x6e9f941d, 0x4eb51ea0, 0x4eb51ea1, 0x4eb51ea2, 0x4eb51ea3, 0x4eb49600, 0x4eb49621, 0x4eb49642, 0x4eb49663, 0x4e015810, 0x4e035851, 0x4e115a10, 0x6e979618, 0x6e9e961c ]
+pub rev_segment : Seg.Segment B.file 312 (length B.code) 452 rev_words
+rev_segment =
+ Seg.cons 452 90 135 184 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 456 123 135 185 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 460 164 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 464 165 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 468 166 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 472 167 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 476 4 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 480 37 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 484 70 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 488 103 148 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 492 128 88 5 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 496 193 88 7 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 500 0 88 1 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 504 25 148 151 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 508 29 148 159 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 512 160 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 516 161 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 520 162 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 524 163 30 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 528 0 150 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 532 33 150 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 536 66 150 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 540 99 150 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 544 16 88 1 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 548 81 88 3 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 552 16 90 17 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 556 24 150 151 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 560 28 150 158 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.empty 564))))))))))))))))))))))))))))
+abbrev pub one_words : List ℕ
+one_words = [ 0x4eb8875a, 0x4eb9877b, 0x4eb49c00, 0x4eb58400, 0x4eb49c21, 0x4eb58421, 0x4eb49c42, 0x4eb58442, 0x4eb49c63, 0x4eb58463, 0x4e015810, 0x4e035851, 0x4e115a10, 0x6e979618, 0x6e9e961c, 0x4eb49c84, 0x4eb58484, 0x4eb49ca5, 0x4eb584a5, 0x4eb49cc6, 0x4eb584c6, 0x4eb49ce7, 0x4eb584e7, 0x4e055890, 0x4e0758d1, 0x4e115a10, 0x6e979619, 0x6e9f961d ]
+pub one_segment : Seg.Segment B.file 312 (length B.code) 580 one_words
+one_segment =
+ Seg.cons 580 90 135 184 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 584 123 135 185 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 588 0 156 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 592 0 132 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 596 33 156 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 600 33 132 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 604 66 156 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 608 66 132 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 612 99 156 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 616 99 132 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 620 16 88 1 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 624 81 88 3 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 628 16 90 17 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 632 24 150 151 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 636 28 150 158 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 640 132 156 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 644 132 132 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 648 165 156 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 652 165 132 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 656 198 156 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 660 198 132 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 664 231 156 180 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 668 231 132 181 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 672 144 88 5 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 676 209 88 7 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 680 16 90 17 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 684 25 150 151 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 688 29 150 159 110 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.empty 692))))))))))))))))))))))))))))
+abbrev pub finish_words : List ℕ
+finish_words = [ 0x4ebb875a, 0x4eb98718, 0x4ebd879c, 0x0e1c3ce0, 0x4eb1bb50, 0x0e043e0c, 0x5280040d, 0x1b0d0982, 0x1b017d08, 0x1b0d0902, 0x4eb1bb90, 0x0e043e0c, 0x0b0c0042, 0x4eb1bb10, 0x0e043e0c, 0x0b0c0021 ]
+pub finish_segment : Seg.Segment B.file 312 (length B.code) 692 finish_words
+finish_segment =
+ Seg.cons 692 90 135 187 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 696 24 135 185 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 700 156 135 189 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 704 224 60 28 14 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 708 80 187 177 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 712 12 62 4 14 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 716 13 4 128 82 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 720 130 9 13 27 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 724 8 125 1 27 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 728 2 9 13 27 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 732 144 187 177 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 736 12 62 4 14 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 740 66 0 12 11 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 744 16 187 177 78 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 748 12 62 4 14 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 752 33 0 12 11 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.empty 756))))))))))))))))
+abbrev pub tail_prefix_words : List ℕ
+tail_prefix_words = [ 0x1b041400, 0x0b406021, 0x0b010042, 0x71000463 ]
+pub tail_prefix_segment : Seg.Segment B.file 312 (length B.code) 760 tail_prefix_words
+tail_prefix_segment =
+ Seg.cons 760 0 20 4 27 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 764 33 96 64 11 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 768 66 0 1 11 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.cons 772 99 4 0 113 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.empty 776))))
+abbrev pub ret_prefix_words : List ℕ
+ret_prefix_words = [ 0x2a0203e0 ]
+pub ret_prefix_segment : Seg.Segment B.file 312 (length B.code) 780 ret_prefix_words
+ret_prefix_segment =
+ Seg.cons 780 224 3 2 42 (record {fit = omega;align = refl;byte0 = refl;byte1 = refl;byte2 = refl;byte3 = refl;decode = refl;exec = λ c. refl;pc = λ c. refl}) (
+ Seg.empty 784)
+
+mod _ (image : Image) (origin : ℕ) (mapped : E.CodeMapped image B.file 312 origin (length B.code)) where
+ abbrev fetched : (i b0 b1 b2 b3 : ℕ) → i + 4 ≤ length B.code → i % 4 ≡ 0 →
+   RattleApple.MachO.byte_at B.file (312 + i) ≡ some b0 →
+   RattleApple.MachO.byte_at B.file (312 + i + 1) ≡ some b1 →
+   RattleApple.MachO.byte_at B.file (312 + i + 2) ≡ some b2 →
+   RattleApple.MachO.byte_at B.file (312 + i + 3) ≡ some b3 →
+   S.fetch_word image (origin + i) ≡ some (b0 + 256 * (b1 + 256 * (b2 + 256 * b3)))
+ fetched = E.mapped_word image B.file 312 origin (length B.code) mapped
+
+ pub at_word : (c : Cpu S.Registers) (i w : ℕ) → c.registers.pc ≡ origin + i →
+   S.fetch_word image (origin + i) ≡ some w →
+   D.decode w ≡ some (instruction w) →
+   S.exec_instr E.rights (instruction w) c ≡ some (H.act w c) →
+   E.Trace image c (H.act w c)
+ at_word c i w pc fetch decode exec = retire image c w (subst (λ k. S.fetch_word image k ≡ some w) (sym pc) fetch) decode exec
+
+ pub prep_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 0 → E.Trace image c (J.prep c)
+ prep_mapped c pc =
+   Seg.trace image B.file 312 origin (length B.code) mapped 0 prep_words prep_segment c (pc ∙ sym (mod-eq_of_lt (omega only mapped.bound)))
+
+ pub setup_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 28 → E.Trace image c (R.setup c)
+ setup_mapped c pc =
+   Seg.trace image B.file 312 origin (length B.code) mapped 28 setup_words setup_segment c (pc ∙ sym (mod-eq_of_lt (omega only mapped.bound)))
+
+ pub fwd_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 340 → E.Trace image c (W.fwd_run c)
+ fwd_mapped c pc =
+   Seg.trace image B.file 312 origin (length B.code) mapped 340 fwd_words fwd_segment c (pc ∙ sym (mod-eq_of_lt (omega only mapped.bound)))
+
+ pub rev_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 452 → E.Trace image c (W.rev_run c)
+ rev_mapped c pc =
+   Seg.trace image B.file 312 origin (length B.code) mapped 452 rev_words rev_segment c (pc ∙ sym (mod-eq_of_lt (omega only mapped.bound)))
+
+ pub one_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 580 → E.Trace image c (W.one_run c)
+ one_mapped c pc =
+   Seg.trace image B.file 312 origin (length B.code) mapped 580 one_words one_segment c (pc ∙ sym (mod-eq_of_lt (omega only mapped.bound)))
+
+ pub finish_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 692 → E.Trace image c (K.finish c)
+ finish_mapped c pc =
+   Seg.trace image B.file 312 origin (length B.code) mapped 692 finish_words finish_segment c (pc ∙ sym (mod-eq_of_lt (omega only mapped.bound)))
+
+ pub tail_prefix_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 760 → E.Trace image c (V.tail4 c)
+ tail_prefix_mapped c pc =
+   Seg.trace image B.file 312 origin (length B.code) mapped 760 tail_prefix_words tail_prefix_segment c (pc ∙ sym (mod-eq_of_lt (omega only mapped.bound)))
+
+ pub ret_prefix_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 780 → E.Trace image c (V.ret1 c)
+ ret_prefix_mapped c pc =
+   Seg.trace image B.file 312 origin (length B.code) mapped 780 ret_prefix_words ret_prefix_segment c (pc ∙ sym (mod-eq_of_lt (omega only mapped.bound)))
+
+ pub dispatch_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 24 → E.Trace image c (H.act 0x340016e9 c)
+ dispatch_mapped c pc = at_word c 24 0x340016e9 pc (fetched 24 233 22 0 52 omega refl refl refl refl refl) refl refl
+
+ pub compare2_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 332 → E.Trace image c (H.act 0x7100093f c)
+ compare2_mapped c pc = at_word c 332 0x7100093f pc (fetched 332 63 9 0 113 omega refl refl refl refl refl) refl refl
+
+ pub first_pair_branch_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 336 → E.Trace image c (H.act 0x54000783 c)
+ first_pair_branch_mapped c pc = at_word c 336 0x54000783 pc (fetched 336 131 7 0 84 omega refl refl refl refl refl) refl refl
+
+ pub decrement2_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 564 → E.Trace image c (H.act 0x51000929 c)
+ decrement2_mapped c pc = at_word c 564 0x51000929 pc (fetched 564 41 9 0 81 omega refl refl refl refl refl) refl refl
+
+ pub compare_pair_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 568 → E.Trace image c (H.act 0x7100093f c)
+ compare_pair_mapped c pc = at_word c 568 0x7100093f pc (fetched 568 63 9 0 113 omega refl refl refl refl refl) refl refl
+
+ pub repeat_branch_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 572 → E.Trace image c (H.act 0x54fff8c2 c)
+ repeat_branch_mapped c pc = at_word c 572 0x54fff8c2 pc (fetched 572 194 248 255 84 omega refl refl refl refl refl) refl refl
+
+ pub odd_branch_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 576 → E.Trace image c (H.act 0x340003a9 c)
+ odd_branch_mapped c pc = at_word c 576 0x340003a9 pc (fetched 576 169 3 0 52 omega refl refl refl refl refl) refl refl
+
+ pub tail_dispatch_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 756 → E.Trace image c (H.act 0x340000c3 c)
+ tail_dispatch_mapped c pc = at_word c 756 0x340000c3 pc (fetched 756 195 0 0 52 omega refl refl refl refl refl) refl refl
+
+ pub tail_branch_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 776 → E.Trace image c (H.act 0x54ffff81 c)
+ tail_branch_mapped c pc = at_word c 776 0x54ffff81 pc (fetched 776 129 255 255 84 omega refl refl refl refl refl) refl refl
+
+ pub ret_branch_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 784 → E.Trace image c (H.act 0xd65f03c0 c)
+ ret_branch_mapped c pc = at_word c 784 0xd65f03c0 pc (fetched 784 192 3 95 214 omega refl refl refl refl refl) refl refl
+
+ pub tail_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 760 → E.Trace image c (V.tail c)
+ tail_mapped c pc =
+  let next : (V.tail4 c).registers.pc ≡ origin + 776 = V.tail_pc4 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
+  E.append_trace image (tail_prefix_mapped c pc) (tail_branch_mapped (V.tail4 c) next)
+ pub ret_mapped : (c : Cpu S.Registers) → c.registers.pc ≡ origin + 780 → E.Trace image c (V.ret c)
+ ret_mapped c pc =
+  let next : (V.ret1 c).registers.pc ≡ origin + 784 = V.ret_pc1 c ∙ rw pc (mod-eq_of_lt (omega only mapped.bound) ∙ omega) in
+  E.append_trace image (ret_prefix_mapped c pc) (ret_branch_mapped (V.ret1 c) next)

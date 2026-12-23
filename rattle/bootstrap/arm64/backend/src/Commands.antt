@@ -4,22 +4,23 @@
 -- AArch64 code for `RattleMini.Words.Command`.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌
-from Rattle.assembler.specs.Instructions use Bits64, Bits8
+from Rattle.assembler.specs.Instructions use Bits64, Bits32, Bits16, Bits8, Width
 from Rattle.assembler.specs.Machine use byte_count
 from RattleArm64.Syntax use add_sub_shift, bitfield, mul_add_sub, ubfm
 from RattleArm64.Words use Condition, lsl
 from RattleMini.Commands use widest
 from RattleMini.Item use Places
 from RattleMini.Words use
-    Command, Word, branch, copy, fill_bytes, move_bytes, number, skip, spread, store, store_long,
+    Command, Word, below, branch, copy, load, unary, binary, fill_bytes, move_bytes, number, skip, spread, store, store_long,
     ◌⨾◌
-from RattleMiniArm64.A64 use into, is_chain, jump_if_zero, r_acc, r_sec, reload, spill
+from RattleMiniArm64.A64 use based, direct, operands, on_registers, unary_code, Target, into, is_chain, jump_if_zero, r_acc, r_sec, r_sp, reload, spill
 from RattleMiniArm64.Code use
     Code, emit, jump, jump_if, jump_size, lea_above, load_at, mov64, mov_reg, nothing, size_of,
     store_at, ◌++◌
 from RattleMiniArm64.Streams use all_down, all_filled, all_up, bytes_up, r_dst, r_len, r_src
+from RattleMiniArm64.FrameOffsets use offset_for
 from native.Bool use eqb, leb, ltb
-from std.Bool use Bool, false, true
+from std.Bool use Bool, false, true, cond
 from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
 
@@ -113,3 +114,56 @@ mod _ (places : Places) where
   command_code (fill_bytes to byte count) =
       in_registers [ (r_dst, to), (r_acc, byte), (r_len, count) ] 0 ++ filling
   command_code (spread to size count) = in_registers [ (r_src, to) ] 0 ++ spreading size count
+
+
+-- Only ordinary simple statements have the fixed continuation SP. The
+-- generic command_code remains unchanged for entering/calling/storage.
+abbrev pub frame_store_offset : ℕ → Width → Word → Option ℕ
+frame_store_offset size w (below depth) = offset_for size depth w
+frame_store_offset _ _ _ = none
+
+abbrev pub copy_width : ℕ → Option Width
+copy_width n = cond (eqb n 1) (some Bits8)
+    (cond (eqb n 2) (some Bits16) (cond (eqb n 4) (some Bits32)
+      (cond (eqb n 8) (some Bits64) none)))
+
+abbrev pub frame_copy_width : (size n : ℕ) → (to origin : Word) → Option Width
+frame_copy_width size n to origin = copy_width n
+
+mod _ (places : Places) (size : ℕ) where
+  -- Keep the original expression shape and register allocation. A fixed-frame
+  -- load may use the proven SP displacement at any depth in arithmetic.
+  unfoldable pub frame_into : Word → Target
+  frame_into (load w address) r depth = elim (frame_store_offset size w address) [
+    | some off ↦ load_at w false r_sp off r
+    | none ↦ elim (based places address r depth) [
+        | some _ ↦ into places (load w address) r depth
+        | none ↦ frame_into address r depth ++ load_at w false r 0 r
+      ]
+  ]
+  frame_into (unary op a) r depth = frame_into a r depth ++ unary_code op r
+  frame_into (binary op a b) r depth = elim (direct op b) [
+    | some code ↦ frame_into a r depth ++ code r
+    | none ↦ operands (frame_into a) (frame_into b) (is_chain b) depth ++ on_registers op
+  ]
+  frame_into word r depth = into places word r depth
+
+  unfoldable pub frame_value_code : Word → Code
+  frame_value_code a = frame_into a r_acc 0
+
+  unfoldable pub frame_store_code : Width → Word → Word → Code
+  frame_store_code w to a = elim (frame_store_offset size w to) [
+    | some off ↦ frame_value_code a ++ store_at w r_sp off r_acc
+    | none ↦ operands (frame_into a) (frame_into to) (is_chain to) 0
+        ++ store_at w r_sec 0 r_acc
+  ]
+
+  unfoldable pub frame_command_code : Command → Code
+  frame_command_code (first ⨾ rest) =
+      frame_command_code first ++ frame_command_code rest
+  frame_command_code (store w to a) = frame_store_code w to a
+  frame_command_code (copy n to origin) = elim (frame_copy_width size n to origin) [
+    | some w ↦ frame_store_code w to (load w origin)
+    | none ↦ command_code places (copy n to origin)
+  ]
+  frame_command_code command = command_code places command

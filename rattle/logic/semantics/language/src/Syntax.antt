@@ -158,6 +158,11 @@ pub data Intrinsic : Type 0 where
   fence : Intrinsic  -- always `seq_cst`
   spawn wait wake : Intrinsic
   system_call : (name : String) → Intrinsic  -- only a backend knows its number
+  -- Reserved typed immutable-file request. Unlike map_pages, the operands
+  -- are scalar descriptor identity and logical extent, never a pointer.
+  -- All targets refuse this request until the dynamic provider and the
+  -- file-world simulation are integrated into ordinary MIR semantics.
+  file_map_readonly_request : Intrinsic
 
 -- An operator carries its first operand's type. The amount of a shift or a rotation may have
 -- another, and the two kinds of float or of pointer can be mixed.

@@ -1,0 +1,111 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+  -- A liveness certificate for the actual compiler's continuation metadata.
+  -- For loops we prove the entire guarded source iteration, including
+  -- re-entering arbitrary remaining iterations, not just a single pass.
+  abbrev TailIndependent : (dead : Local) {scope : Scope this} {exits : List ℕ} {position pc : ℕ}
+      {rest : Flow → Computation} → Tail scope exits position pc rest → Type 0
+  TailIndependent dead (end_of_body _) = true ≡ true
+  TailIndependent dead (more body _ _ tail) =
+      BodyProjection this.prepared.context (local_types this.prepared.f) dead body × TailIndependent dead tail
+  TailIndependent dead (past_arm _ _ tail) = TailIndependent dead tail
+  TailIndependent dead (end_block tail) = TailIndependent dead tail
+  TailIndependent dead (end_turn body _ _ tail) =
+      BodyProjection this.prepared.context (local_types this.prepared.f) dead body × TailIndependent dead tail
+  TailIndependent dead (end_storage _ tail) = TailIndependent dead tail
+
+  finish_respects : (dead : Local) → RespectsProjection dead (finish this)
+  finish_respects dead (normally _) = refl
+  finish_respects dead (exiting _ _) = refl
+  finish_respects dead (returning _) = refl
+
+  turn_respects : (dead : Local) (body : Body) (rest : Flow → Computation)
+      → BodyProjection this.prepared.context (local_types this.prepared.f) dead body
+      → RespectsProjection dead rest
+      → RespectsProjection dead (λ flow. again (turn body) (after_iteration flow) >>= rest)
+  turn_respects dead body rest safe respects (normally xs) =
+      step-bind _ rest
+      ∙ ap step (continue_projected dead (statement_tree (loop body) xs)
+          (statement_tree (loop body) (forget dead xs)) rest respects
+          (loop_projects this.prepared.context (local_types this.prepared.f) dead body safe xs))
+      ∙ sym (step-bind _ rest)
+  turn_respects dead body rest safe respects (exiting zero xs) =
+      step-bind _ rest
+      ∙ ap step (continue_projected dead (statement_tree (loop body) xs)
+          (statement_tree (loop body) (forget dead xs)) rest respects
+          (loop_projects this.prepared.context (local_types this.prepared.f) dead body safe xs))
+      ∙ sym (step-bind _ rest)
+  turn_respects dead body rest safe respects (exiting (suc depth) xs) =
+      pure-bind _ rest ∙ respects (exiting depth xs) ∙ sym (pure-bind _ rest)
+  turn_respects dead body rest safe respects (returning v) = refl
+
+  tail_respects : (dead : Local) {scope : Scope this} {exits : List ℕ} {position pc : ℕ}
+      {rest : Flow → Computation} (tail : Tail scope exits position pc rest)
+      → TailIndependent dead tail → RespectsProjection dead rest
+  tail_respects dead (end_of_body _) _ flow = finish_respects dead flow
+  tail_respects dead (more {rest = rest} body _ _ tail) (safe, later) flow =
+      compose_tail this.prepared.context (local_types this.prepared.f) dead body rest safe (tail_respects dead tail later) flow
+  tail_respects dead (past_arm _ _ tail) later flow = tail_respects dead tail later flow
+  tail_respects dead (end_block {rest = rest} tail) later flow =
+      pure-bind _ rest ∙ compose_block dead rest (tail_respects dead tail later) flow ∙ sym (pure-bind _ rest)
+  tail_respects dead (end_turn {rest = rest} body _ _ tail) (safe,later) flow =
+      turn_respects dead body rest safe (tail_respects dead tail later) flow
+  tail_respects dead (end_storage {ty = ty} {rest = rest} it tail) later flow =
+      let context = this.prepared.context in
+      let freed = RattleDenotation.Denotation.run_action (Mir.end_storage context ty (pointer_of context it)) in
+      let rearrange : (f : Flow) → ((freed >>= λ _. pure f) >>= rest) ≡ (freed >>= λ _. rest f) =
+        λ f. bind_assoc freed _ rest ∙ ap (λ k. freed >>= k) (fun_ext λ _. pure-bind f rest) in
+      rearrange flow
+      ∙ compose_free context ty dead (pointer_of context it) rest (tail_respects dead tail later) flow
+      ∙ sym (rearrange (project_flow dead flow))
+
+
+  -- Experimental statement-level correctness: the selected storage body's
+  -- ordinary compiled code begins at pc directly, omitting only the known
+  -- pointer-home command. This retains the same scoped allocation/free,
+  -- exact source behavior and continuation code. This theorem is not a
+  -- replacement for arbitrary CorrectStatement (the rest must respect a
+  -- specific dead projection).
+  storage_runs_dead_explicit :
+      (scope : Scope this) (target : Local) (ty : Ty) (body : Body)
+      → ((nested : Scope this) → CorrectBody nested body)
+      → BodyProjection this.prepared.context (local_types this.prepared.f) target body
+      → (ignored_code : Code) (depth : ℕ)
+      → begin_storage (frame_command_code this.host.places this.prepared.plan.size) this.prepared.context this.prepared.plan target ty scope.top
+          ≡ some (ignored_code,depth)
+      → (exits : List ℕ) (position : ℕ) (rest : Flow → Computation) (locals : Locals)
+      → RespectsProjection target rest
+      → Runs scope exits position rest locals
+          (compile_body this.host.places this.prepared.context this.prepared.plan
+             this.prepared.result body depth exits position)
+          (statement_tree (with_storage target ty body) locals)
+  unfolding compile_statement
+  storage_runs_dead_explicit scope target ty body correct safe ignored_code depth compiled exits position rest locals respects
+      pc placed next h cpu ready =
+      begin_dead_whole this scope Stop locals h pc cpu target ty body ignored_code depth rest
+        compiled safe respects (forget_ready this scope target locals h.memory cpu ready)
+        λ it later same now.
+          correct it.inner exits position _ (forget target locals) pc (rw (← same) at placed)
+            (leaving_storage scope it (rw (← same) at next)) later cpu now
+
+
+  -- The selector may use a concrete verified Tail certificate instead of
+  -- assuming an arbitrary semantic continuation respects projection.
+  storage_runs_dead_from_tail :
+      (scope : Scope this) (target : Local) (ty : Ty) (body : Body)
+      → ((nested : Scope this) → CorrectBody nested body)
+      → BodyProjection this.prepared.context (local_types this.prepared.f) target body
+      → (ignored_code : Code) (depth : ℕ)
+      → begin_storage (frame_command_code this.host.places this.prepared.plan.size) this.prepared.context this.prepared.plan target ty scope.top
+          ≡ some (ignored_code,depth)
+      → (exits : List ℕ) (position : ℕ) (rest : Flow → Computation) (locals : Locals)
+      → let code = compile_body this.host.places this.prepared.context this.prepared.plan
+                    this.prepared.result body depth exits position in
+        (pc : ℕ) → AtArm64 this.host.setting.image code pc
+        → (next : Continues scope exits position (past code pc) rest)
+        → TailIndependent target next.tail
+        → (h : Heap) (cpu : Cpu Registers) → Matches scope locals h cpu
+        → AtBody scope (statement_tree (with_storage target ty body) locals >>= rest) h pc cpu
+  storage_runs_dead_from_tail scope target ty body correct safe ignored_code depth compiled exits position rest locals
+      pc placed next independent h cpu ready =
+      storage_runs_dead_explicit scope target ty body correct safe ignored_code depth compiled exits position rest locals
+        (tail_respects target next.tail independent) pc placed next h cpu ready

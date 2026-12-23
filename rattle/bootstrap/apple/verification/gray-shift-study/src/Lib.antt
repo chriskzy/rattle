@@ -1,0 +1,25 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use RattleApple.Arm64 as A64
+use RattleApple.Bitwise as B
+from std.Bool use false, true
+from std.Option use none
+from std.List use ◌++◌
+from std.Path use ◌≡◌, refl
+pub fused_xor : B.fuse_shifts (A64.lsr_immediate false 2 0 1 ++ A64.eor_op false 1 0 2 ++ A64.move false 0 1 ++ A64.ret)
+ ≡ A64.eor_shifted false true 0 0 0 1 ++ A64.ret
+fused_xor = refl
+pub live_xor : B.fuse_shifts (A64.lsr_immediate false 2 0 1 ++ A64.eor_op false 1 0 2 ++ A64.eor_op false 0 1 2 ++ A64.ret)
+ ≡ A64.lsr_immediate false 2 0 1 ++ A64.eor_op false 1 0 2 ++ A64.eor_op false 0 1 2 ++ A64.ret
+live_xor = refl
+pub wide_xor : B.fuse_shifts (A64.lsl_immediate true 2 0 33 ++ A64.eor_op true 1 0 2 ++ A64.move true 0 1 ++ A64.ret)
+ ≡ A64.eor_shifted true false 0 0 0 33 ++ A64.ret
+wide_xor = refl
+pub mismatched_width : B.fuse_shifts (A64.eor_shifted true true 1 0 0 1 ++ A64.move false 0 1 ++ A64.ret)
+ ≡ A64.eor_shifted true true 1 0 0 1 ++ A64.move false 0 1 ++ A64.ret
+mismatched_width = refl
+pub refuse_zero : A64.decode_eor_shifted false 0x4a010000 ≡ none
+refuse_zero = refl
+pub refuse_wide_shift : A64.decode_eor_shifted false 0x4a418000 ≡ none
+refuse_wide_shift = refl
+pub refuse_sp : A64.decode_eor_shifted false 0x4a41041f ≡ none
+refuse_sp = refl

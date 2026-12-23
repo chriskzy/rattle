@@ -1,0 +1,68 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ, ◌^◌, ◌+◌, ◌*◌, ◌/◌, ◌<◌, ◌≤◌, ◌%◌
+use RattleArm64.Simd as Sm
+from std.List use [], ◌∷◌
+from std.Path use refl, ap, ◌∙◌, ◌≡◌
+
+abbrev pub m32 : ℕ
+m32 = 2 ^ 32
+pub record Four : Type 0 where
+ pub x : ℕ
+ pub y : ℕ
+ pub z : ℕ
+ pub w : ℕ
+abbrev pub pack : Four → ℕ
+pack f = Sm.pack_lanes 32 [ f.x, f.y, f.z, f.w ]
+abbrev pub bound : Four → Type 0
+bound f = (f.x < m32) × (f.y < m32) × (f.z < m32) × (f.w < m32)
+abbrev pub zip : (ℕ → ℕ → ℕ) → Four → Four → Four
+zip f a b = record {x = f a.x b.x % m32;y = f a.y b.y % m32;z = f a.z b.z % m32;w = f a.w b.w % m32}
+abbrev pub map : (ℕ → ℕ) → Four → Four
+map f a = record {x = f a.x % m32;y = f a.y % m32;z = f a.z % m32;w = f a.w % m32}
+abbrev pub dup : ℕ → Four
+dup n = record {x = n % m32;y = n % m32;z = n % m32;w = n % m32}
+
+pub packed_bound : (a : Four) → pack a < 2 ^ 128
+packed_bound a = omega
+pub packed_mod : (a : Four) → pack a % 2 ^ 128 ≡ pack a
+packed_mod a = native.Nat.mod-eq_of_lt (packed_bound a)
+pub zip4 : (f : ℕ → ℕ → ℕ) (a b : Four) →
+ bound a → bound b → Sm.zip_lanes 32 4 f (pack a) (pack b) ≡ pack (zip f a b)
+zip4 f a b ba bb = grind_qf only (ba,bb)
+pub map4 : (f : ℕ → ℕ) (a : Four) →
+ bound a → Sm.map_lanes 32 4 f (pack a) ≡ pack (map f a)
+map4 f a ba = grind_qf only ba
+pub zip_bound : (f : ℕ → ℕ → ℕ) (a b : Four) → bound (zip f a b)
+zip_bound f a b = (omega,omega,omega,omega)
+pub map_bound : (f : ℕ → ℕ) (a : Four) → bound (map f a)
+map_bound f a = (omega,omega,omega,omega)
+pub dup_bound : (n : ℕ) → bound (dup n)
+dup_bound n = (omega,omega,omega,omega)
+pub dup_pack : (n : ℕ) → Sm.vec_dup 32 4 n ≡ pack (dup n)
+dup_pack n = simp (native.Nat.mod-mod) refl
+pub extract0 : (a : Four) → bound a → Sm.get_lane 32 (pack a) 0 ≡ a.x
+extract0 a ba = grind_qf only ba
+pub extract1 : (a : Four) → bound a → Sm.get_lane 32 (pack a) 1 ≡ a.y
+extract1 a ba = grind_qf only ba
+pub extract2 : (a : Four) → bound a → Sm.get_lane 32 (pack a) 2 ≡ a.z
+extract2 a ba = grind_qf only ba
+pub extract3 : (a : Four) → bound a → Sm.get_lane 32 (pack a) 3 ≡ a.w
+extract3 a ba = grind_qf only ba
+pub pack_pair : (a b c d : ℕ) → a < m32 → b < m32 → c < m32 → d < m32 →
+ Sm.vec_zip1 64 2 (a + b * m32) (c + d * m32) ≡ pack (record { x = a; y = b; z = c; w = d })
+pack_pair a b c d ba bb bc bd = grind_qf only (ba,bb,bc,bd)
+abbrev pub sum : Four → ℕ
+sum f = f.x + f.y + f.z + f.w
+abbrev pub weighted : Four → ℕ
+weighted f = 4 * f.x + 3 * f.y + 2 * f.z + f.w
+abbrev pub add : Four → Four → Four
+add = zip (λ a b. a + b)
+pub add_sum : (a b : Four) → sum (add a b) % m32 ≡ (sum a + sum b) % m32
+add_sum a b = grind_qf only
+pub mul_left_mod : (a b : ℕ) → a % m32 * b % m32 ≡ a * b % m32
+mul_left_mod a b =
+ ap (λ t. t % m32) (native.Nat.mul_comm _ _)
+ ∙ native.Nat.mul-mod-mod b a m32
+ ∙ ap (λ t. t % m32) (native.Nat.mul_comm _ _)
+pub add_weighted : (a b : Four) → weighted (add a b) % m32 ≡ (weighted a + weighted b) % m32
+add_weighted a b = grind_qf only

@@ -1,0 +1,375 @@
+-- SPDX-License-Identifier: Apache-2.0
+--
+-- Incremental host-process bridge for the explicit immutable FileBacked
+-- effect. These transitions transform the existing DarwinProcess, including
+-- its resource ledger and W^X permissions, but live in an extended state.
+-- They do NOT join DarwinStep/DarwinRun until the source MIR operation/event
+-- and descriptor lifecycle have been integrated.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌≤◌, ◌^◌
+from RattleArm64.Step use Registers, all_write
+from RattleBehavior.Budget use mapped_bytes, unmappings
+from RattleDarwinProcess.Behavior use darwin_bytes_for
+from RattleDarwinProcess.Dyld use PageProt, is_wx_prot, sym_mmap, sym_munmap
+use RattleDarwinProcess.FileBacked as F
+from RattleDarwinProcess.LibSystem use can_call_libsystem, map_private
+from RattleDarwinProcess.MachO use align_up_16k, darwin_page_size, vm_prot_read
+from RattleDarwinProcess.Process use
+    DarwinProcess, HasWxFreePerms, charge_ledger, ready, record_refused_map, rights_of_perms, set_task
+from RattleLanguage.Bytes use in_range, range
+from RattleLanguage.Options use only_if
+from RattleMemory.Memory use ThreadId
+from native.Bool use eqb, ltb
+from std.Bool use Bool, false, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use refl, subst, sym, ◌≡◌
+
+-- This registry models one provisioned immutable ticket. open_fds in
+-- DarwinProcess is a launch-time descriptor boolean, not an inode table.
+-- The adapter must supply the actual pinned backing; a bool cannot mint one.
+pub record Registry : Type 0 where
+  pub generation : ℕ
+  pub entry : Option F.PinnedBacking
+
+abbrev pub empty_registry : Registry
+empty_registry = record { generation = 0; entry = none }
+
+abbrev pub register : DarwinProcess → Registry → F.PinnedBacking → Option Registry
+register p r backing = elim r.entry [
+  | none ↦ only_if (p.open_fds backing.fd && ltb backing.fd (2 ^ 31) && ltb backing.extent (2 ^ 63)
+      && eqb backing.generation (r.generation + 1))
+      (record { generation = backing.generation; entry = some backing })
+  | some _ ↦ none
+]
+
+abbrev pub lookup : Registry → F.MapRequest → Option F.PinnedBacking
+lookup r req = elim r.entry [
+  | none ↦ none
+  | some backing ↦ only_if (eqb r.generation backing.generation && F.request_shape backing req) backing
+]
+
+abbrev pub registry_matches_mapping : Registry → F.Mapping → Bool
+registry_matches_mapping r m = elim r.entry [
+  | none ↦ false
+  | some backing ↦
+      eqb r.generation backing.generation && eqb m.backing_generation backing.generation &&
+      eqb m.identity backing.identity && eqb m.file_extent backing.extent
+]
+
+abbrev pub unregister : Registry → (identity generation fd : ℕ) → Option Registry
+unregister r identity generation fd = elim r.entry [
+  | none ↦ none
+  | some backing ↦ only_if
+      (eqb r.generation backing.generation && eqb identity backing.identity
+       && eqb generation backing.generation && eqb fd backing.fd)
+      (record r { entry = none })
+]
+
+pub data FileEvent : Type 0 where
+  map_installed : (identity generation offset logical_length base : ℕ) → FileEvent
+  map_refused : (identity generation offset length errno : ℕ) → FileEvent
+  map_retired : (generation : ℕ) → FileEvent
+
+pub record Extended : Type 0 where
+  pub process : DarwinProcess
+  pub registry : Registry
+  pub files : F.Ledger
+  pub file_trace : List FileEvent
+
+abbrev pub start : DarwinProcess → Extended
+start p = record { process = p; registry = empty_registry; files = F.initial; file_trace = [] }
+
+-- Conservative descriptor lifetime: keep the ticket registered until the
+-- one mapping and any loan have both retired. No arbitrary DarwinStep may
+-- close/rebind this descriptor through the extended interface.
+abbrev pub bind_backing : Extended → F.PinnedBacking → Option Extended
+bind_backing s backing = elim s.files.phase [
+  | F.vacant ↦ elim (register s.process s.registry backing) [
+      | some r ↦ some (record s { registry = r })
+      | none ↦ none
+    ]
+  | _ ↦ none
+]
+
+abbrev pub remove_backing : Extended → ℕ → ℕ → ℕ → Option Extended
+remove_backing s identity generation fd = elim s.files.phase [
+  | F.vacant ↦ elim (unregister s.registry identity generation fd) [
+      | some r ↦ some (record s { registry = r })
+      | none ↦ none
+    ]
+  | _ ↦ none
+]
+
+pub cannot_rebind_while_mapped : (s : Extended) (m : F.Mapping) (backing : F.PinnedBacking)
+    → bind_backing (record s { files = record s.files { phase = F.mapped m } }) backing ≡ none
+cannot_rebind_while_mapped s m backing = refl
+
+pub cannot_remove_with_live_loan : (s : Extended) (m : F.Mapping) (loan : F.Loan) (id gen fd : ℕ)
+    → remove_backing (record s { files = record s.files { phase = F.lent m loan } }) id gen fd
+      ≡ none
+cannot_remove_with_live_loan s m loan id gen fd = refl
+
+-- These record transformers update the real DarwinProcess. Keep file events
+-- separate from p.trace; they are not anonymous map_refused or source calls.
+abbrev pub mapped_after :
+    Extended → ThreadId → Registers → (ℕ → ℕ) → (ℕ → PageProt)
+    → F.PinnedBacking → F.MapRequest → ℕ → F.Ledger → Extended
+mapped_after s tid after ram perms backing req base next = record s {
+  process = record s.process {
+    tasks = set_task tid (ready after) s.process.tasks;
+    mem = record s.process.mem { ram = ram };
+    perms = perms;
+    ledger = charge_ledger s.process.ledger mapped_bytes (darwin_bytes_for req.length);
+  };
+  files = next;
+  file_trace = s.file_trace ++ [ map_installed backing.identity next.map_generation req.offset req.length base ];
+}
+
+abbrev pub refused_after :
+    Extended → ThreadId → Registers → (ℕ → ℕ) → (ℕ → PageProt)
+    → F.PinnedBacking → F.MapRequest → ℕ → Extended
+refused_after s tid after ram perms backing req errno = record s {
+  process = record s.process {
+    tasks = set_task tid (ready after) s.process.tasks;
+    mem = record s.process.mem { ram = ram };
+    perms = perms;
+    ledger = record_refused_map
+      (charge_ledger s.process.ledger mapped_bytes (darwin_bytes_for req.length)) req.length;
+  };
+  file_trace = s.file_trace ++ [ map_refused backing.identity backing.generation req.offset req.length errno ];
+}
+
+abbrev pub unmapped_after :
+    Extended → ThreadId → Registers → (ℕ → ℕ) → (ℕ → PageProt)
+    → F.Mapping → F.Ledger → Extended
+unmapped_after s tid after ram perms m next = record s {
+  process = record s.process {
+    tasks = set_task tid (ready after) s.process.tasks;
+    mem = record s.process.mem { ram = ram };
+    perms = perms;
+    ledger = charge_ledger s.process.ledger unmappings 1;
+  };
+  files = next;
+  file_trace = s.file_trace ++ [ map_retired m.generation ];
+}
+
+-- Separate explicit host effect; not an ordinary DarwinStep. The source/MIR
+-- event still has to account for this operation and return owned provenance.
+pub data FileStep (s : Extended) : Extended → Type 0 where
+  installed :
+      (tid : ThreadId) (before after : Registers) (ram : ℕ → ℕ) (perms : ℕ → PageProt)
+      (backing : F.PinnedBacking) (req : F.MapRequest) (base : ℕ) (next : F.Ledger)
+      → s.process.ended ≡ none
+      → s.process.tasks tid ≡ ready before
+      → s.process.loaded.table.resolve before.pc ≡ some sym_mmap
+      → can_call_libsystem before s.process.mem tid (s.process.envs tid).stack ≡ true
+      → lookup s.registry req ≡ some backing
+      → s.process.open_fds backing.fd ≡ true
+      → (ok : F.FileMapSuccess backing req base before after s.process.mem.ram ram s.process.perms perms)
+      → F.install_with_proof s.files backing req base ok ≡ some next
+      → FileStep s (mapped_after s tid after ram perms backing req base next)
+  refused :
+      (tid : ThreadId) (before after : Registers) (ram : ℕ → ℕ) (perms : ℕ → PageProt)
+      (backing : F.PinnedBacking) (req : F.MapRequest) (errno : ℕ)
+      → s.process.ended ≡ none
+      → s.process.tasks tid ≡ ready before
+      → s.process.loaded.table.resolve before.pc ≡ some sym_mmap
+      → can_call_libsystem before s.process.mem tid (s.process.envs tid).stack ≡ true
+      → lookup s.registry req ≡ some backing
+      → s.process.open_fds backing.fd ≡ true
+      → s.files.phase ≡ F.vacant
+      → all_write (rights_of_perms s.process.perms) (s.process.envs tid).errno_addr 4 ≡ true
+      → before.x 0 ≡ 0 → before.x 1 ≡ req.length → before.x 2 ≡ vm_prot_read
+      → before.x 3 ≡ map_private → before.x 4 ≡ backing.fd → before.x 5 ≡ req.offset
+      → F.FileMapRefused before after (s.process.envs tid).errno_addr errno
+          s.process.mem.ram ram s.process.perms perms
+      → FileStep s (refused_after s tid after ram perms backing req errno)
+  retired :
+      (tid : ThreadId) (before after : Registers) (ram : ℕ → ℕ) (perms : ℕ → PageProt)
+      (m : F.Mapping) (next : F.Ledger)
+      → s.process.ended ≡ none
+      → s.process.tasks tid ≡ ready before
+      → s.process.loaded.table.resolve before.pc ≡ some sym_munmap
+      → can_call_libsystem before s.process.mem tid (s.process.envs tid).stack ≡ true
+      → registry_matches_mapping s.registry m ≡ true
+      → (owns : s.files.phase ≡ F.mapped m)
+      → (ok : F.FileUnmapSuccess m before after s.process.mem.ram ram s.process.perms perms)
+      → F.retire_with_proof s.files m owns ok ≡ some next
+      → FileStep s (unmapped_after s tid after ram perms m next)
+
+-- W^X remains an actual DarwinProcess permission invariant in every new step.
+wx_split : (inside : Bool) (p : PageProt)
+    → (inside ≡ true → is_wx_prot p ≡ false)
+    → (inside ≡ false → is_wx_prot p ≡ false)
+    → is_wx_prot p ≡ false
+wx_split true _ ht _ = ht refl
+wx_split false _ _ hf = hf refl
+
+pub preserves_wx : {a b : Extended} → FileStep a b
+    → HasWxFreePerms a.process → HasWxFreePerms b.process
+preserves_wx (installed _ _ _ _ perms _ req base _ _ _ _ _ _ _ ok _) wx = λ addr.
+    wx_split (in_range (range base (align_up_16k req.length)) addr) (perms addr)
+      (λ inside. subst (λ p. is_wx_prot p ≡ false) (sym (ok.read_only addr inside)) refl)
+      λ outside. subst (λ p. is_wx_prot p ≡ false) (sym (ok.frame_permissions addr outside)) (wx addr)
+preserves_wx (refused _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ok) wx = λ addr.
+    subst (λ f. is_wx_prot (f addr) ≡ false) (sym ok.unchanged_permissions) (wx addr)
+preserves_wx (retired _ _ _ _ perms m _ _ _ _ _ _ _ ok _) wx = λ addr.
+    wx_split (in_range (range m.base m.rounded_length) addr) (perms addr)
+      (λ inside. subst (λ p. is_wx_prot p ≡ false) (sym (ok.released addr inside)) refl)
+      λ outside. subst (λ p. is_wx_prot p ≡ false) (sym (ok.frame_permissions addr outside)) (wx addr)
+
+pub keeps_loaded_and_original_trace : {a b : Extended} → FileStep a b
+    → (b.process.loaded ≡ a.process.loaded) × (b.process.trace ≡ a.process.trace)
+keeps_loaded_and_original_trace (installed _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) = (refl, refl)
+keeps_loaded_and_original_trace (refused _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) = (refl, refl)
+keeps_loaded_and_original_trace (retired _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) = (refl, refl)
+
+pub mapping_charges_actual_process_budget :
+    (s : Extended) (tid : ThreadId) (after : Registers) (ram : ℕ → ℕ) (perms : ℕ → PageProt)
+    (backing : F.PinnedBacking) (req : F.MapRequest) (base : ℕ) (next : F.Ledger)
+    → (mapped_after s tid after ram perms backing req base next).process.ledger.asked mapped_bytes
+      ≡ s.process.ledger.asked mapped_bytes + darwin_bytes_for req.length
+mapping_charges_actual_process_budget s tid after ram perms backing req base next = refl
+
+pub unmapping_charges_actual_process_budget :
+    (s : Extended) (tid : ThreadId) (after : Registers) (ram : ℕ → ℕ) (perms : ℕ → PageProt)
+    (m : F.Mapping) (next : F.Ledger)
+    → (unmapped_after s tid after ram perms m next).process.ledger.asked unmappings
+      ≡ s.process.ledger.asked unmappings + 1
+unmapping_charges_actual_process_budget s tid after ram perms m next = refl
+
+pub refusal_charges_attempt_without_install :
+    (s : Extended) (tid : ThreadId) (after : Registers) (ram : ℕ → ℕ) (perms : ℕ → PageProt)
+    (backing : F.PinnedBacking) (req : F.MapRequest) (errno : ℕ)
+    → ((refused_after s tid after ram perms backing req errno).process.ledger.asked mapped_bytes
+        ≡ s.process.ledger.asked mapped_bytes + darwin_bytes_for req.length)
+      × ((refused_after s tid after ram perms backing req errno).files ≡ s.files)
+refusal_charges_attempt_without_install s tid after ram perms backing req errno = (refl, refl)
+
+pub aligned_up_covers_logical : (n : ℕ) → n ≤ align_up_16k n
+aligned_up_covers_logical n = grind_qf
+
+pub positive_length_charged_at_rounded_extent :
+    (n : ℕ) → 0 < n → n ≤ 2 ^ 47 - 2 * darwin_page_size
+    → darwin_bytes_for n ≡ align_up_16k n
+positive_length_charged_at_rounded_extent n positive fits = grind_qf only (positive, fits)
+
+pub successful_filemap_charges_rounded_extent :
+    (backing : F.PinnedBacking) (req : F.MapRequest) (base : ℕ)
+    → F.map_shape backing req base ≡ true
+    → darwin_bytes_for req.length ≡ align_up_16k req.length
+successful_filemap_charges_rounded_extent backing req base valid =
+    let positive : 0 < req.length = grind_qf only valid in
+    let address_low : 2 ^ 32 ≤ base = grind_qf only valid in
+    let address_high : base + align_up_16k req.length ≤ 2 ^ 47 - darwin_page_size =
+        (F.map_aligned_limited_pages backing req base valid).1 in
+    let covers = aligned_up_covers_logical req.length in
+    positive_length_charged_at_rounded_extent req.length positive
+      (omega only (address_low, address_high, covers))
+
+pub registry_lookup_matches_ticket :
+    (r : Registry) (req : F.MapRequest) (backing : F.PinnedBacking)
+    → lookup r req ≡ some backing
+    → F.request_shape backing req ≡ true
+registry_lookup_matches_ticket r req backing found =
+    go r.entry refl found
+  where
+    go : (entry : Option F.PinnedBacking) → r.entry ≡ entry → lookup r req ≡ some backing
+        → F.request_shape backing req ≡ true
+    go none absent never = absurd (grind_qf only (absent, never))
+    go (some actual) present ok = grind_qf only (present, ok)
+
+pub registered_ticket_advances_generation :
+    (p : DarwinProcess) (r next : Registry) (backing : F.PinnedBacking)
+    → register p r backing ≡ some next
+    → (next.generation ≡ r.generation + 1) × (next.entry ≡ some backing) ×
+      (p.open_fds backing.fd ≡ true)
+registered_ticket_advances_generation p r next backing found =
+    go r.entry refl found
+  where
+    go : (entry : Option F.PinnedBacking) → r.entry ≡ entry → register p r backing ≡ some next
+        → (next.generation ≡ r.generation + 1) × (next.entry ≡ some backing) ×
+          (p.open_fds backing.fd ≡ true)
+    go none absent ok = grind_qf only (absent, ok)
+    go (some _) present never = absurd (grind_qf only (present, never))
+
+pub unregister_preserves_epoch :
+    (r next : Registry) (identity generation fd : ℕ)
+    → unregister r identity generation fd ≡ some next
+    → (next.generation ≡ r.generation) × (next.entry ≡ none)
+unregister_preserves_epoch r next identity generation fd found =
+    go r.entry refl found
+  where
+    go : (entry : Option F.PinnedBacking) → r.entry ≡ entry
+        → unregister r identity generation fd ≡ some next
+        → (next.generation ≡ r.generation) × (next.entry ≡ none)
+    go none absent never = absurd (grind_qf only (absent, never))
+    go (some _) present ok = grind_qf only (present, ok)
+
+pub valid_mapping_updates_exact_rounded_budget :
+    (s : Extended) (tid : ThreadId) (after : Registers) (ram : ℕ → ℕ) (perms : ℕ → PageProt)
+    (backing : F.PinnedBacking) (req : F.MapRequest) (base : ℕ) (next : F.Ledger)
+    → F.map_shape backing req base ≡ true
+    → (mapped_after s tid after ram perms backing req base next).process.ledger.asked mapped_bytes
+      ≡ s.process.ledger.asked mapped_bytes + align_up_16k req.length
+valid_mapping_updates_exact_rounded_budget s tid after ram perms backing req base next valid =
+    grind_qf only (successful_filemap_charges_rounded_extent backing req base valid)
+
+pub file_step_keeps_descriptor_registry : {a b : Extended} → FileStep a b
+    → (b.registry ≡ a.registry) × (b.process.open_fds ≡ a.process.open_fds)
+file_step_keeps_descriptor_registry (installed _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) = (refl, refl)
+file_step_keeps_descriptor_registry (refused _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) = (refl, refl)
+file_step_keeps_descriptor_registry (retired _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) = (refl, refl)
+
+pub lookup_is_current_descriptor_epoch :
+    (r : Registry) (req : F.MapRequest) (backing : F.PinnedBacking)
+    → lookup r req ≡ some backing
+    → r.generation ≡ backing.generation
+lookup_is_current_descriptor_epoch r req backing found =
+    go r.entry refl found
+  where
+    go : (entry : Option F.PinnedBacking) → r.entry ≡ entry → lookup r req ≡ some backing
+        → r.generation ≡ backing.generation
+    go none absent never = absurd (grind_qf only (absent, never))
+    go (some actual) present ok = grind_qf only (present, ok)
+
+-- A synchronous borrow changes only the typed ownership ledger, not the
+-- underlying VM process or its resource accounting.
+abbrev pub begin_loan : Extended → (map_token offset length : ℕ) → Option Extended
+begin_loan s map_token offset length = elim (F.acquire s.files map_token offset length) [
+  | some next ↦ some (record s { files = next })
+  | none ↦ none
+]
+
+abbrev pub end_loan : Extended → (map_token loan_token : ℕ) → Option Extended
+end_loan s map_token loan_token = elim (F.retire_loan s.files map_token loan_token) [
+  | some next ↦ some (record s { files = next })
+  | none ↦ none
+]
+
+pub loan_does_not_change_process :
+    (s next : Extended) (token off len : ℕ)
+    → begin_loan s token off len ≡ some next
+    → (next.process ≡ s.process) × (next.registry ≡ s.registry)
+loan_does_not_change_process s next token off len found =
+    go (F.acquire s.files token off len) refl found
+  where
+    go : (result : Option F.Ledger) → F.acquire s.files token off len ≡ result
+        → begin_loan s token off len ≡ some next
+        → (next.process ≡ s.process) × (next.registry ≡ s.registry)
+    go none absent never = absurd (grind_qf only (absent, never))
+    go (some _) present ok = grind_qf only (present, ok)
+
+pub loan_retirement_does_not_change_process :
+    (s next : Extended) (map_token loan_token : ℕ)
+    → end_loan s map_token loan_token ≡ some next
+    → (next.process ≡ s.process) × (next.registry ≡ s.registry)
+loan_retirement_does_not_change_process s next map_token loan_token found =
+    go (F.retire_loan s.files map_token loan_token) refl found
+  where
+    go : (result : Option F.Ledger) → F.retire_loan s.files map_token loan_token ≡ result
+        → end_loan s map_token loan_token ≡ some next
+        → (next.process ≡ s.process) × (next.registry ≡ s.registry)
+    go none absent never = absurd (grind_qf only (absent, never))
+    go (some _) present ok = grind_qf only (present, ok)

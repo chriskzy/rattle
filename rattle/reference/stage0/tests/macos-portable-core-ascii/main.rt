@@ -1,0 +1,63 @@
+#![targets("aarch64-macos", "aarch64-ios")]
+
+fn lower(x: u8) -> u8 {
+    if x >= 65 && x <= 90 { x + 32 } else { x }
+}
+
+fn upper(x: u8) -> u8 {
+    if x >= 97 && x <= 122 { x - 32 } else { x }
+}
+
+fn expected_digit(x: u8) -> u8 {
+    if x >= 48 && x <= 57 { x - 48 }
+    else if x >= 65 && x <= 90 { x - 65 + 10 }
+    else if x >= 97 && x <= 122 { x - 97 + 10 }
+    else { 36 }
+}
+
+fn check(x: u8) -> u8 {
+    let digit = x >= 48 && x <= 57;
+    let low = x >= 97 && x <= 122;
+    let up = x >= 65 && x <= 90;
+    let alpha = low || up;
+    let graphic = x >= 33 && x <= 126;
+    let space = x == 9 || x == 10 || x == 12 || x == 13 || x == 32;
+    if u8::is_ascii(&x) != (x < 128) { return 1; }
+    if u8::is_ascii_digit(&x) != digit { return 2; }
+    if u8::is_ascii_lowercase(&x) != low { return 3; }
+    if u8::is_ascii_uppercase(&x) != up { return 4; }
+    if u8::is_ascii_alphabetic(&x) != alpha { return 5; }
+    if u8::is_ascii_alphanumeric(&x) != (alpha || digit) { return 6; }
+    if u8::is_ascii_hexdigit(&x) != (digit || (x >= 65 && x <= 70) || (x >= 97 && x <= 102)) { return 7; }
+    if u8::is_ascii_graphic(&x) != graphic { return 8; }
+    if u8::is_ascii_punctuation(&x) != (graphic && !alpha && !digit) { return 9; }
+    if u8::is_ascii_control(&x) != (x < 32 || x == 127) { return 10; }
+    if u8::is_ascii_whitespace(&x) != space { return 11; }
+    if u8::to_ascii_lowercase(&x) != lower(x) { return 12; }
+    if u8::to_ascii_uppercase(&x) != upper(x) { return 13; }
+    if core::test_digit_value(x) != expected_digit(x) { return 14; }
+    let mut copy = x;
+    u8::make_ascii_uppercase(&mut copy);
+    if copy != upper(x) { return 15; }
+    copy = x;
+    u8::make_ascii_lowercase(&mut copy);
+    if copy != lower(x) { return 16; }
+    0
+}
+
+fn main() -> u8 {
+    let mut i = core::hint::black_box::<u16>(0);
+    while i < 256 {
+        let x = i as u8;
+        let result = check(x);
+        if result != 0 { return result; }
+        let mut j = 0u16;
+        while j < 256 {
+            let y = j as u8;
+            if u8::eq_ignore_ascii_case(&x, &y) != (lower(x) == lower(y)) { return 17; }
+            j += 1;
+        }
+        i += 1;
+    }
+    37
+}

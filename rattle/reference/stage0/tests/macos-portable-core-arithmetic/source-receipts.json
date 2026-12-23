@@ -1,0 +1,27 @@
+[
+  {
+    "source": "library/core/src/num/unsigned/unchecked.rt",
+    "source_sha256": "390cccc541301d53cad7188ea8269315ee300460b42b2bb72983641697838205",
+    "start": 0,
+    "end_exclusive": 1849,
+    "output": "core/unsigned_unchecked.rt",
+    "output_sha256": "390cccc541301d53cad7188ea8269315ee300460b42b2bb72983641697838205"
+  },
+  {
+    "source": "library/core/src/num/signed/unchecked.rt",
+    "source_sha256": "b4b761105d5e8756e5bb1c841bdb125aa847424526a6ff0c11432909e6b12393",
+    "start": 0,
+    "end_exclusive": 2235,
+    "output": "core/signed_unchecked.rt",
+    "output_sha256": "b4b761105d5e8756e5bb1c841bdb125aa847424526a6ff0c11432909e6b12393"
+  },
+  {
+    "source": "bootstrap/apple/core.rt",
+    "source_sha256": "8c90ad2d19f5f8c1ca259a0b77d1d11b26bdac0ae75bbc88299b9cc592b79217",
+    "start": 0,
+    "end_exclusive": 17650,
+    "output": "core/lib.rt",
+    "output_sha256": "c915c7d53dd0281b9b7aa87477b55b367452cb003b1e9212454d7d963715cf64",
+    "appended_glue": "\nmod unsigned_unchecked;\nmod signed_unchecked;\n"
+  }
+]

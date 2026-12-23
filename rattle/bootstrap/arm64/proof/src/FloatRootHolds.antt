@@ -1,0 +1,63 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ, ◌^◌, ◌<◌, ◌*◌, ◌%◌
+from Rattle.assembler.specs.Machine use load, stored
+from Rattle.assembler.specs.Lemmas.Bytes use load-stored
+from Rattle.x64_refinement.specs.Convention use Holds, bytes_from
+from RattleFunction.Agreement use Encodes
+from RattleLanguage.Target use apple_arm64
+from RattleLanguage.Types use Declarations
+from RattleLanguage.Value use float, Provenance
+from RattleLanguage.Operators use unary_value
+from RattleLanguage.Syntax use sqrt, strict
+from RattleMemory.Memory use Memory
+from RattleIeee.Float use Format, is_nan
+from RattleIeee.Bits use of_bits, to_bits
+use RattleIeee.Arithmetic as IEEE
+from RattleSep.Proofs.Ieee.Bits use to_bits-lt
+from RattleSep.Proofs.Ieee.Fits use sqrt-fits
+from RattleArm64.Words use trunc, read_le
+from RattleArm64.Simd use fp_bits
+from RattleArm64.FpRoot use root_bits, root_mir, root_semantic
+from RattleMiniArm64.Statements.ScalarCasts use output_bytes
+from RattleMiniArm64Proof.ScalarCastHolds use scalar_output_holds, out_modulus
+from RattleMiniArm64Proof.FloatArithmeticHolds use input_holds, read_word, format_modulus
+from RattleMiniArm64Proof.A64.State use BytesWellFormed, stored_is_bytes
+from native.Nat use mod-eq_of_lt, mod-mod
+from std.Bool use false
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from std.Option use some, some-injective
+
+pub root_bound : (f : Format) (bits out : ℕ) → is_nan (IEEE.sqrt f (of_bits f bits)) ≡ false
+    → unary_value (sqrt strict) (float f bits) ≡ some (float f out)
+    → out < 2 ^ fp_bits f
+root_bound f bits out valid semantic =
+    let result = IEEE.sqrt f (of_bits f bits) in
+    let exact : unary_value (sqrt strict) (float f bits) ≡ some (float f (to_bits f result)) =
+        root_semantic f bits ∙ rw valid refl in
+    let same : out ≡ to_bits f result = cc only (some-injective _ _ (sym semantic ∙ exact)) in
+    rw same (rw (← format_modulus f) (to_bits-lt f _ (sqrt-fits f (of_bits f bits))))
+
+mod _ (d : Declarations) (arm : d.target ≡ apple_arm64) (Describes : Provenance → Type 0) (memory : Memory) where
+  pub result_holds : (f : Format) (bits src dst : ℕ) (bytes : ℕ → ℕ)
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory) (float f bits) (bytes_from src bytes)
+      → is_nan (IEEE.sqrt f (of_bits f bits)) ≡ false
+      → (out : ℕ) × (unary_value (sqrt strict) (float f bits) ≡ some (float f out))
+        × Holds d (Encodes Describes memory) (float f out)
+          (bytes_from dst (stored (output_bytes f) dst (trunc (fp_bits f) (root_bits f (trunc (fp_bits f) (read_le (output_bytes f) bytes src)))) bytes))
+  result_holds f bits src dst bytes bf held valid =
+      let n = output_bytes f in
+      let (small, same) = input_holds d arm Describes memory f bits src bytes bf held in
+      let word = trunc (fp_bits f) (read_le n bytes src) in
+      let word_eq : word ≡ bits = read_word f src bytes ∙ same in
+      let (out, semantic, exact) = root_mir f bits small valid in
+      let bound = root_bound f bits out valid semantic in
+      let raw = trunc (fp_bits f) (root_bits f word) in
+      let raw_exact : raw ≡ out = ap (λ it. trunc (fp_bits f) (root_bits f it)) word_eq
+          ∙ ap (trunc (fp_bits f)) exact ∙ mod-mod out (2 ^ fp_bits f) ∙ mod-eq_of_lt bound in
+      let new = stored n dst raw bytes in
+      let stored_exact : load n dst new ≡ out =
+          load-stored n dst raw bytes ∙ ap (λ m. raw % m) (out_modulus f)
+          ∙ mod-mod (root_bits f word) (2 ^ fp_bits f) ∙ raw_exact in
+      (out, semantic, scalar_output_holds d arm Describes memory f out dst new
+          (stored_is_bytes n dst raw bytes bf) stored_exact)

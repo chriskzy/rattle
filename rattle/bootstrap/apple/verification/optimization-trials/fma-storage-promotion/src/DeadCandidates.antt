@@ -1,0 +1,31 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Exact inner source scopes from the compact FMA fixture. The whole
+-- continuation liveness condition remains a separate proof obligation.
+from FmaStoragePromotion.DeadProjection use NoDeadStraight, after_assign, fused_safe, end
+from RattleIeee.Float use binary32,binary64
+from std.Path use refl
+use RattleLanguage.Syntax as M
+
+pub inner0 : NoDeadStraight 19 (M.seq (M.assign 22 (M.mul_add M.strict (M.float binary32) (M.copy 388) (M.copy 388) (M.copy 388))) M.skip)
+inner0 = after_assign 22 (M.mul_add M.strict (M.float binary32) (M.copy 388) (M.copy 388) (M.copy 388)) M.skip (fused_safe M.strict (M.float binary32) (M.copy 388) (M.copy 388) (M.copy 388) refl refl refl) end
+
+pub inner1 : NoDeadStraight 25 (M.seq (M.assign 28 (M.mul_add M.strict (M.float binary32) (M.copy 392) (M.copy 390) (M.copy 392))) M.skip)
+inner1 = after_assign 28 (M.mul_add M.strict (M.float binary32) (M.copy 392) (M.copy 390) (M.copy 392)) M.skip (fused_safe M.strict (M.float binary32) (M.copy 392) (M.copy 390) (M.copy 392) refl refl refl) end
+
+pub inner2 : NoDeadStraight 73 (M.seq (M.assign 76 (M.mul_add M.strict (M.float binary64) (M.copy 398) (M.copy 398) (M.copy 398))) M.skip)
+inner2 = after_assign 76 (M.mul_add M.strict (M.float binary64) (M.copy 398) (M.copy 398) (M.copy 398)) M.skip (fused_safe M.strict (M.float binary64) (M.copy 398) (M.copy 398) (M.copy 398) refl refl refl) end
+
+pub inner3 : NoDeadStraight 79 (M.seq (M.assign 82 (M.mul_add M.strict (M.float binary64) (M.copy 402) (M.copy 400) (M.copy 402))) M.skip)
+inner3 = after_assign 82 (M.mul_add M.strict (M.float binary64) (M.copy 402) (M.copy 400) (M.copy 402)) M.skip (fused_safe M.strict (M.float binary64) (M.copy 402) (M.copy 400) (M.copy 402) refl refl refl) end
+
+pub inner4 : NoDeadStraight 200 (M.seq (M.assign 203 (M.mul_add M.strict (M.float binary32) (M.copy 408) (M.copy 410) (M.copy 412))) M.skip)
+inner4 = after_assign 203 (M.mul_add M.strict (M.float binary32) (M.copy 408) (M.copy 410) (M.copy 412)) M.skip (fused_safe M.strict (M.float binary32) (M.copy 408) (M.copy 410) (M.copy 412) refl refl refl) end
+
+pub inner5 : NoDeadStraight 206 (M.seq (M.assign 209 (M.mul_add M.strict (M.float binary32) (M.copy 388) (M.copy 388) (M.copy 414))) M.skip)
+inner5 = after_assign 209 (M.mul_add M.strict (M.float binary32) (M.copy 388) (M.copy 388) (M.copy 414)) M.skip (fused_safe M.strict (M.float binary32) (M.copy 388) (M.copy 388) (M.copy 414) refl refl refl) end
+
+pub inner6 : NoDeadStraight 276 (M.seq (M.assign 279 (M.mul_add M.strict (M.float binary64) (M.copy 420) (M.copy 422) (M.copy 424))) M.skip)
+inner6 = after_assign 279 (M.mul_add M.strict (M.float binary64) (M.copy 420) (M.copy 422) (M.copy 424)) M.skip (fused_safe M.strict (M.float binary64) (M.copy 420) (M.copy 422) (M.copy 424) refl refl refl) end
+
+pub inner7 : NoDeadStraight 282 (M.seq (M.assign 285 (M.mul_add M.strict (M.float binary64) (M.copy 398) (M.copy 398) (M.copy 426))) M.skip)
+inner7 = after_assign 285 (M.mul_add M.strict (M.float binary64) (M.copy 398) (M.copy 398) (M.copy 426)) M.skip (fused_safe M.strict (M.float binary64) (M.copy 398) (M.copy 398) (M.copy 426) refl refl refl) end

@@ -1,0 +1,451 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, ◌<◌
+use RattleArm64.Step as S
+from RattleArm64.Syntax use Instr, mul_add_sub, add_sub_shift, add_sub_imm, branch_cond
+from RattleArm64.Words use lsr, lsl, ne
+from RattleArm64.Decode use decode
+from RattleFunction.Processor use Cpu, Rights, Image
+from RattleLanguage.Options use ◌>>=◌
+from RattleLanguage.Bytes use range, in_range
+from native.Bool use eqb
+from std.Bool use false, cond, not
+from std.Option use Option, some, none, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from native.Nat use mod-mod, mod-eq_of_lt, mod-lt, div-add-mod'
+
+abbrev pub word_step : Rights → ℕ → Cpu S.Registers → Option (Cpu S.Registers)
+word_step rights word cpu = do
+  inst ← decode word
+  S.exec_instr rights inst cpu
+
+-- Exact bytes from the optimized Rust control, not a simulated mnemonic list.
+pub madd_decode : decode 0x1b0c356b ≡ some (mul_add_sub false false 12 13 11 11)
+madd_decode = refl
+pub shifted_add_decode : decode 0x0b4b614a ≡ some (add_sub_shift false false false lsr 11 24 10 10)
+shifted_add_decode = refl
+pub add_decode : decode 0x0b080148 ≡ some (add_sub_shift false false false lsl 8 0 10 8)
+add_decode = refl
+pub subs_decode : decode 0x71000610 ≡ some (add_sub_imm 0 1 1 0 1 16 16)
+subs_decode = refl
+pub back_decode : decode 0x54ffff81 ≡ some (branch_cond (2 ^ 64 - 4) ne)
+back_decode = refl
+
+abbrev pub hot_step : Rights → Cpu S.Registers → Option (Cpu S.Registers)
+hot_step rights cpu = do
+  c1 ← word_step rights 0x1b0c356b cpu
+  c2 ← word_step rights 0x0b4b614a c1
+  c3 ← word_step rights 0x0b080148 c2
+  c4 ← word_step rights 0x71000610 c3
+  word_step rights 0x54ffff81 c4
+
+abbrev hot_instr_step : Rights → Cpu S.Registers → Option (Cpu S.Registers)
+hot_instr_step rights cpu = do
+  c1 ← S.exec_instr rights (mul_add_sub false false 12 13 11 11) cpu
+  c2 ← S.exec_instr rights (add_sub_shift false false false lsr 11 24 10 10) c1
+  c3 ← S.exec_instr rights (add_sub_shift false false false lsl 8 0 10 8) c2
+  c4 ← S.exec_instr rights (add_sub_imm 0 1 1 0 1 16 16) c3
+  S.exec_instr rights (branch_cond (2 ^ 64 - 4) ne) c4
+
+pub exact_instruction_chain : (rights : Rights) (cpu : Cpu S.Registers) →
+ hot_step rights cpu ≡ hot_instr_step rights cpu
+exact_instruction_chain rights cpu = refl
+
+abbrev pub read : S.Registers → ℕ → ℕ
+read = S.read_gpr_w false
+
+-- Complete separate scalar recurrence; the two checksum sums are modulo
+-- 2^32 in the ISA (the independent Adler bound establishes no wrap).
+pub record Scalar : Type 0 where
+  pub state : ℕ
+  pub a : ℕ
+  pub b : ℕ
+  pub remaining : ℕ
+
+abbrev pub scalar : S.Registers → Scalar
+scalar r = record { state = read r 11; a = read r 10; b = read r 8; remaining = read r 16 }
+
+abbrev pub next : (mul inc : ℕ) → Scalar → Scalar
+next mul inc x =
+  let state = (inc + x.state * mul) % 2 ^ 32 in
+  let a = (x.a + state / 2 ^ 24) % 2 ^ 32 in
+  record { state = state; a = a; b = (a + x.b) % 2 ^ 32;
+    remaining = (x.remaining + 2 ^ 32 - 1) % 2 ^ 32 }
+
+-- An equality projection of actual architectural execution, not an
+-- assumed model. The entire memory function must remain identical.
+abbrev pub summary : Cpu S.Registers → (Scalar × (ℕ → ℕ))
+summary c = (scalar c.registers, c.bytes)
+
+pub scalar_step_memory : (rights : Rights) (cpu : Cpu S.Registers) →
+  elim (hot_step rights cpu) [
+    | some c ↦ some c.bytes
+    | none ↦ none
+  ] ≡ some cpu.bytes
+scalar_step_memory rights cpu = refl
+
+pub mod32_mod64 : (x : ℕ) → x % 2 ^ 32 % 2 ^ 64 ≡ x % 2 ^ 32
+mod32_mod64 x = mod-eq_of_lt (omega only (mod-lt x {m = 2 ^ 32} omega))
+
+pub mod64_mod32 : (x : ℕ) → x % 2 ^ 64 % 2 ^ 32 ≡ x % 2 ^ 32
+mod64_mod32 x =
+    let dm : x / 2 ^ 64 * 2 ^ 64 + x % 2 ^ 64 ≡ x = div-add-mod' x (2 ^ 64) in
+    let split : x % 2 ^ 64 + x / 2 ^ 64 * 2 ^ 32 * 2 ^ 32 ≡ x = omega only dm in
+    sym (ap (λ t. t % 2 ^ 32) (sym split)
+      ∙ native.Nat.add-mul-mod_self_right (x % 2 ^ 64) (x / 2 ^ 64 * 2 ^ 32) (2 ^ 32))
+
+pub mod32_div24 : (x : ℕ) → (x % 2 ^ 32 / 2 ^ 24) % 2 ^ 32 ≡ x % 2 ^ 32 / 2 ^ 24
+mod32_div24 x = mod-eq_of_lt (omega only
+  (mod-lt x {m = 2 ^ 32} omega, native.Nat.div-le_self (x % 2 ^ 32) (2 ^ 24)))
+
+pub decrement_normalize : (n : ℕ) → n + 4294967294 + 1 ≡ n + 4294967296 - 1
+decrement_normalize n = omega
+
+pub scalar_step_exact : (rights : Rights) (cpu : Cpu S.Registers) →
+  elim (hot_step rights cpu) [
+    | some c ↦ some (scalar c.registers)
+    | none ↦ none
+  ] ≡ some (next (read cpu.registers 12) (read cpu.registers 13) (scalar cpu.registers))
+scalar_step_exact rights cpu =
+  subst (λ output. elim output [ | some c ↦ some (scalar c.registers) | none ↦ none ]
+    ≡ some (next (read cpu.registers 12) (read cpu.registers 13) (scalar cpu.registers)))
+    (sym (exact_instruction_chain rights cpu))
+    (simp (mod32_mod64, mod64_mod32, mod-mod, mod32_div24, native.Nat.mul-one, native.Nat.add-zero, decrement_normalize) refl)
+
+-- The latch modifies NZCV, but no vector/FP state, SP, monitor, or TLS.
+pub record External : Type 0 where
+  pub sp : ℕ
+  pub v : ℕ → ℕ
+  pub fpcr : ℕ
+  pub fpsr : ℕ
+  pub tpidrro : ℕ
+  pub exclusive : Option S.ExclusiveMonitor
+
+abbrev external : S.Registers → External
+external r = record { sp = r.sp; v = r.v; fpcr = r.fpcr; fpsr = r.fpsr;
+ tpidrro = r.tpidrro; exclusive = r.exclusive }
+
+pub scalar_step_external : (rights : Rights) (cpu : Cpu S.Registers) →
+ elim (hot_step rights cpu) [
+ | some c ↦ some (external c.registers)
+ | none ↦ none
+ ] ≡ some (external cpu.registers)
+scalar_step_external rights cpu = refl
+
+pub scalar_step_preserves_other_reg : (rights : Rights) (cpu : Cpu S.Registers) (i : ℕ) →
+  eqb i 8 ≡ false → eqb i 10 ≡ false → eqb i 11 ≡ false → eqb i 16 ≡ false →
+  elim (hot_step rights cpu) [
+    | some c ↦ some (c.registers.x i)
+    | none ↦ none
+  ] ≡ some (cpu.registers.x i)
+scalar_step_preserves_other_reg rights cpu i h8 h10 h11 h16 =
+  subst (λ output. elim output [ | some c ↦ some (c.registers.x i) | none ↦ none ]
+    ≡ some (cpu.registers.x i)) (sym (exact_instruction_chain rights cpu))
+    (simp (h8, h10, h11, h16) refl)
+
+-- The machine PC is modulo the architectural 64-bit address width.
+pub pc_back_normalize : (x : ℕ) → (x + 4 + 4 + 4 + 4 + 18446744073709551600) % 2 ^ 64 ≡ x % 2 ^ 64
+pc_back_normalize x =
+    rw (let add : x + 4 + 4 + 4 + 4 + 18446744073709551600 ≡ x + 2 ^ 64 = omega in add)
+      (native.Nat.add-mod_right x (2 ^ 64))
+
+pub pc_exit_normalize : (x : ℕ) → x + 4 + 4 + 4 + 4 + 4 ≡ x + 20
+pc_exit_normalize x = omega
+
+pub scalar_step_pc : (rights : Rights) (cpu : Cpu S.Registers) →
+  elim (hot_step rights cpu) [
+    | some c ↦ some c.registers.pc
+    | none ↦ none
+  ] ≡ some (cond (not (eqb (((scalar cpu.registers).remaining + 2 ^ 32 - 1) % 2 ^ 32) 0))
+       (cpu.registers.pc % 2 ^ 64) ((cpu.registers.pc + 20) % 2 ^ 64))
+scalar_step_pc rights cpu =
+  subst (λ output. elim output [ | some c ↦ some c.registers.pc | none ↦ none ]
+    ≡ some (cond (not (eqb (((scalar cpu.registers).remaining + 2 ^ 32 - 1) % 2 ^ 32) 0))
+       (cpu.registers.pc % 2 ^ 64) ((cpu.registers.pc + 20) % 2 ^ 64)))
+   (sym (exact_instruction_chain rights cpu))
+   (simp (mod64_mod32, mod-mod, native.Nat.mod-add-mod, decrement_normalize, pc_back_normalize, pc_exit_normalize) refl)
+
+pub read32_bound : (r : S.Registers) (i : ℕ) → read r i < 2 ^ 32
+read32_bound r i = mod-lt (S.read_xzr r i) omega
+
+pub decrement_exact : (n : ℕ) → 0 < n → n < 2 ^ 32 →
+ (n + 2 ^ 32 - 1) % 2 ^ 32 ≡ n - 1
+decrement_exact n positive bounded =
+ let split : n + 2 ^ 32 - 1 ≡ n - 1 + 2 ^ 32 = omega only positive in
+ rw (split, native.Nat.add-mod_right) (mod-eq_of_lt (omega only bounded))
+
+pub test_last_equivalent : (n : ℕ) → 0 < n → eqb (n - 1) 0 ≡ eqb n 1
+test_last_equivalent n positive = grind_qf only positive
+
+pub scalar_step_counted_pc : (rights : Rights) (cpu : Cpu S.Registers) →
+  0 < read cpu.registers 16 →
+  elim (hot_step rights cpu) [
+    | some c ↦ some c.registers.pc
+    | none ↦ none
+  ] ≡ some (cond (not (eqb (read cpu.registers 16) 1))
+       (cpu.registers.pc % 2 ^ 64) ((cpu.registers.pc + 20) % 2 ^ 64))
+scalar_step_counted_pc rights cpu positive =
+ rw (scalar_step_pc rights cpu,
+     decrement_exact (read cpu.registers 16) positive (read32_bound cpu.registers 16),
+     test_last_equivalent (read cpu.registers 16) positive) refl
+
+-- Reusing the actual instruction semantics: this extractor has a proved
+-- present result, so the dead fallback cannot be reached.
+abbrev pub after : Rights → Cpu S.Registers → Cpu S.Registers
+after rights cpu = elim (hot_step rights cpu) [ | some c ↦ c | none ↦ cpu ]
+
+pub step_present : (rights : Rights) (cpu : Cpu S.Registers) →
+ hot_step rights cpu ≡ some (after rights cpu)
+step_present rights cpu = refl
+
+pub after_scalar : (rights : Rights) (cpu : Cpu S.Registers) →
+ scalar (after rights cpu).registers ≡ next (read cpu.registers 12) (read cpu.registers 13) (scalar cpu.registers)
+after_scalar rights cpu = some-injective _ _ (scalar_step_exact rights cpu)
+
+pub after_memory : (rights : Rights) (cpu : Cpu S.Registers) →
+ (after rights cpu).bytes ≡ cpu.bytes
+after_memory rights cpu = some-injective _ _ (scalar_step_memory rights cpu)
+
+pub after_other : (rights : Rights) (cpu : Cpu S.Registers) (i : ℕ) →
+  eqb i 8 ≡ false → eqb i 10 ≡ false → eqb i 11 ≡ false → eqb i 16 ≡ false →
+ (after rights cpu).registers.x i ≡ cpu.registers.x i
+after_other rights cpu i h8 h10 h11 h16 =
+ some-injective _ _ (scalar_step_preserves_other_reg rights cpu i h8 h10 h11 h16)
+
+pub after_mul : (rights : Rights) (cpu : Cpu S.Registers) →
+ read (after rights cpu).registers 12 ≡ read cpu.registers 12
+after_mul rights cpu =
+  ap (λ v. v % 2 ^ 64 % 2 ^ 32) (after_other rights cpu 12 refl refl refl refl)
+
+pub after_inc : (rights : Rights) (cpu : Cpu S.Registers) →
+ read (after rights cpu).registers 13 ≡ read cpu.registers 13
+after_inc rights cpu =
+  ap (λ v. v % 2 ^ 64 % 2 ^ 32) (after_other rights cpu 13 refl refl refl refl)
+
+abbrev pub repeat_machine : ℕ → Rights → Cpu S.Registers → Cpu S.Registers
+repeat_machine zero rights cpu = cpu
+repeat_machine (suc n) rights cpu = repeat_machine n rights (after rights cpu)
+
+abbrev pub repeat_scalar : ℕ → (mul inc : ℕ) → Scalar → Scalar
+repeat_scalar zero _ _ x = x
+repeat_scalar (suc n) mul inc x = repeat_scalar n mul inc (next mul inc x)
+
+-- Induction over an arbitrary number of complete 5-instruction retirement
+-- groups (the subsequent counted theorem restricts the branch trace).
+pub repeated_scalar_exact : (n : ℕ) (rights : Rights) (cpu : Cpu S.Registers) →
+ scalar (repeat_machine n rights cpu).registers ≡
+ repeat_scalar n (read cpu.registers 12) (read cpu.registers 13) (scalar cpu.registers)
+repeated_scalar_exact zero rights cpu = refl
+repeated_scalar_exact (suc n) rights cpu =
+ repeated_scalar_exact n rights (after rights cpu) ∙
+   rw (after_mul rights cpu, after_inc rights cpu, after_scalar rights cpu) refl
+
+pub repeated_memory_exact : (n : ℕ) (rights : Rights) (cpu : Cpu S.Registers) →
+ (repeat_machine n rights cpu).bytes ≡ cpu.bytes
+repeated_memory_exact zero rights cpu = refl
+repeated_memory_exact (suc n) rights cpu =
+ repeated_memory_exact n rights (after rights cpu) ∙ after_memory rights cpu
+
+pub after_remaining : (rights : Rights) (cpu : Cpu S.Registers) →
+ 0 < read cpu.registers 16 →
+ read (after rights cpu).registers 16 ≡ read cpu.registers 16 - 1
+after_remaining rights cpu positive =
+  ap (λ v. v.remaining) (after_scalar rights cpu)
+  ∙ decrement_exact (read cpu.registers 16) positive (read32_bound cpu.registers 16)
+
+abbrev some_pc : Cpu S.Registers → ℕ
+some_pc c = cond (not (eqb (read c.registers 16) 1))
+      (c.registers.pc % 2 ^ 64) ((c.registers.pc + 20) % 2 ^ 64)
+
+pub after_pc : (rights : Rights) (cpu : Cpu S.Registers) →
+ 0 < read cpu.registers 16 →
+ (after rights cpu).registers.pc ≡ some_pc cpu
+after_pc rights cpu positive = some-injective _ _ (scalar_step_counted_pc rights cpu positive)
+
+pub repeated_count_zero : (n : ℕ) (rights : Rights) (cpu : Cpu S.Registers) →
+ read cpu.registers 16 ≡ n →
+ read (repeat_machine n rights cpu).registers 16 ≡ 0
+repeated_count_zero zero rights cpu initial = initial
+repeated_count_zero (suc n) rights cpu initial =
+ let positive : 0 < read cpu.registers 16 = omega only initial in
+ let after_count : read (after rights cpu).registers 16 ≡ n =
+   after_remaining rights cpu positive ∙ omega only initial in
+ repeated_count_zero n rights (after rights cpu) after_count
+
+-- Exact exit theorem for positive counts. Counter=0 is not admitted into
+-- this do-while body; the caller's existing preheader must skip it.
+pub counted_exit : (n : ℕ) (rights : Rights) (cpu : Cpu S.Registers) →
+ read cpu.registers 16 ≡ suc n →
+ (repeat_machine (suc n) rights cpu).registers.pc ≡ (cpu.registers.pc + 20) % 2 ^ 64
+counted_exit zero rights cpu initial =
+ let positive : 0 < read cpu.registers 16 = omega only initial in
+ after_pc rights cpu positive ∙ rw initial refl
+counted_exit (suc n) rights cpu initial =
+ let positive : 0 < read cpu.registers 16 = omega only initial in
+ let after_count : read (after rights cpu).registers 16 ≡ suc n =
+   after_remaining rights cpu positive ∙ omega only initial in
+ let notlast : eqb (suc (suc n)) 1 ≡ false = grind_qf in
+ let back_pc : (after rights cpu).registers.pc ≡ cpu.registers.pc % 2 ^ 64 =
+   after_pc rights cpu positive ∙ rw (initial, notlast) refl in
+ counted_exit n rights (after rights cpu) after_count
+ ∙ rw (back_pc, native.Nat.mod-add-mod) refl
+
+-- Lift the decoded operation proof to the existing fetched machine-step
+-- relation. Only immutable image bytes for these exact words may retire.
+abbrev stage : Rights → Instr → Cpu S.Registers → Cpu S.Registers
+stage rights i cpu =
+ elim (S.exec_instr rights i cpu) [ | some c ↦ c | none ↦ cpu ]
+abbrev stage1 : Rights → Cpu S.Registers → Cpu S.Registers
+stage1 rights cpu = stage rights (mul_add_sub false false 12 13 11 11) cpu
+abbrev stage2 : Rights → Cpu S.Registers → Cpu S.Registers
+stage2 rights cpu = stage rights (add_sub_shift false false false lsr 11 24 10 10) (stage1 rights cpu)
+abbrev stage3 : Rights → Cpu S.Registers → Cpu S.Registers
+stage3 rights cpu = stage rights (add_sub_shift false false false lsl 8 0 10 8) (stage2 rights cpu)
+abbrev stage4 : Rights → Cpu S.Registers → Cpu S.Registers
+stage4 rights cpu = stage rights (add_sub_imm 0 1 1 0 1 16 16) (stage3 rights cpu)
+
+pub stage1_pc : (rights : Rights) (cpu : Cpu S.Registers) →
+ (stage1 rights cpu).registers.pc ≡ (cpu.registers.pc + 4) % 2 ^ 64
+stage1_pc rights cpu = refl
+
+pub step2_pc : (rights : Rights) (cpu : Cpu S.Registers) →
+ (stage2 rights cpu).registers.pc ≡ (cpu.registers.pc + 8) % 2 ^ 64
+step2_pc rights cpu = simp (native.Nat.mod-add-mod) (ap (λ n. n % 2 ^ 64) (omega))
+
+pub step3_pc : (rights : Rights) (cpu : Cpu S.Registers) →
+ (stage3 rights cpu).registers.pc ≡ (cpu.registers.pc + 12) % 2 ^ 64
+step3_pc rights cpu = simp (native.Nat.mod-add-mod) (ap (λ n. n % 2 ^ 64) (omega))
+
+pub step4_pc : (rights : Rights) (cpu : Cpu S.Registers) →
+ (stage4 rights cpu).registers.pc ≡ (cpu.registers.pc + 16) % 2 ^ 64
+step4_pc rights cpu = simp (native.Nat.mod-add-mod) (ap (λ n. n % 2 ^ 64) (omega))
+
+pub record Five (image : Image) (rights : Rights) (cpu : Cpu S.Registers) : Type 0 where
+ pub madd : S.Step image rights cpu (stage1 rights cpu)
+ pub shifted_add : S.Step image rights (stage1 rights cpu) (stage2 rights cpu)
+ pub add : S.Step image rights (stage2 rights cpu) (stage3 rights cpu)
+ pub subs : S.Step image rights (stage3 rights cpu) (stage4 rights cpu)
+ pub branch : S.Step image rights (stage4 rights cpu) (after rights cpu)
+
+pub fetched_five : (image : Image) (rights : Rights) (cpu : Cpu S.Registers) →
+ S.fetch_word image cpu.registers.pc ≡ some 0x1b0c356b →
+ S.fetch_word image ((cpu.registers.pc + 4) % 2 ^ 64) ≡ some 0x0b4b614a →
+ S.fetch_word image ((cpu.registers.pc + 8) % 2 ^ 64) ≡ some 0x0b080148 →
+ S.fetch_word image ((cpu.registers.pc + 12) % 2 ^ 64) ≡ some 0x71000610 →
+ S.fetch_word image ((cpu.registers.pc + 16) % 2 ^ 64) ≡ some 0x54ffff81 →
+ Five image rights cpu
+fetched_five image rights cpu f0 f1 f2 f3 f4 = record {
+ madd = S.retires 0x1b0c356b (mul_add_sub false false 12 13 11 11) f0 madd_decode refl;
+ shifted_add = S.retires 0x0b4b614a (add_sub_shift false false false lsr 11 24 10 10)
+   (subst (λ a. S.fetch_word image a ≡ some 0x0b4b614a) (sym (stage1_pc rights cpu)) f1)
+   shifted_add_decode refl;
+ add = S.retires 0x0b080148 (add_sub_shift false false false lsl 8 0 10 8)
+   (subst (λ a. S.fetch_word image a ≡ some 0x0b080148) (sym (step2_pc rights cpu)) f2)
+   add_decode refl;
+ subs = S.retires 0x71000610 (add_sub_imm 0 1 1 0 1 16 16)
+   (subst (λ a. S.fetch_word image a ≡ some 0x71000610) (sym (step3_pc rights cpu)) f3)
+   subs_decode refl;
+ branch = S.retires 0x54ffff81 (branch_cond (2 ^ 64 - 4) ne)
+   (subst (λ a. S.fetch_word image a ≡ some 0x54ffff81) (sym (step4_pc rights cpu)) f4)
+   back_decode refl;
+}
+
+pub record Fetches (image : Image) (pc : ℕ) : Type 0 where
+ pub f0 : S.fetch_word image pc ≡ some 0x1b0c356b
+ pub f1 : S.fetch_word image ((pc + 4) % 2 ^ 64) ≡ some 0x0b4b614a
+ pub f2 : S.fetch_word image ((pc + 8) % 2 ^ 64) ≡ some 0x0b080148
+ pub f3 : S.fetch_word image ((pc + 12) % 2 ^ 64) ≡ some 0x71000610
+ pub f4 : S.fetch_word image ((pc + 16) % 2 ^ 64) ≡ some 0x54ffff81
+
+-- A sequence of retired machine groups, not just a mathematical state.
+-- Zero groups is the identity; no claim about the caller's zero-trip
+-- preheader is necessary to use that separate fallback.
+abbrev pub Trace : ℕ → Image → Rights → Cpu S.Registers → Type 0
+Trace zero image rights cpu = Unit {0}
+Trace (suc n) image rights cpu =
+ Five image rights cpu × Trace n image rights (after rights cpu)
+
+pub counted_trace : (n : ℕ) (image : Image) (rights : Rights) (cpu : Cpu S.Registers) →
+ read cpu.registers 16 ≡ n → cpu.registers.pc < 2 ^ 64 →
+ Fetches image cpu.registers.pc → Trace n image rights cpu
+counted_trace zero image rights cpu initial base fetches = tt
+counted_trace (suc zero) image rights cpu initial base fetches =
+ (fetched_five image rights cpu fetches.f0 fetches.f1 fetches.f2 fetches.f3 fetches.f4, tt)
+counted_trace (suc (suc n)) image rights cpu initial base fetches =
+ let positive : 0 < read cpu.registers 16 = omega only initial in
+ let count : read (after rights cpu).registers 16 ≡ suc n =
+   after_remaining rights cpu positive ∙ omega only initial in
+ let notlast : eqb (suc (suc n)) 1 ≡ false = grind_qf in
+ let pc : (after rights cpu).registers.pc ≡ cpu.registers.pc =
+   after_pc rights cpu positive ∙ rw (initial, notlast) (mod-eq_of_lt base) in
+ let next_fetches = subst (Fetches image) (sym pc) fetches in
+ (fetched_five image rights cpu fetches.f0 fetches.f1 fetches.f2 fetches.f3 fetches.f4,
+  counted_trace (suc n) image rights (after rights cpu) count (rw pc base) next_fetches)
+
+pub after_external : (rights : Rights) (cpu : Cpu S.Registers) →
+ external (after rights cpu).registers ≡ external cpu.registers
+after_external rights cpu = some-injective _ _ (scalar_step_external rights cpu)
+
+pub repeated_external : (n : ℕ) (rights : Rights) (cpu : Cpu S.Registers) →
+ external (repeat_machine n rights cpu).registers ≡ external cpu.registers
+repeated_external zero rights cpu = refl
+repeated_external (suc n) rights cpu =
+ repeated_external n rights (after rights cpu) ∙ after_external rights cpu
+
+pub repeated_other : (n : ℕ) (rights : Rights) (cpu : Cpu S.Registers) (i : ℕ) →
+ eqb i 8 ≡ false → eqb i 10 ≡ false → eqb i 11 ≡ false → eqb i 16 ≡ false →
+ (repeat_machine n rights cpu).registers.x i ≡ cpu.registers.x i
+repeated_other zero rights cpu i h8 h10 h11 h16 = refl
+repeated_other (suc n) rights cpu i h8 h10 h11 h16 =
+ repeated_other n rights (after rights cpu) i h8 h10 h11 h16
+ ∙ after_other rights cpu i h8 h10 h11 h16
+
+-- This existentially inhabits the real architectural Step relation even
+-- with no read or write rights to any data memory. The immutable code
+-- fetches are separate from the CPU's memory byte function.
+pub no_access_trace : (n : ℕ) (image : Image) (cpu : Cpu S.Registers) →
+ read cpu.registers 16 ≡ n → cpu.registers.pc < 2 ^ 64 →
+ Fetches image cpu.registers.pc →
+ Trace n image (RattleFunction.Processor.plain (λ _. false) (λ _. false)) cpu
+no_access_trace n image cpu initial base fetches =
+ counted_trace n image (RattleFunction.Processor.plain (λ _. false) (λ _. false)) cpu initial base fetches
+
+-- Concrete immutable code fixture at a valid address with all other
+-- Image fields left unchanged. The fetch assumptions are satisfiable.
+abbrev fixture_word : ℕ → ℕ
+fixture_word i = cond (eqb i 0) 0x1b0c356b (
+ cond (eqb i 1) 0x0b4b614a (
+ cond (eqb i 2) 0x0b080148 (
+ cond (eqb i 3) 0x71000610 0x54ffff81)))
+
+abbrev pub fixture_image : Image → Image
+fixture_image i = record i {
+ code = range 4096 20;
+ bytes = λ addr. cond (in_range (range 4096 20) addr)
+    (some (fixture_word ((addr - 4096) / 4) / 256 ^ ((addr - 4096) % 4) % 256))
+    none;
+}
+
+pub fixture_fetches : (image : Image) → Fetches (fixture_image image) 4096
+fixture_fetches image = record { f0 = refl; f1 = refl; f2 = refl; f3 = refl; f4 = refl }
+
+abbrev pub fixture_cpu : Cpu S.Registers → ℕ → Cpu S.Registers
+fixture_cpu cpu count = record cpu { registers = record (S.write_xzr false 16 count cpu.registers) { pc = 4096 } }
+
+-- A complete 5552-cell trace with no data-memory rights. The general
+-- theorem also admits count zero (identity), one, and every valid u32.
+pub fixture_5552 : (image : Image) (cpu : Cpu S.Registers) →
+ Trace 5552 (fixture_image image)
+  (RattleFunction.Processor.plain (λ _. false) (λ _. false)) (fixture_cpu cpu 5552)
+fixture_5552 image cpu =
+ no_access_trace 5552 (fixture_image image) (fixture_cpu cpu 5552) refl omega (fixture_fetches image)
+
+pub fixture_zero : (image : Image) (cpu : Cpu S.Registers) →
+ Trace 0 (fixture_image image)
+  (RattleFunction.Processor.plain (λ _. false) (λ _. false)) (fixture_cpu cpu 0)
+fixture_zero image cpu =
+ no_access_trace 0 (fixture_image image) (fixture_cpu cpu 0) refl omega (fixture_fetches image)
+
+pub fixture_one_exit : (cpu : Cpu S.Registers) →
+ (repeat_machine 1 (RattleFunction.Processor.plain (λ _. false) (λ _. false))
+   (fixture_cpu cpu 1)).registers.pc ≡ 4116
+fixture_one_exit cpu = counted_exit zero (RattleFunction.Processor.plain (λ _. false) (λ _. false)) (fixture_cpu cpu 1) refl

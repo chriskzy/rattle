@@ -34,7 +34,8 @@
     "RattleThreads": "../../../compiler/backend/refinement/threads",
     "RattleTrees": "../../../logic/semantics/trees",
     "native": "../../../antt/lib/native",
-    "std": "../../../antt/lib"
+    "std": "../../../antt/lib",
+    "FmaStoragePromotion": "../../apple/verification/optimization-trials/fma-storage-promotion"
   },
   "native-extensions": [
     "nat",

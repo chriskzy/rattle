@@ -4,19 +4,20 @@
 -- 128-bit NEON vector lanes and scalar/vector IEEE-754 operations backed by RattleIeee.
 
 from Prim.Native.Nat use bit_and, bit_or, bit_xor, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
-from RattleArm64.Words use Flags, bit_not, ones, sign_bit, to_signed, trunc
+from RattleArm64.Words use Flags, bit_not, ones, sign_bit, sign_extend, to_signed, trunc
 from RattleIeee.Arithmetic use
     Rounding, add, closest, div, mul, mul_add, ratio_ceil, ratio_floor, ratio_round_half_up,
     round_with, sqrt, sub
 from RattleIeee.Bits use of_bits, to_bits
 from RattleIeee.Compare use eq, lt
 from RattleIeee.Float use
-    Float, Format, binary32, binary64, canonical_nan, fin, inf, is_nan, nan, neg
-from RattleIeee.Round use round
-from RattleIntegers.Integer use pos
+    Float, Format, binary32, binary64, canonical_nan, fin, inf, is_nan, nan, neg, prec
+from RattleIeee.Round use round, size
+from RattleIeee.Mixed16 use mixed_madd, widen_half
+from RattleIntegers.Integer use negsuc, pos
 from native.Bool use eqb, leb, ltb
 from native.List use drop, get_or, take
-from std.Bool use cond, false, true, ◌&&◌, ◌||◌
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌++◌, ◌∷◌
 
 -- ## 128-bit lane packing and unpacking
@@ -147,6 +148,20 @@ fp_cmp fmt a b =
 abbrev pub fp_cvt : (src dst : Format) → ℕ → ℕ
 fp_cvt src dst a = fp_store dst (RattleIeee.Convert.rounded dst (fp_load src a))
 
+-- Default-FPCR FCVT D,S is exact for all non-NaNs, including subnormals.
+-- ARM propagates the sign and payload (quieting signalling NaNs), unlike
+-- the canonical NaN of the abstract arithmetic theory.
+abbrev pub widen_single : ℕ → ℕ
+widen_single a = fp_store binary64 (elim (fp_load binary32 a) [
+  | nan s _ p ↦ nan s true (p * 2 ^ 29)
+  | f ↦ RattleIeee.Convert.rounded binary64 f
+])
+abbrev pub single_signalling : ℕ → Bool
+single_signalling a =
+    let f = a % 8388608 in eqb (a / 8388608 % 256) 255 && ltb 0 f && ltb f 4194304
+abbrev pub widen_single_status : ℕ → ℕ → ℕ
+widen_single_status a fpsr = cond (single_signalling a) (bit_or fpsr 1) fpsr
+
 abbrev pub scvtf : (int_bits : ℕ) → Format → ℕ → ℕ
 scvtf int_bits fmt a = fp_store fmt (RattleIeee.Convert.of_int fmt (to_signed int_bits a))
 
@@ -167,10 +182,41 @@ fcvtzu fmt int_bits a = elim (fp_load fmt a) [
   | fin false m e ↦ min (m * RattleIeee.Float.up e / RattleIeee.Float.down e) (ones int_bits)
 ]
 
+-- IEEE binary16 storage input. Default FPCR leaves subnormals enabled;
+-- widening is exact except quieting signalling NaN, which raises IOC.
+abbrev pub half_signalling : ℕ → Bool
+half_signalling b =
+    let f = b % 1024 in eqb (b / 1024 % 32) 31 && ltb 0 f && ltb f 512
+
+abbrev pub widen_half_status : ℕ → ℕ → ℕ
+widen_half_status b fpsr = cond (half_signalling b) (bit_or fpsr 1) fpsr
+
+abbrev pub half_lane : Bool → ℕ → ℕ → ℕ
+half_lane upper bits i = get_lane 16 bits (i + cond upper 4 0)
+
+abbrev pub vec_half_widen : Bool → ℕ → ℕ
+vec_half_widen upper bits = pack_lanes 32 [
+  widen_half (half_lane upper bits 0),
+  widen_half (half_lane upper bits 1),
+  widen_half (half_lane upper bits 2),
+  widen_half (half_lane upper bits 3)
+]
+abbrev pub vec_half_status : Bool → ℕ → ℕ → ℕ
+vec_half_status upper bits fpsr =
+    widen_half_status (half_lane upper bits 3)
+      (widen_half_status (half_lane upper bits 2)
+        (widen_half_status (half_lane upper bits 1)
+          (widen_half_status (half_lane upper bits 0) fpsr)))
+
 -- ## NEON 128-bit vector operations
 
 abbrev pub vec_add : (bits count : ℕ) → ℕ → ℕ → ℕ
 vec_add bits count = zip_lanes bits count λ x y. trunc bits (x + y)
+
+-- ADDV Sd,Vn.4S, modulo 2^32. A scalar write clears the upper bits.
+abbrev pub vec_addv32 : ℕ → ℕ
+vec_addv32 raw = trunc 32 (trunc 32 raw + trunc 32 (raw / 2 ^ 32)
+    + trunc 32 (raw / 2 ^ 32 / 2 ^ 32) + trunc 32 (raw / 2 ^ 32 / 2 ^ 32 / 2 ^ 32))
 
 abbrev pub vec_sub : (bits count : ℕ) → ℕ → ℕ → ℕ
 vec_sub bits count = zip_lanes bits count λ x y. trunc bits (x + 2 ^ bits - y)
@@ -308,3 +354,71 @@ vec_fp_zip fmt count f = zip_lanes (fp_bits fmt) count f
 
 abbrev pub vec_fp_map : Format → (count : ℕ) → (ℕ → ℕ) → ℕ → ℕ
 vec_fp_map fmt count f = map_lanes (fp_bits fmt) count f
+
+-- A 128-bit FP32 accumulator and low/high FP16 inputs; does not model FPSR.
+abbrev pub vec_mixed_madd : (subtract upper : Bool) → (a b acc : ℕ) → ℕ
+vec_mixed_madd subtract upper a b acc =
+    let offset = cond upper 4 0 in
+    let lane : ℕ → ℕ = λ i. mixed_madd subtract (get_lane 16 a (i + offset))
+                          (get_lane 16 b (i + offset)) (get_lane 32 acc i) in
+    pack_lanes 32 [ lane 0, lane 1, lane 2, lane 3 ]
+
+-- Pairwise widening/optional accumulation of unsigned byte lanes into halfwords.
+abbrev pub vec_uaddlp8 : Bool → (src acc : ℕ) → ℕ
+vec_uaddlp8 accumulate src acc =
+    let lane : ℕ → ℕ = λ i. (get_lane 8 src (2 * i) + get_lane 8 src (2 * i + 1)) + (cond accumulate (get_lane 16 acc i) 0) in
+    pack_lanes 16 [ lane 0, lane 1, lane 2, lane 3, lane 4, lane 5, lane 6, lane 7 ]
+
+-- 16-to-8-bit rounded narrowing. The high form preserves the existing low half.
+abbrev pub vec_rshrn16 : Bool → (amount src acc : ℕ) → ℕ
+vec_rshrn16 upper amount src acc =
+    let out = pack_lanes 8 (narrow_lanes (unpack_lanes 16 8 src)) in
+    cond upper (trunc 64 acc + 2 ^ 64 * out) out
+  where
+    narrow_lanes : List ℕ → List ℕ
+    narrow_lanes [] = []
+    narrow_lanes (x ∷ xs) = ((x + 2 ^ (amount - 1)) / 2 ^ amount) ∷ narrow_lanes xs
+
+
+-- Four byte products per 32-bit lane, accumulated modulo 2^32 (not saturation).
+abbrev pub vec_dot8_acc : (signed_left signed_right : Bool) → (a b acc : ℕ) → ℕ
+vec_dot8_acc signed_left signed_right a b acc =
+    let product : ℕ → ℕ = λ j.
+        (cond signed_left (sign_extend 8 32 (get_lane 8 a j)) (get_lane 8 a j))
+        * (cond signed_right (sign_extend 8 32 (get_lane 8 b j)) (get_lane 8 b j)) in
+    let lane : ℕ → ℕ = λ i.
+        get_lane 32 acc i + product (4 * i) + product (4 * i + 1)
+                        + product (4 * i + 2) + product (4 * i + 3) in
+    pack_lanes 32 [ lane 0, lane 1, lane 2, lane 3 ]
+
+-- Int32 to binary32 under the machine model's default RNE semantics.
+abbrev pub vec_icvtf32 : Bool → ℕ → ℕ
+vec_icvtf32 signed =
+    map_lanes 32 4 (cond signed (scvtf 32 binary32) (ucvtf 32 binary32))
+
+-- Binary32 has 24 significand bits. Conversion of these integers never
+-- underflows or overflows; discarded nonzero bits set cumulative IXC.
+-- Integer casts into binary32/64 cannot underflow or overflow at widths
+-- 32/64. The low bits beyond the significand determine sticky IXC.
+abbrev pub int_magnitude : (width : ℕ) → Bool → ℕ → ℕ
+int_magnitude width signed bits = elim signed [
+  | false ↦ trunc width bits
+  | true ↦ elim (to_signed width bits) [ pos n ↦ n | negsuc n ↦ suc n ]
+]
+
+abbrev pub i32_magnitude : Bool → ℕ → ℕ
+i32_magnitude = int_magnitude 32
+
+abbrev pub inexact_int_to_float : (width : ℕ) → Bool → Format → ℕ → Bool
+inexact_int_to_float width signed fmt bits =
+    let n = int_magnitude width signed bits in ltb 0 (n % 2 ^ (size n - prec fmt))
+
+abbrev pub inexact_i32_f32 : Bool → ℕ → Bool
+inexact_i32_f32 signed vec =
+    go (unpack_lanes 32 4 vec)
+  where
+    go : List ℕ → Bool
+    go [] = false
+    go (bits ∷ rest) =
+        let n = i32_magnitude signed bits in
+        ltb 0 (n % 2 ^ (size n - 24)) || go rest

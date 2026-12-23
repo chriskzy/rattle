@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: Apache-2.0
+
+fn main() -> u8 {
+    let path = b"stage0-data.bin\0";
+    // Darwin O_RDWR | O_CREAT | O_EXCL; explicitly exercise the variadic
+    // mode on Apple arm64. The Rattle contract also receives the full C path.
+    let opened = unsafe { core::darwin::open(&raw const path[0], 0xa02, 0x180, 16) };
+    if opened < 0 { return 1; }
+    let fd = opened as i32;
+    let initial = b"ABCDEF";
+    if unsafe { core::darwin::pwrite(fd, &raw const initial[0], 6, 0) } != 6 { return 2; }
+    let mut bytes = [0u8; 4];
+    if unsafe { core::darwin::pread(fd, &raw mut bytes[0], 4, 1) } != 4 { return 3; }
+    if bytes[0] != 66 || bytes[1] != 67 || bytes[2] != 68 || bytes[3] != 69 { return 4; }
+    // Positional calls cannot change the sequential file offset.
+    if unsafe { core::darwin::lseek(fd, 0, 1) } != 0 { return 5; }
+    if unsafe { core::darwin::lseek(fd, 1, 0) } != 1 { return 6; }
+    if unsafe { core::darwin::read(fd, &raw mut bytes[0], 2) } != 2 { return 7; }
+    if bytes[0] != 66 || bytes[1] != 67 { return 8; }
+    let edit = b"x";
+    if unsafe { core::darwin::pwrite(fd, &raw const edit[0], 1, 2) } != 1 { return 9; }
+    if unsafe { core::darwin::lseek(fd, 0, 1) } != 3 { return 10; }
+    if unsafe { core::darwin::ftruncate(fd, 5) } != 0 { return 11; }
+    if unsafe { core::darwin::fsync(fd) } != 0 { return 12; }
+    let dup = unsafe { core::darwin::dup(fd) };
+    if dup < 0 { return 13; }
+    if unsafe { core::darwin::close(dup as i32) } != 0 { return 14; }
+    if unsafe { core::darwin::close(fd) } != 0 { return 15; }
+    let missing = b"does-not-exist\0";
+    if unsafe { core::darwin::openat(-2, &raw const missing[0], 0, 0, 15) } != -2 { return 16; }
+    if unsafe { core::darwin::close(-1) } != -9 { return 17; }
+    let mut ends = [0i32; 2];
+    if unsafe { core::darwin::pipe(&raw mut ends[0]) } != 0 { return 18; }
+    if unsafe { core::darwin::write(ends[1], &raw const edit[0], 1) } != 1 { return 19; }
+    if unsafe { core::darwin::read(ends[0], &raw mut bytes[0], 1) } != 1 { return 20; }
+    if bytes[0] != 120 { return 21; }
+    if unsafe { core::darwin::close(ends[0]) } != 0 { return 22; }
+    if unsafe { core::darwin::close(ends[1]) } != 0 { return 23; }
+    37
+}

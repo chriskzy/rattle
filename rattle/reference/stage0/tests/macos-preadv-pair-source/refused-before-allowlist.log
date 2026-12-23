@@ -1,0 +1,10 @@
+syntax: 4 batches
+names: core
+names: app
+MIR: 10 batches
+survey: 4 items
+survey: 1 items
+survey: 21 items
+survey: 18 items
+survey: 4 items
+error: the program needs, and has no MIR or layout for, function_item (callee 83 C.no_args)

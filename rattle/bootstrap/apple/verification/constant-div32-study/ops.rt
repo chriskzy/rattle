@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+#[unsafe(no_mangle)] pub extern "C" fn div_3(x:u32)->u32 { x/3 }
+#[unsafe(no_mangle)] pub extern "C" fn rem_3(x:u32)->u32 { x%3 }
+#[unsafe(no_mangle)] pub extern "C" fn div_5(x:u32)->u32 { x/5 }
+#[unsafe(no_mangle)] pub extern "C" fn rem_5(x:u32)->u32 { x%5 }
+#[unsafe(no_mangle)] pub extern "C" fn div_9(x:u32)->u32 { x/9 }
+#[unsafe(no_mangle)] pub extern "C" fn rem_9(x:u32)->u32 { x%9 }
+#[unsafe(no_mangle)] pub extern "C" fn div_10(x:u32)->u32 { x/10 }
+#[unsafe(no_mangle)] pub extern "C" fn rem_10(x:u32)->u32 { x%10 }
+#[unsafe(no_mangle)] pub extern "C" fn div_12(x:u32)->u32 { x/12 }
+#[unsafe(no_mangle)] pub extern "C" fn rem_12(x:u32)->u32 { x%12 }
+#[unsafe(no_mangle)] pub extern "C" fn div_13(x:u32)->u32 { x/13 }
+#[unsafe(no_mangle)] pub extern "C" fn rem_13(x:u32)->u32 { x%13 }
+#[unsafe(no_mangle)] pub extern "C" fn div_17(x:u32)->u32 { x/17 }
+#[unsafe(no_mangle)] pub extern "C" fn rem_17(x:u32)->u32 { x%17 }
+#[unsafe(no_mangle)] pub extern "C" fn div_255(x:u32)->u32 { x/255 }
+#[unsafe(no_mangle)] pub extern "C" fn rem_255(x:u32)->u32 { x%255 }
+#[unsafe(no_mangle)] pub extern "C" fn div_257(x:u32)->u32 { x/257 }
+#[unsafe(no_mangle)] pub extern "C" fn rem_257(x:u32)->u32 { x%257 }
+#[unsafe(no_mangle)] pub extern "C" fn div_1000(x:u32)->u32 { x/1000 }
+#[unsafe(no_mangle)] pub extern "C" fn rem_1000(x:u32)->u32 { x%1000 }
+#[unsafe(no_mangle)] pub extern "C" fn div_65535(x:u32)->u32 { x/65535 }
+#[unsafe(no_mangle)] pub extern "C" fn rem_65535(x:u32)->u32 { x%65535 }
+#[unsafe(no_mangle)] pub extern "C" fn div_7(x:u32)->u32 { x/7 }
+#[unsafe(no_mangle)] pub extern "C" fn rem_7(x:u32)->u32 { x%7 }
+#[unsafe(no_mangle)] pub extern "C" fn reuse(x:u32,y:u32)->u32 { (x/3) ^ (x%5) ^ y }
+#[unsafe(no_mangle)] pub extern "C" fn branch(x:u32,y:u32)->u32 { if x < y { x/5 } else { x%13 } }
+#[unsafe(no_mangle)] pub extern "C" fn div_signed(x:i32)->i32 { x/3 }

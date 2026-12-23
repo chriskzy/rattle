@@ -14,7 +14,8 @@ from RattleArm64.Words use read_le, trunc, write_le
 from RattleDarwin.Rows use
     DarwinRow, ParamKind, ResultKind, darwin_rows, in_buf, in_iov, narrow, out_buf, out_iov, path,
     pointer_r, wide, wide_r
-from RattleDarwin.SystemCalls use max_path_bytes, same_name, to_system_call
+use RattleDarwin.PairRead as PR
+from RattleDarwin.SystemCalls use max_path_bytes, same_name, success_reply, to_system_call
 from RattleDarwinProcess.Dyld use
     LibSysSym, PageProt, PthreadQuery, prot_none, stack_addr, stack_extent, sym_clock_gettime,
     sym_close, sym_open, sym_posix_row, sym_read, sym_write, thread_self
@@ -158,10 +159,23 @@ pub record TlvCallEffect (before after : Registers) (tls_offset : ℕ) : Type 0 
   pub abi : preserves_tlv_abi before after
   pub returns_addr : after.x 0 ≡ trunc 64 (before.tpidrro + tls_offset)
 
+-- This outcome models anonymous-zero memory only. A named/file-descriptor
+-- mapping has neither this zero-fill guarantee nor immutable backing.
+-- Fail closed for any other shape until the separate file-map effect and
+-- its descriptor lifecycle have been integrated.
+abbrev pub anonymous_mmap_shape : Registers → Bool
+anonymous_mmap_shape before =
+    eqb (before.x 0) 0
+    && ltb 0 (before.x 1)
+    && eqb (before.x 3) (map_private + map_anon)
+    && eqb (before.x 4) map_failed
+    && eqb (before.x 5) 0
+
 -- `_mmap(0, len, prot, MAP_PRIVATE|MAP_ANON, -1, 0)` at 16 KiB page granularity with W^X.
 pub data MmapOutcome (before after : Registers) (ram_before ram_after : ℕ → ℕ)
     (perms_before perms_after : ℕ → PageProt) (errno_addr : ℕ) (events : List Event) : Type 0 where
   mmap_ok : (base aligned_len : ℕ)
+      → (anonymous_mmap_shape before ≡ true)
       → (0 < before.x 1)
       → (aligned_len ≡ align_up_16k (before.x 1))
       → (base % darwin_page_size ≡ 0)
@@ -180,14 +194,16 @@ pub data MmapOutcome (before after : Registers) (ram_before ram_after : ℕ → 
       → (events ≡ [])
       → MmapOutcome before after ram_before ram_after perms_before perms_after errno_addr events
   mmap_refused :
-      (after.x 0 ≡ map_failed)
+      (anonymous_mmap_shape before ≡ true)
+      → (after.x 0 ≡ map_failed)
       → (preserves_aapcs64 before after ≡ true)
       → (ram_after ≡ write_errno errno_addr enomem ram_before)
       → (perms_after ≡ perms_before)
       → (events ≡ [ map_refused (before.x 1) ])
       → MmapOutcome before after ram_before ram_after perms_before perms_after errno_addr events
   mmap_invalid_wx :
-      (is_valid_darwin_prot (before.x 2) ≡ false)
+      (anonymous_mmap_shape before ≡ true)
+      → (is_valid_darwin_prot (before.x 2) ≡ false)
       → (after.x 0 ≡ map_failed)
       → (preserves_aapcs64 before after ≡ true)
       → (ram_after ≡ write_errno errno_addr eacces ram_before)
@@ -366,8 +382,22 @@ send rights ram b = do
   let bytes = λ (i : ℕ). byte (ram (addr + i) % 256) no_provenance
   some (sent_numbers b.size bytes λ _. 0)
 
-abbrev pub prepare_call : DarwinRow → Registers → Rights → (ℕ → ℕ) → Option OpenCall
-prepare_call spec r rights ram = do
+-- The positional read exception is narrow: two independently writable
+-- buffers, readable aligned descriptor bytes, and checked total/offset.
+abbrev pub prepare_pair : DarwinRow → Registers → Rights → (ℕ → ℕ) → Option OpenCall
+prepare_pair spec r rights ram = do
+  let addr = trunc 64 (r.x 1)
+  _ ← only_if (eqb (trunc 32 (r.x 2)) 2 && leb (addr + 32) (2 ^ 64) && all_read rights addr 32) tt
+  let list = λ (i : ℕ). byte (ram (addr + i) % 256) no_provenance
+  let ptr : Value = Value.ptr (record {address = addr; provenance = no_provenance})
+  let args : List Value = [ Value.int u32 (pos (trunc 32 (r.x 0))), ptr, Value.int u32 (pos 2), Value.int u64 (pos (trunc 64 (r.x 3))) ]
+  let row = to_system_call spec
+  fp ← PR.pair_footprint list args
+  _ ← only_if (all (λ b. all_write rights b.start.address b.size) fp.filled) tt
+  some (record {row = row; request = record {name = spec.name; arguments = fp.arguments; sent = []}; filled = fp.filled})
+
+abbrev pub prepare_flat_call : DarwinRow → Registers → Rights → (ℕ → ℕ) → Option OpenCall
+prepare_flat_call spec r rights ram = do
   -- kevent counts structures rather than bytes. Its row does not yet
   -- describe the full byte ranges, so it cannot justify a transition.
   _ ← only_if (not spec.exits && not (same_name spec.name "kevent")) tt
@@ -380,6 +410,10 @@ prepare_call spec r rights ram = do
     request = record { name = spec.name; arguments = buffers.arguments; sent = bytes };
     filled = buffers.filled;
   })
+
+abbrev pub prepare_call : DarwinRow → Registers → Rights → (ℕ → ℕ) → Option OpenCall
+prepare_call spec r rights ram = cond (same_name spec.name "preadv")
+    (prepare_pair spec r rights ram) (prepare_flat_call spec r rights ram)
 
 -- Copy the actual reply prefix, leaving the rest of the destination intact.
 abbrev store_bytes : ℕ → List ℕ → (ℕ → ℕ) → ℕ → ℕ
@@ -422,7 +456,7 @@ reply_memory spec rights mem errno_addr buffers ex = elim ex.result [
           ram = write_errno errno_addr (suc n) mem.ram;
           monitors = clear_overlapping errno_addr 4 mem.monitors;
         })
-  | pos n ↦ do _ ← only_if (transfer_count spec ex n) tt; receive rights buffers ex.received mem
+  | pos n ↦ do _ ← only_if (transfer_count spec ex n && success_reply spec ex) tt; receive rights buffers ex.received mem
 ]
 
 -- Darwin returns NULL on a pointer error and -1 on an integer error.

@@ -1,0 +1,7 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Expected rejection: an actually read pointer cannot be omitted.
+from FmaStoragePromotion.DeadProjection use NoDeadRead, copy_safe
+from RattleLanguage.Syntax use operand, copy
+from std.Path use refl
+pub impossible : NoDeadRead 7 (operand (copy 7))
+impossible = copy_safe (copy 7) refl

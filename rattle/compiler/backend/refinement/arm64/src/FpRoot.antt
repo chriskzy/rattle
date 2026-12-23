@@ -1,0 +1,85 @@
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use bit_or, ℕ, ◌<◌, ◌^◌
+from RattleArm64.Step use Registers, advance, exec_instr, write_vec
+from RattleArm64.Syntax use fp_un, fsqrt
+from RattleArm64.Simd use fp_bits
+from RattleArm64.FpArithmetic use root_result, root_float
+from RattleArm64.Words use trunc
+from RattleFunction.Processor use Cpu, Rights
+from RattleFunction.Proofs.Blocks use by_test
+from RattleIeee.Float use Float, Format, binary32, binary64, nan, inf, fin, is_nan
+from RattleIeee.Bits use of_bits, to_bits
+use RattleIeee.Arithmetic as IEEE
+from RattleLanguage.Operators use unary_value
+from RattleLanguage.Syntax use sqrt, strict
+from RattleLanguage.Value use float
+from native.Bool use eqb
+from native.Nat use mod-eq_of_lt
+from std.Bool use true, false, cond
+from std.Option use some, none
+from std.Path use refl, ◌≡◌, ◌∙◌
+
+abbrev pub root_bits : Format → ℕ → ℕ
+root_bits f raw = (root_result f raw).bits
+
+abbrev pub root_after : Format → (rn rd : ℕ) → Cpu Registers → Cpu Registers
+root_after f rn rd before =
+    let r = before.registers in
+    let result = root_result f (trunc (fp_bits f) (r.v rn)) in
+    record before { registers = advance (write_vec rd result.bits
+      (record r { fpsr = bit_or r.fpsr result.raised })) }
+
+pub root_exact : (rights : Rights) (f : Format) (rn rd : ℕ) (before : Cpu Registers)
+    → eqb before.registers.fpcr 0 ≡ true
+    → exec_instr rights (fp_un f fsqrt rn rd) before ≡ some (root_after f rn rd before)
+root_exact rights f rn rd before def = rw def refl
+
+pub root_nondefault : (rights : Rights) (f : Format) (rn rd : ℕ) (before : Cpu Registers)
+    → eqb before.registers.fpcr 0 ≡ false
+    → exec_instr rights (fp_un f fsqrt rn rd) before ≡ none
+root_nondefault rights f rn rd before def = rw def refl
+
+pub root_keeps : (f : Format) (rn rd : ℕ) (before : Cpu Registers)
+    → let after = root_after f rn rd before in
+      (after.registers.x ≡ before.registers.x)
+      × (after.bytes ≡ before.bytes)
+      × (after.registers.sp ≡ before.registers.sp)
+      × (after.registers.nzcv ≡ before.registers.nzcv)
+      × (after.registers.fpcr ≡ before.registers.fpcr)
+      × (after.registers.tpidrro ≡ before.registers.tpidrro)
+      × (after.registers.exclusive ≡ before.registers.exclusive)
+root_keeps _ _ _ _ = (refl, refl, refl, refl, refl, refl, refl)
+
+pub root_keeps_other : (f : Format) (rn rd other : ℕ) (before : Cpu Registers)
+    → eqb other rd ≡ false
+    → (root_after f rn rd before).registers.v other ≡ before.registers.v other
+root_keeps_other f rn rd other before distinct = rw distinct refl
+
+pub root_semantic : (f : Format) (bits : ℕ)
+    → let result = IEEE.sqrt f (of_bits f bits) in
+      unary_value (sqrt strict) (float f bits) ≡ cond (is_nan result) none (some (float f (to_bits f result)))
+root_semantic binary32 bits =
+    by_test (is_nan (IEEE.sqrt binary32 (of_bits binary32 bits)))
+      (λ nan. rw nan refl) λ valid. rw valid refl
+root_semantic binary64 bits =
+    by_test (is_nan (IEEE.sqrt binary64 (of_bits binary64 bits)))
+      (λ nan. rw nan refl) λ valid. rw valid refl
+
+pub root_mir : (f : Format) (bits : ℕ) → bits < 2 ^ fp_bits f
+    → is_nan (IEEE.sqrt f (of_bits f bits)) ≡ false
+    → (out : ℕ) × (unary_value (sqrt strict) (float f bits) ≡ some (float f out))
+      × (root_bits f bits ≡ trunc (fp_bits f) out)
+root_mir f bits small valid =
+    let root = IEEE.sqrt f (of_bits f bits) in
+    (to_bits f root, root_semantic f bits ∙ rw valid refl, rw (mod-eq_of_lt small) (match f (of_bits f bits) valid))
+  where
+    match : (f : Format) (x : Float) → is_nan (IEEE.sqrt f x) ≡ false
+      → (root_float f x).bits ≡ trunc (fp_bits f) (to_bits f (IEEE.sqrt f x))
+    match f (nan _ _ _) never = absurd (cc only never)
+    match f (inf s) valid = refl
+    match f (fin s m e) valid = refl
+
+pub root_nan_fault : (f : Format) (bits : ℕ)
+    → is_nan (IEEE.sqrt f (of_bits f bits)) ≡ true
+    → unary_value (sqrt strict) (float f bits) ≡ none
+root_nan_fault f bits invalid = root_semantic f bits ∙ rw invalid refl

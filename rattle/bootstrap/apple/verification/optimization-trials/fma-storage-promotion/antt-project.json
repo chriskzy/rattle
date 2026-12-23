@@ -1,0 +1,30 @@
+{
+  "name": "FmaStoragePromotion",
+  "mounts": {
+    "RattleBehavior": "../../../../../compiler/backend/refinement/behavior",
+    "RattleCallTable": "../../../../../logic/linux/table",
+    "RattleDenotation": "../../../../../logic/semantics/denotation",
+    "RattleIeee": "../../../../../logic/semantics/ieee",
+    "RattleInstances": "../../../../../compiler/backend/refinement/instances",
+    "RattleIntegers": "../../../../../logic/semantics/integers",
+    "RattleLanguage": "../../../../../logic/semantics/language",
+    "RattleLinux": "../../../../../logic/linux/calls",
+    "RattleMachine": "../../../../../logic/semantics/machine",
+    "RattleMemory": "../../../../../logic/semantics/memory",
+    "RattleTables": "../../../../../compiler/backend/abi/tables/model",
+    "RattleTrees": "../../../../../logic/semantics/trees",
+    "native": "../../../../../../antt/lib/native",
+    "std": "../../../../../../antt/lib",
+    "RattleMirOptimizer": "../../../../../compiler/backend/passes/common/theory",
+    "RattleDarwin": "../../../../../logic/darwin/calls",
+    "RattleDarwinInputs": "../../../../../logic/darwin/inputs",
+    "RattleLinuxInputs": "../../../../../logic/linux/inputs",
+    "RattleDarwinProcess": "../../../../../compiler/backend/refinement/darwin",
+    "RattleMini": "../../../../backend"
+  },
+  "native-extensions": [
+    "nat",
+    "char",
+    "string"
+  ]
+}

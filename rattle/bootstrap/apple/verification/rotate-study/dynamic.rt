@@ -1,0 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
+#[unsafe(no_mangle)] pub extern "C" fn dyn32(x:u32,k:u32)->u32 { core::intrinsics::rotate_right(x,k) }
+#[unsafe(no_mangle)] pub extern "C" fn dyn8(x:u8,k:u32)->u8 { core::intrinsics::rotate_left(x,k) }

@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: Apache-2.0
+#[unsafe(no_mangle)]
+pub extern "C" fn mask16(x: u32) -> u32 { x ^ 0x00ab0000u32 }
+#[unsafe(no_mangle)]
+pub extern "C" fn mask48(x: u64) -> u64 { x ^ 0xff00000000000000u64 }
+#[unsafe(no_mangle)]
+pub extern "C" fn maskmixed(x: u64) -> u64 { x ^ 0xf001000023450000u64 }
+#[unsafe(no_mangle)]
+pub extern "C" fn masklow(x: u64) -> u64 { x ^ 0x1111000022223333u64 }
+#[unsafe(no_mangle)]
+pub extern "C" fn mask32(x: u64) -> u64 { x ^ 0x0000abcd00000000u64 }
+// The two input words each hold eight unsigned pixels in little-endian order.
+// The four low bytes of the result are four half-up rounded 2x2 averages.
+#[unsafe(no_mangle)]
+pub extern "C" fn box2x2(a: u64, b: u64) -> u64 {
+    let m = 0x00ff00ff00ff00ffu64;
+    let sum = (a & m) + ((a >> 8) & m) + (b & m) + ((b >> 8) & m)
+        + 0x0002000200020002u64;
+    let q = (sum >> 2) & m;
+    (q & 0xffu64) | ((q >> 8) & 0xff00u64)
+        | ((q >> 16) & 0xff0000u64) | ((q >> 24) & 0xff000000u64)
+}

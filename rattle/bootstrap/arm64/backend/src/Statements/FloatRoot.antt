@@ -1,0 +1,72 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Strict scalar square root, both scalar floating formats.
+from Prim.Native.Nat use ℕ
+from RattleArm64.Syntax use Instr, load_store_simd, unsigned_off, fp_un, fsqrt
+from RattleIeee.Float use Format
+from RattleLanguage.Options use bind, only_if, ◌>>=◌
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from RattleLanguage.Syntax use Local, Statement, Ty, assign, copy, unary, strict, sqrt
+from RattleMini.Frames use Plan, Home
+from RattleMiniArm64.Code use Code, emit, ◌++◌
+from RattleMiniArm64.Statements.PackedCasts use PackedCastPlan, frame_address_code
+from RattleMiniArm64.Statements.ScalarCasts use output_bytes
+from RattleMiniArm64.Statements.FloatArithmetic use in_frame, apart
+from native.Bool use eqb
+from std.Bool use Bool, false, true, not, ◌&&◌
+from std.Option use Option, some, none
+from std.Path use ◌≡◌, refl
+
+pub record RootPlan : Type 0 where
+  pub format : Format
+  pub homes : PackedCastPlan
+
+abbrev pub valid_homes : Plan → Format → Local → Local → Home → Home → Bool
+valid_homes plan f src dst input output =
+    in_frame plan f input && in_frame plan f output && (not (eqb src dst) && apart f input output)
+
+abbrev planned : Format → Home → Home → RootPlan
+planned f input output = record {format = f; homes = record { signed = false; source_depth = input.depth; target_depth = output.depth }}
+
+abbrev pub plan_root : Plan → Format → Local → Local → Option RootPlan
+plan_root plan f src dst = do
+    input ← plan.home src
+    output ← plan.home dst
+    only_if (valid_homes plan f src dst input output) (planned f input output)
+
+pub plan_root_sound : (plan : Plan) (f : Format) (src dst : Local) (candidate : RootPlan)
+    → plan_root plan f src dst ≡ some candidate
+    → (input output : Home) × (plan.home src ≡ some input) × (plan.home dst ≡ some output)
+      × (valid_homes plan f src dst input output ≡ true) × (planned f input output ≡ candidate)
+plan_root_sound plan f src dst candidate accepted =
+    let (input, input_found, more) = bind_found (plan.home src)
+        (λ input. bind (plan.home dst) λ output. only_if (valid_homes plan f src dst input output) (planned f input output)) accepted in
+    let (output, output_found, last) = bind_found (plan.home dst)
+        (λ output. only_if (valid_homes plan f src dst input output) (planned f input output)) more in
+    let (valid, same) = only_if_found (valid_homes plan f src dst input output) (planned f input output) last in
+    (input, output, input_found, output_found, valid, same)
+
+abbrev pub statement : Format → Local → Local → Statement
+statement f src dst = assign dst (unary (sqrt strict) (Ty.float f) (copy src))
+
+abbrev pub recognize : Plan → Statement → Option RootPlan
+recognize plan (assign dst (unary (sqrt strict) (Ty.float f) (copy src))) = plan_root plan f src dst
+recognize _ _ = none
+
+pub recognize_sound : (plan : Plan) (stmt : Statement) (candidate : RootPlan)
+    → recognize plan stmt ≡ some candidate
+    → (f : Format) × (src dst : Local) × (stmt ≡ statement f src dst) × (plan_root plan f src dst ≡ some candidate)
+recognize_sound plan (assign dst (unary (sqrt strict) (Ty.float f) (copy src))) candidate accepted = (f, src, dst, refl, accepted)
+recognize_sound _ _ _ never = absurd (cc only never)
+
+abbrev pub load_i : Format → Instr
+load_i f = load_store_simd (output_bytes f) true (unsigned_off 0) 0 0
+abbrev pub root_i : Format → Instr
+root_i f = fp_un f fsqrt 0 0
+abbrev pub store_i : Format → Instr
+store_i f = load_store_simd (output_bytes f) false (unsigned_off 0) 1 0
+abbrev pub data_code : Format → Code
+data_code f = emit (load_i f) ++ (emit (root_i f) ++ emit (store_i f))
+abbrev pub code : RootPlan → Code
+code p = frame_address_code p.homes ++ data_code p.format
+abbrev pub frame_code : Format → PackedCastPlan → Code
+frame_code f p = frame_address_code p ++ data_code f

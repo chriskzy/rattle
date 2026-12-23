@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+#[unsafe(no_mangle)] pub extern "C" fn branch_const(x:u32)->u32 {
+    let c=if x<7 { 8u32 } else { 16u32 };
+    core::intrinsics::wrapping_mul::<u32>(x,c)
+}

@@ -1,0 +1,88 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- FCVT D,S architectural transition and strict MIR result correspondence.
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌, ◌*◌
+from RattleArm64.Step use Registers, advance, exec_instr, write_vec
+from RattleArm64.Syntax use fp_cvt
+from RattleArm64.Simd use widen_single, widen_single_status, fp_store
+from RattleArm64.Words use trunc
+from RattleArm64.PackedCast use units_not_nan
+from RattleFunction.Processor use Cpu, Rights
+from RattleIeee.Float use Float, binary32, binary64, nan, inf, fin, is_nan
+from RattleIeee.Bits use of_bits, to_bits
+from RattleIeee.Convert use rounded
+from RattleLanguage.Operators use rounded_value
+from RattleLanguage.Floats use float_result
+
+from RattleLanguage.Syntax use Ty, strict
+from RattleLanguage.Value use float
+from native.Bool use eqb
+from native.Nat use mod-eq_of_lt
+from std.Bool use true, false
+from std.Option use some, none
+from std.Path use refl, ◌≡◌
+
+abbrev pub single_after : (rn rd : ℕ) → Cpu Registers → Cpu Registers
+single_after rn rd before =
+    let r = before.registers in
+    let bits = trunc 32 (r.v rn) in
+    record before { registers = advance (write_vec rd (widen_single bits)
+      (record r { fpsr = widen_single_status bits r.fpsr })) }
+
+pub single_exact : (rights : Rights) (rn rd : ℕ) (before : Cpu Registers)
+    → eqb before.registers.fpcr 0 ≡ true
+    → exec_instr rights (fp_cvt binary32 binary64 rn rd) before ≡ some (single_after rn rd before)
+single_exact rights rn rd before def = rw def refl
+
+pub single_nondefault : (rights : Rights) (rn rd : ℕ) (before : Cpu Registers)
+    → eqb before.registers.fpcr 0 ≡ false
+    → exec_instr rights (fp_cvt binary32 binary64 rn rd) before ≡ none
+single_nondefault rights rn rd before def = rw def refl
+
+pub single_keeps : (rn rd : ℕ) (before : Cpu Registers)
+    → let after = single_after rn rd before in
+      (after.registers.x ≡ before.registers.x)
+      × (after.bytes ≡ before.bytes)
+      × (after.registers.sp ≡ before.registers.sp)
+      × (after.registers.nzcv ≡ before.registers.nzcv)
+      × (after.registers.fpcr ≡ before.registers.fpcr)
+      × (after.registers.tpidrro ≡ before.registers.tpidrro)
+      × (after.registers.exclusive ≡ before.registers.exclusive)
+single_keeps _ _ _ = (refl, refl, refl, refl, refl, refl, refl)
+
+pub single_keeps_other : (rn rd other : ℕ) (before : Cpu Registers)
+    → eqb other rd ≡ false
+    → (single_after rn rd before).registers.v other ≡ before.registers.v other
+single_keeps_other rn rd other before distinct = rw distinct refl
+
+pub rounded_non_nan : (f : Float) → is_nan f ≡ false → is_nan (rounded binary64 f) ≡ false
+rounded_non_nan (nan _ _ _) never = absurd (cc only never)
+rounded_non_nan (inf _) _ = refl
+rounded_non_nan (fin s m e) _ = units_not_nan binary64 s _ _
+
+pub widened_mir : (bits : ℕ) → bits < 2 ^ 32
+    → is_nan (of_bits binary32 bits) ≡ false
+    → (out : ℕ) × (rounded_value strict (Ty.float binary64) (float binary32 bits) ≡ some (float binary64 out))
+      × (widen_single bits ≡ trunc 64 out)
+widened_mir bits small valid =
+    let f = of_bits binary32 bits in
+    let out = to_bits binary64 (rounded binary64 f) in
+    let result : rounded_value strict (Ty.float binary64) (float binary32 bits) ≡ some (float binary64 out) =
+        rw (rounded_non_nan f valid) refl in
+    (out, result, rw (mod-eq_of_lt small) (match f valid))
+  where
+    match : (f : Float) → is_nan f ≡ false
+        → fp_store binary64 (elim f [ nan s _ p ↦ nan s true (p * 2 ^ 29) | own ↦ rounded binary64 own ])
+          ≡ trunc 64 (to_bits binary64 (rounded binary64 f))
+    match (nan _ _ _) never = absurd (cc only never)
+    match (inf _) _ = refl
+    match (fin _ _ _) _ = refl
+
+pub widened_nan_fault : (bits : ℕ) → is_nan (of_bits binary32 bits) ≡ true
+    → rounded_value strict (Ty.float binary64) (float binary32 bits) ≡ none
+widened_nan_fault bits nan_value = prove (of_bits binary32 bits) nan_value
+  where
+    prove : (f : Float) → is_nan f ≡ true → float_result strict
+      (record {format = binary64; is_maybe_nan = false}) (rounded binary64 f) ≡ none
+    prove (nan _ _ _) _ = refl
+    prove (inf _) never = absurd (cc only never)
+    prove (fin _ _ _) never = absurd (cc only never)

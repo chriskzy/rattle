@@ -1,0 +1,37 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use RattleApple.MachO as MO
+use RattleApple.Arm64 as A64
+from Prim.Native.Nat use ℕ
+from native.List use length
+from RattleLanguage.Options use traverse
+from RattleReference.Prelude.Lists use count_from
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+abbrev pub file : MO.File
+file = @FILE@
+abbrev pub code : List ℕ
+code =
+ A64.word_bytes 0x528cc1a4 ++ A64.word_bytes 0x72a00324 ++ A64.word_bytes 0x529e6be5 ++ A64.word_bytes 0x72a78dc5 ++
+ A64.word_bytes 0x53027c69 ++ A64.word_bytes 0x4b090863 ++ A64.word_bytes 0x340006a9 ++ A64.word_bytes 0x2a0903e8 ++
+ A64.word_bytes 0x528b18a6 ++ A64.word_bytes 0x72bfdc06 ++ A64.word_bytes 0x5281fca7 ++ A64.word_bytes 0x72a4bac7 ++
+ A64.word_bytes 0x2a0003ec ++ A64.word_bytes 0x1b061c0b ++ A64.word_bytes 0x1b061d6a ++ A64.word_bytes 0x1b061d4d ++
+ A64.word_bytes 0x8b0c816b ++ A64.word_bytes 0x8b0a81ad ++ A64.word_bytes 0x9e6701a0 ++ A64.word_bytes 0x9e670161 ++
+ A64.word_bytes 0x4ec13800 ++ A64.word_bytes 0x4e040fe1 ++ A64.word_bytes 0x4e040fe2 ++ A64.word_bytes 0x529cf226 ++
+ A64.word_bytes 0x72a12f26 ++ A64.word_bytes 0x4e040cc3 ++ A64.word_bytes 0x528a6687 ++ A64.word_bytes 0x72b55f27 ++
+ A64.word_bytes 0x4e040ce4 ++ A64.word_bytes 0x4ea39c00 ++ A64.word_bytes 0x4ea48400 ++ A64.word_bytes 0x4ea18442 ++
+ A64.word_bytes 0x6f281401 ++ A64.word_bytes 0x71000529 ++ A64.word_bytes 0x54ffff61 ++ A64.word_bytes 0x0e1c3c00 ++
+ A64.word_bytes 0x0e043c26 ++ A64.word_bytes 0x0e0c3c27 ++ A64.word_bytes 0x0e143c2a ++ A64.word_bytes 0x0e1c3c2b ++
+ A64.word_bytes 0x0e043c4c ++ A64.word_bytes 0x0e0c3c4d ++ A64.word_bytes 0x0e143c4e ++ A64.word_bytes 0x0e1c3c4f ++
+ A64.word_bytes 0x0b0d018c ++ A64.word_bytes 0x0b0f01ce ++ A64.word_bytes 0x0b0e018c ++ A64.word_bytes 0x0b0c0842 ++
+ A64.word_bytes 0x1b017d08 ++ A64.word_bytes 0x0b080842 ++ A64.word_bytes 0x0b060842 ++ A64.word_bytes 0x0b0704ed ++
+ A64.word_bytes 0x0b0d0042 ++ A64.word_bytes 0x0b0a0442 ++ A64.word_bytes 0x0b0b0042 ++ A64.word_bytes 0x0b0700c6 ++
+ A64.word_bytes 0x0b0b014a ++ A64.word_bytes 0x0b0a00c6 ++ A64.word_bytes 0x0b060021 ++ A64.word_bytes 0x340000c3 ++
+ A64.word_bytes 0x1b041400 ++ A64.word_bytes 0x0b406021 ++ A64.word_bytes 0x0b010042 ++ A64.word_bytes 0x71000463 ++
+ A64.word_bytes 0x54ffff81 ++ A64.word_bytes 0x2a0203e0 ++ A64.word_bytes 0xd65f03c0
+pub object : MO.object_info MO.mac file ≡ some (1,length code)
+object = refl
+pub exact : traverse (MO.byte_at file) (count_from 312 (length code)) ≡ some code
+exact = refl
+pub symbol : MO.export_offset MO.relocatable MO.mac [ 97,100,108,101,114,95,98,108,111,99,107 ] file (length code) ≡ some 312
+symbol = refl

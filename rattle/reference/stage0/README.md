@@ -30,7 +30,7 @@ Each line of `crates` has a crate's name, its root file relative to that list, a
 
 ## Apple targets
 
-Use `--target macos`, `--target ios` or `--target ios-simulator` for arm64. On macOS, put Bash 5, GNU coreutils, GNU sed and GNU findutils on `PATH` before the system tools. Set `ANTT` to the absolute path of the release binary. From `rattle/`, run
+Use `--target macos`, `--target ios` or `--target ios-simulator` for arm64. On macOS, put Bash 5, GNU coreutils and GNU sed on `PATH` before the system tools. Set `ANTT` to the absolute path of the release binary. From `rattle/`, run
 
 ```sh
 mkdir -p build/example
@@ -44,7 +44,7 @@ build/example/plus
 echo "$?"  # 37
 ```
 
-The example uses [Apple core](../../bootstrap/apple/core.rt). The full standard library still targets Linux. If a crate declares `#![targets(...)]`, use `"aarch64-macos"` for macOS and `"aarch64-ios"` for both iOS destinations. Each Apple target uses its own folder under `WORK`.
+The example uses [Apple core](../../bootstrap/apple/core.rt). The full standard library still targets Linux. If a crate declares `#![targets(...)]`, use `"aarch64-macos"` for macOS and `"aarch64-ios"` for both iOS destinations. Each Apple target uses its own folder under `WORK`. On Apple targets, Stage 0 refuses to reuse a nonempty work directory if its manifest, crate `.rt` files, front-end/assembly options, or toolchain fingerprint have changed, or if the directory predates this check. The fingerprint covers the AnTT executable and the reference, compiler, backend, proof, mount-generator, library and model source inputs; build output directories are not included. A target-specific work directory is single-writer on macOS. Stage 0 recomputes the identities before publishing a proof-complete image with an atomic rename in the destination directory, preserving any previous image on failure. Use a fresh `WORK` after changing inputs. The check detects changes between those observations, not a transient edit followed by restoration during the build; build from a stable source tree and use a direct AnTT executable rather than a mutable wrapper.
 
 To try the argument example, replace `build/example/main.rt` and rebuild with a fresh `WORK` directory. Since `envp` follows `argv`, the code checks for 24 bytes before reading `argv[1]`. That leaves room for two pointers and the null terminator on arm64.
 

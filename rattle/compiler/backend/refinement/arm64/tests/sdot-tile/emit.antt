@@ -1,0 +1,333 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ, ◌≤◌, ◌<◌, ◌+◌, ◌^◌, ◌*◌
+from RattleArm64.Decode use encode, decode
+from RattleArm64.Syntax use Instr, branch_reg, ret, load_store_simd, unsigned_off,
+    vec_dot8, vec_int_bin, vadd, vec_dup_gpr, load_store_pair, pair_offset, vec_bit, veor, vec_zero128
+from RattleArm64.Step use Registers, exec_instr, all_read, all_write, ExclusiveMonitor
+from RattleFunction.Processor use Cpu, Rights
+from RattleArm64.Words use trunc, read_le, write_le, read_write_le_same, write_le_outside, Flags
+use RattleArm64.Simd as Sm
+from native.Bits use bit_xor_self
+from native.Nat use mod-eq_of_lt, mod-mod
+from std.Logic use ◌⊎◌
+from std.Bool use true, false
+from std.List use List, [], map, ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ap, ◌≡◌
+
+abbrev arithmetic : List Instr
+arithmetic = [
+  vec_dup_gpr 32 31 16, vec_dup_gpr 32 31 17,
+  vec_dup_gpr 32 31 18, vec_dup_gpr 32 31 19,
+  vec_dot8 true true 1 0 16, vec_dot8 true true 3 2 17,
+  vec_dot8 true true 5 4 18, vec_dot8 true true 7 6 19,
+  vec_int_bin 32 vadd 17 16 16, vec_int_bin 32 vadd 19 18 18,
+  vec_int_bin 32 vadd 18 16 16
+]
+abbrev leaf : List Instr
+leaf = [
+  load_store_simd 16 true (unsigned_off 0) 0 0,
+  load_store_simd 16 true (unsigned_off 0) 1 1,
+  load_store_simd 16 true (unsigned_off 1) 0 2,
+  load_store_simd 16 true (unsigned_off 1) 1 3,
+  load_store_simd 16 true (unsigned_off 2) 0 4,
+  load_store_simd 16 true (unsigned_off 2) 1 5,
+  load_store_simd 16 true (unsigned_off 3) 0 6,
+  load_store_simd 16 true (unsigned_off 3) 1 7,
+  vec_dup_gpr 32 31 16, vec_dup_gpr 32 31 17,
+  vec_dup_gpr 32 31 18, vec_dup_gpr 32 31 19,
+  vec_dot8 true true 1 0 16, vec_dot8 true true 3 2 17,
+  vec_dot8 true true 5 4 18, vec_dot8 true true 7 6 19,
+  vec_int_bin 32 vadd 17 16 16, vec_int_bin 32 vadd 19 18 18,
+  vec_int_bin 32 vadd 18 16 16,
+  load_store_simd 16 false (unsigned_off 0) 2 16,
+  branch_reg ret 30
+]
+abbrev unwrap : Option ℕ → ℕ
+unwrap (some n) = n
+unwrap none = 0
+abbrev roundtrip : Option ℕ → Option Instr
+roundtrip (some n) = decode n
+roundtrip none = none
+
+pub exact_words : map roundtrip (map encode leaf) ≡ map some leaf
+exact_words = refl
+pub leaf_words : List ℕ
+leaf_words = map unwrap (map encode leaf)
+
+abbrev run : Rights → List Instr → Cpu Registers → Option (Cpu Registers)
+run _ [] c = some c
+run rights (i ∷ rest) c = elim (exec_instr rights i c) [
+  none ↦ none | some after ↦ run rights rest after ]
+
+abbrev result : Registers → ℕ
+result r =
+  let a = trunc 128 (Sm.vec_dot8_acc true true (r.v 0) (r.v 1) 0) in
+  let b = trunc 128 (Sm.vec_dot8_acc true true (r.v 2) (r.v 3) 0) in
+  let c = trunc 128 (Sm.vec_dot8_acc true true (r.v 4) (r.v 5) 0) in
+  let d = trunc 128 (Sm.vec_dot8_acc true true (r.v 6) (r.v 7) 0) in
+  trunc 128 (Sm.vec_add 32 4
+    (trunc 128 (Sm.vec_add 32 4 a b))
+    (trunc 128 (Sm.vec_add 32 4 c d)))
+
+abbrev read_out : Option (Cpu Registers) → Option ℕ
+read_out (some c) = some (c.registers.v 16)
+read_out none = none
+
+pub register_tile_exact : (rights : Rights) (before : Cpu Registers)
+  → read_out (run rights arithmetic before) ≡ some (result before.registers)
+register_tile_exact rights before = refl
+
+abbrev state_tuple : Option (Cpu Registers) → Option ((ℕ → ℕ) × ℕ × ℕ × ℕ × ℕ)
+state_tuple (some c) = some (c.registers.x, c.registers.sp, c.registers.fpcr, c.registers.fpsr, c.registers.tpidrro)
+state_tuple none = none
+pub register_tile_keeps : (rights : Rights) (before : Cpu Registers)
+  → state_tuple (run rights arithmetic before) ≡ state_tuple (some before)
+register_tile_keeps rights before = refl
+
+pub signed_extreme :
+  Sm.vec_dot8_acc true true (Sm.vec_dup 8 16 128) (Sm.vec_dup 8 16 128) 0
+  ≡ Sm.vec_dup 32 4 65536
+signed_extreme = refl
+
+pub opposite_signed_extreme :
+  Sm.vec_dot8_acc true true (Sm.vec_dup 8 16 128) (Sm.vec_dup 8 16 127) 0
+  ≡ Sm.vec_dup 32 4 4294902272
+opposite_signed_extreme = refl
+
+abbrev read_bytes : Option (Cpu Registers) → Option (ℕ → ℕ)
+read_bytes (some c) = some c.bytes
+read_bytes none = none
+pub register_tile_memory : (rights : Rights) (before : Cpu Registers)
+  → read_bytes (run rights arithmetic before) ≡ some before.bytes
+register_tile_memory rights before = refl
+
+abbrev read_other : ℕ → Option (Cpu Registers) → Option ℕ
+read_other i (some c) = some (c.registers.v i)
+read_other _ none = none
+pub saved_vectors : (rights : Rights) (before : Cpu Registers) (i : ℕ)
+  → 8 ≤ i → i ≤ 15
+  → read_other i (run rights arithmetic before) ≡ some (before.registers.v i)
+saved_vectors rights before i lo hi = grind_qf only hi
+
+abbrev serial_arithmetic : List Instr
+serial_arithmetic = [
+  vec_dup_gpr 32 31 16,
+  vec_dot8 true true 1 0 16, vec_dot8 true true 3 2 16,
+  vec_dot8 true true 5 4 16, vec_dot8 true true 7 6 16
+]
+abbrev serial_leaf : List Instr
+serial_leaf = [
+  load_store_pair true true false 16 pair_offset 0 0 0 2,
+  load_store_pair true true false 16 pair_offset 0 1 1 3,
+  load_store_pair true true false 16 pair_offset 2 0 4 6,
+  load_store_pair true true false 16 pair_offset 2 1 5 7,
+  vec_dup_gpr 32 31 16,
+  vec_dot8 true true 1 0 16, vec_dot8 true true 3 2 16,
+  vec_dot8 true true 5 4 16, vec_dot8 true true 7 6 16,
+  load_store_simd 16 false (unsigned_off 0) 2 16,
+  branch_reg ret 30
+]
+pub serial_words_exact : map roundtrip (map encode serial_leaf) ≡ map some serial_leaf
+serial_words_exact = refl
+pub serial_words : List ℕ
+serial_words = map unwrap (map encode serial_leaf)
+
+abbrev serial_result : Registers → ℕ
+serial_result r =
+  let a = trunc 128 (Sm.vec_dot8_acc true true (r.v 0) (r.v 1) 0) in
+  let b = trunc 128 (Sm.vec_dot8_acc true true (r.v 2) (r.v 3) a) in
+  let c = trunc 128 (Sm.vec_dot8_acc true true (r.v 4) (r.v 5) b) in
+  trunc 128 (Sm.vec_dot8_acc true true (r.v 6) (r.v 7) c)
+pub serial_tile_exact : (rights : Rights) (before : Cpu Registers)
+  → read_out (run rights serial_arithmetic before) ≡ some (serial_result before.registers)
+serial_tile_exact rights before = refl
+pub serial_tile_keeps : (rights : Rights) (before : Cpu Registers)
+  → state_tuple (run rights serial_arithmetic before) ≡ state_tuple (some before)
+serial_tile_keeps rights before = refl
+pub serial_tile_memory : (rights : Rights) (before : Cpu Registers)
+  → read_bytes (run rights serial_arithmetic before) ≡ some before.bytes
+serial_tile_memory rights before = refl
+pub serial_saved_vectors : (rights : Rights) (before : Cpu Registers) (i : ℕ)
+  → 8 ≤ i → i ≤ 15
+  → read_other i (run rights serial_arithmetic before) ≡ some (before.registers.v i)
+serial_saved_vectors rights before i lo hi = grind_qf only hi
+
+
+abbrev xor_arithmetic : List Instr
+xor_arithmetic = [
+  vec_bit veor 16 16 16,
+  vec_dot8 true true 1 0 16, vec_dot8 true true 3 2 16,
+  vec_dot8 true true 5 4 16, vec_dot8 true true 7 6 16
+]
+abbrev xor_leaf : List Instr
+xor_leaf = [
+  load_store_pair true true false 16 pair_offset 0 0 0 2,
+  load_store_pair true true false 16 pair_offset 0 1 1 3,
+  load_store_pair true true false 16 pair_offset 2 0 4 6,
+  load_store_pair true true false 16 pair_offset 2 1 5 7,
+  vec_bit veor 16 16 16,
+  vec_dot8 true true 1 0 16, vec_dot8 true true 3 2 16,
+  vec_dot8 true true 5 4 16, vec_dot8 true true 7 6 16,
+  load_store_simd 16 false (unsigned_off 0) 2 16,
+  branch_reg ret 30
+]
+pub xor_words_exact : map roundtrip (map encode xor_leaf) ≡ map some xor_leaf
+xor_words_exact = refl
+pub xor_words : List ℕ
+xor_words = map unwrap (map encode xor_leaf)
+pub xor_tile_exact : (rights : Rights) (before : Cpu Registers)
+  → read_out (run rights xor_arithmetic before) ≡ some (serial_result before.registers)
+xor_tile_exact rights before = rw (bit_xor_self (trunc 128 (before.registers.v 16))) refl
+pub xor_tile_keeps : (rights : Rights) (before : Cpu Registers)
+  → state_tuple (run rights xor_arithmetic before) ≡ state_tuple (some before)
+xor_tile_keeps rights before = refl
+pub xor_tile_memory : (rights : Rights) (before : Cpu Registers)
+  → read_bytes (run rights xor_arithmetic before) ≡ some before.bytes
+xor_tile_memory rights before = refl
+pub xor_saved_vectors : (rights : Rights) (before : Cpu Registers) (i : ℕ)
+  → 8 ≤ i → i ≤ 15
+  → read_other i (run rights xor_arithmetic before) ≡ some (before.registers.v i)
+xor_saved_vectors rights before i lo hi = grind_qf only hi
+
+abbrev movi_arithmetic : List Instr
+movi_arithmetic = [
+  vec_zero128 16,
+  vec_dot8 true true 1 0 16, vec_dot8 true true 3 2 16,
+  vec_dot8 true true 5 4 16, vec_dot8 true true 7 6 16
+]
+abbrev movi_leaf : List Instr
+movi_leaf = [
+  load_store_pair true true false 16 pair_offset 0 0 0 2,
+  load_store_pair true true false 16 pair_offset 0 1 1 3,
+  load_store_pair true true false 16 pair_offset 2 0 4 6,
+  load_store_pair true true false 16 pair_offset 2 1 5 7,
+  vec_zero128 16,
+  vec_dot8 true true 1 0 16, vec_dot8 true true 3 2 16,
+  vec_dot8 true true 5 4 16, vec_dot8 true true 7 6 16,
+  load_store_simd 16 false (unsigned_off 0) 2 16,
+  branch_reg ret 30
+]
+pub movi_words_exact : map roundtrip (map encode movi_leaf) ≡ map some movi_leaf
+movi_words_exact = refl
+pub movi_words : List ℕ
+movi_words = map unwrap (map encode movi_leaf)
+pub movi_tile_exact : (rights : Rights) (before : Cpu Registers)
+  → read_out (run rights movi_arithmetic before) ≡ some (serial_result before.registers)
+movi_tile_exact rights before = refl
+pub movi_tile_keeps : (rights : Rights) (before : Cpu Registers)
+  → state_tuple (run rights movi_arithmetic before) ≡ state_tuple (some before)
+movi_tile_keeps rights before = refl
+pub movi_tile_memory : (rights : Rights) (before : Cpu Registers)
+  → read_bytes (run rights movi_arithmetic before) ≡ some before.bytes
+movi_tile_memory rights before = refl
+pub movi_saved_vectors : (rights : Rights) (before : Cpu Registers) (i : ℕ)
+  → 8 ≤ i → i ≤ 15
+  → read_other i (run rights movi_arithmetic before) ≡ some (before.registers.v i)
+movi_saved_vectors rights before i lo hi = grind_qf only hi
+pub movi_invalid_register : encode (vec_zero128 32) ≡ none
+movi_invalid_register = refl
+pub movi_last_register : decode 0x6f00e41f ≡ some (vec_zero128 31)
+movi_last_register = refl
+
+abbrev movis : List Instr
+movis = [ vec_zero128 0, vec_zero128 1, vec_zero128 2, vec_zero128 3, vec_zero128 4, vec_zero128 5, vec_zero128 6, vec_zero128 7, vec_zero128 8, vec_zero128 9, vec_zero128 10, vec_zero128 11, vec_zero128 12, vec_zero128 13, vec_zero128 14, vec_zero128 15, vec_zero128 16, vec_zero128 17, vec_zero128 18, vec_zero128 19, vec_zero128 20, vec_zero128 21, vec_zero128 22, vec_zero128 23, vec_zero128 24, vec_zero128 25, vec_zero128 26, vec_zero128 27, vec_zero128 28, vec_zero128 29, vec_zero128 30, vec_zero128 31 ]
+pub movi_all_registers : map roundtrip (map encode movis) ≡ map some movis
+movi_all_registers = refl
+pub movi_nonzero_refused : decode 0x6f00e420 ≡ none
+movi_nonzero_refused = refl
+
+-- Explicit single-CPU callable ABI memory contract. No read wraps around a
+-- 64-bit address. Input regions may alias each other; all loads precede store.
+pub record TileCall (rights : Rights) (before : Cpu Registers) : Type 0 where
+  pub a_bound : before.registers.x 0 + 64 ≤ 2 ^ 64
+  pub b_bound : before.registers.x 1 + 64 ≤ 2 ^ 64
+  pub out_bound : before.registers.x 2 + 16 ≤ 2 ^ 64
+  pub a0 : all_read rights (before.registers.x 0) 16 ≡ true
+  pub a1 : all_read rights (before.registers.x 0 + 16) 16 ≡ true
+  pub a2 : all_read rights (before.registers.x 0 + 32) 16 ≡ true
+  pub a3 : all_read rights (before.registers.x 0 + 48) 16 ≡ true
+  pub b0 : all_read rights (before.registers.x 1) 16 ≡ true
+  pub b1 : all_read rights (before.registers.x 1 + 16) 16 ≡ true
+  pub b2 : all_read rights (before.registers.x 1 + 32) 16 ≡ true
+  pub b3 : all_read rights (before.registers.x 1 + 48) 16 ≡ true
+  pub out : all_write rights (before.registers.x 2) 16 ≡ true
+
+abbrev pub memory_result : Cpu Registers → ℕ
+memory_result before =
+  let a = before.registers.x 0 in
+  let b = before.registers.x 1 in
+  let read : ℕ → ℕ = λ addr. trunc 128 (read_le 16 before.bytes addr) in
+  let p = trunc 128 (Sm.vec_dot8_acc true true (read a) (read b) 0) in
+  let q = trunc 128 (Sm.vec_dot8_acc true true (read (a + 16)) (read (b + 16)) p) in
+  let r = trunc 128 (Sm.vec_dot8_acc true true (read (a + 32)) (read (b + 32)) q) in
+  trunc 128 (Sm.vec_dot8_acc true true (read (a + 48)) (read (b + 48)) r)
+
+abbrev saved_registers : Registers → List ℕ
+saved_registers r = [ r.v 8, r.v 9, r.v 10, r.v 11, r.v 12, r.v 13, r.v 14, r.v 15 ]
+
+abbrev CallResult : Type 0
+CallResult = (ℕ → ℕ) × ℕ × (ℕ → ℕ) × ℕ × Flags × ℕ × ℕ × ℕ × Option ExclusiveMonitor × List ℕ
+
+abbrev call_result : Option (Cpu Registers) → Option CallResult
+call_result (some c) = let r = c.registers in some
+    (c.bytes, r.pc, r.x, r.sp, r.nzcv, r.fpcr, r.fpsr, r.tpidrro, r.exclusive, saved_registers r)
+call_result none = none
+
+pub callable_exact : (rights : Rights) (before : Cpu Registers)
+  → TileCall rights before
+  → call_result (run rights movi_leaf before)
+    ≡ some (write_le 16 (trunc 128 (memory_result before)) (before.registers.x 2) before.bytes,
+            trunc 64 (before.registers.x 30), before.registers.x,
+            before.registers.sp, before.registers.nzcv, before.registers.fpcr, before.registers.fpsr,
+            before.registers.tpidrro, before.registers.exclusive, saved_registers before.registers)
+callable_exact rights before valid =
+    let a0 : trunc 64 (before.registers.x 0) ≡ before.registers.x 0 =
+      mod-eq_of_lt (omega only valid.a_bound) in
+    let a1 : trunc 64 (before.registers.x 0 + 16) ≡ before.registers.x 0 + 16 =
+      mod-eq_of_lt (omega only valid.a_bound) in
+    let a2 : trunc 64 (before.registers.x 0 + 32) ≡ before.registers.x 0 + 32 =
+      mod-eq_of_lt (omega only valid.a_bound) in
+    let a3 : trunc 64 ((before.registers.x 0 + 32) + 16) ≡ before.registers.x 0 + 48 =
+      omega only valid.a_bound in
+    let b0 : trunc 64 (before.registers.x 1) ≡ before.registers.x 1 =
+      mod-eq_of_lt (omega only valid.b_bound) in
+    let b1 : trunc 64 (before.registers.x 1 + 16) ≡ before.registers.x 1 + 16 =
+      mod-eq_of_lt (omega only valid.b_bound) in
+    let b2 : trunc 64 (before.registers.x 1 + 32) ≡ before.registers.x 1 + 32 =
+      mod-eq_of_lt (omega only valid.b_bound) in
+    let b3 : trunc 64 ((before.registers.x 1 + 32) + 16) ≡ before.registers.x 1 + 48 =
+      omega only valid.b_bound in
+    let out : trunc 64 (before.registers.x 2) ≡ before.registers.x 2 =
+      mod-eq_of_lt (omega only valid.out_bound) in
+    let aa0 : trunc 64 (before.registers.x 0 + trunc 64 (0 * 16)) ≡ before.registers.x 0 = omega only valid.a_bound in
+    let bb0 : trunc 64 (before.registers.x 1 + trunc 64 (0 * 16)) ≡ before.registers.x 1 = omega only valid.b_bound in
+    let oo : trunc 64 (before.registers.x 2 + 0) ≡ before.registers.x 2 = omega only valid.out_bound in
+    rw (a0, aa0, a1, valid.a0, valid.a1, b0, bb0, b1, valid.b0, valid.b1,
+        a0, a2, a3, valid.a2, valid.a3, b0, b2, b3, valid.b2, valid.b3,
+        out, oo, valid.out) refl
+
+abbrev call_byte : ℕ → Option CallResult → Option ℕ
+call_byte a (some out) = some (out.0 a)
+call_byte _ none = none
+pub callable_outside : (rights : Rights) (before : Cpu Registers)
+  → TileCall rights before
+  → (address : ℕ)
+  → (address < before.registers.x 2) ⊎ (before.registers.x 2 + 16 ≤ address)
+  → call_byte address (call_result (run rights movi_leaf before)) ≡ some (before.bytes address)
+callable_outside rights before valid address outside =
+    rw (callable_exact rights before valid)
+      (ap some (write_le_outside 16 (trunc 128 (memory_result before))
+        (before.registers.x 2) address before.bytes outside))
+
+abbrev call_word : ℕ → Option CallResult → Option ℕ
+call_word address (some out) = some (read_le 16 out.0 address)
+call_word _ none = none
+pub callable_output : (rights : Rights) (before : Cpu Registers)
+  → TileCall rights before
+  → call_word (before.registers.x 2) (call_result (run rights movi_leaf before))
+    ≡ some (trunc 128 (memory_result before))
+callable_output rights before valid =
+  rw (callable_exact rights before valid,
+      read_write_le_same 16 (trunc 128 (memory_result before)) (before.registers.x 2) before.bytes,
+      mod-mod (memory_result before) (2 ^ 128)) refl

@@ -1,0 +1,1068 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use bit_and, bit_or, bit_xor
+use RattleApple.Arm64 as A64
+from std.Bool use false, true
+from std.Option use some
+from std.Path use ◌≡◌, refl
+pub p32_2_1_0 : A64.decode_logical_immediate 302051360 ≡ some (A64.write false 0 λ x. bit_and (x 1) 1431655765)
+p32_2_1_0 = refl
+pub p32_2_1_1 : A64.decode_logical_immediate 838922272 ≡ some (A64.write false 0 λ x. bit_or (x 1) 1431655765)
+p32_2_1_1 = refl
+pub p32_2_1_2 : A64.decode_logical_immediate 1375793184 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 1431655765)
+p32_2_1_2 = refl
+pub p32_4_1_0 : A64.decode_logical_immediate 302047264 ≡ some (A64.write false 0 λ x. bit_and (x 1) 286331153)
+p32_4_1_0 = refl
+pub p32_4_1_1 : A64.decode_logical_immediate 838918176 ≡ some (A64.write false 0 λ x. bit_or (x 1) 286331153)
+p32_4_1_1 = refl
+pub p32_4_1_2 : A64.decode_logical_immediate 1375789088 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 286331153)
+p32_4_1_2 = refl
+pub p32_4_2_0 : A64.decode_logical_immediate 302048288 ≡ some (A64.write false 0 λ x. bit_and (x 1) 858993459)
+p32_4_2_0 = refl
+pub p32_4_2_1 : A64.decode_logical_immediate 838919200 ≡ some (A64.write false 0 λ x. bit_or (x 1) 858993459)
+p32_4_2_1 = refl
+pub p32_4_2_2 : A64.decode_logical_immediate 1375790112 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 858993459)
+p32_4_2_2 = refl
+pub p32_4_3_0 : A64.decode_logical_immediate 302049312 ≡ some (A64.write false 0 λ x. bit_and (x 1) 2004318071)
+p32_4_3_0 = refl
+pub p32_4_3_1 : A64.decode_logical_immediate 838920224 ≡ some (A64.write false 0 λ x. bit_or (x 1) 2004318071)
+p32_4_3_1 = refl
+pub p32_4_3_2 : A64.decode_logical_immediate 1375791136 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 2004318071)
+p32_4_3_2 = refl
+pub p32_8_1_0 : A64.decode_logical_immediate 302039072 ≡ some (A64.write false 0 λ x. bit_and (x 1) 16843009)
+p32_8_1_0 = refl
+pub p32_8_1_1 : A64.decode_logical_immediate 838909984 ≡ some (A64.write false 0 λ x. bit_or (x 1) 16843009)
+p32_8_1_1 = refl
+pub p32_8_1_2 : A64.decode_logical_immediate 1375780896 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 16843009)
+p32_8_1_2 = refl
+pub p32_8_2_0 : A64.decode_logical_immediate 302040096 ≡ some (A64.write false 0 λ x. bit_and (x 1) 50529027)
+p32_8_2_0 = refl
+pub p32_8_2_1 : A64.decode_logical_immediate 838911008 ≡ some (A64.write false 0 λ x. bit_or (x 1) 50529027)
+p32_8_2_1 = refl
+pub p32_8_2_2 : A64.decode_logical_immediate 1375781920 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 50529027)
+p32_8_2_2 = refl
+pub p32_8_3_0 : A64.decode_logical_immediate 302041120 ≡ some (A64.write false 0 λ x. bit_and (x 1) 117901063)
+p32_8_3_0 = refl
+pub p32_8_3_1 : A64.decode_logical_immediate 838912032 ≡ some (A64.write false 0 λ x. bit_or (x 1) 117901063)
+p32_8_3_1 = refl
+pub p32_8_3_2 : A64.decode_logical_immediate 1375782944 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 117901063)
+p32_8_3_2 = refl
+pub p32_8_4_0 : A64.decode_logical_immediate 302042144 ≡ some (A64.write false 0 λ x. bit_and (x 1) 252645135)
+p32_8_4_0 = refl
+pub p32_8_4_1 : A64.decode_logical_immediate 838913056 ≡ some (A64.write false 0 λ x. bit_or (x 1) 252645135)
+p32_8_4_1 = refl
+pub p32_8_4_2 : A64.decode_logical_immediate 1375783968 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 252645135)
+p32_8_4_2 = refl
+pub p32_8_5_0 : A64.decode_logical_immediate 302043168 ≡ some (A64.write false 0 λ x. bit_and (x 1) 522133279)
+p32_8_5_0 = refl
+pub p32_8_5_1 : A64.decode_logical_immediate 838914080 ≡ some (A64.write false 0 λ x. bit_or (x 1) 522133279)
+p32_8_5_1 = refl
+pub p32_8_5_2 : A64.decode_logical_immediate 1375784992 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 522133279)
+p32_8_5_2 = refl
+pub p32_8_6_0 : A64.decode_logical_immediate 302044192 ≡ some (A64.write false 0 λ x. bit_and (x 1) 1061109567)
+p32_8_6_0 = refl
+pub p32_8_6_1 : A64.decode_logical_immediate 838915104 ≡ some (A64.write false 0 λ x. bit_or (x 1) 1061109567)
+p32_8_6_1 = refl
+pub p32_8_6_2 : A64.decode_logical_immediate 1375786016 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 1061109567)
+p32_8_6_2 = refl
+pub p32_8_7_0 : A64.decode_logical_immediate 302045216 ≡ some (A64.write false 0 λ x. bit_and (x 1) 2139062143)
+p32_8_7_0 = refl
+pub p32_8_7_1 : A64.decode_logical_immediate 838916128 ≡ some (A64.write false 0 λ x. bit_or (x 1) 2139062143)
+p32_8_7_1 = refl
+pub p32_8_7_2 : A64.decode_logical_immediate 1375787040 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 2139062143)
+p32_8_7_2 = refl
+pub p32_16_1_0 : A64.decode_logical_immediate 302022688 ≡ some (A64.write false 0 λ x. bit_and (x 1) 65537)
+p32_16_1_0 = refl
+pub p32_16_1_1 : A64.decode_logical_immediate 838893600 ≡ some (A64.write false 0 λ x. bit_or (x 1) 65537)
+p32_16_1_1 = refl
+pub p32_16_1_2 : A64.decode_logical_immediate 1375764512 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 65537)
+p32_16_1_2 = refl
+pub p32_16_2_0 : A64.decode_logical_immediate 302023712 ≡ some (A64.write false 0 λ x. bit_and (x 1) 196611)
+p32_16_2_0 = refl
+pub p32_16_2_1 : A64.decode_logical_immediate 838894624 ≡ some (A64.write false 0 λ x. bit_or (x 1) 196611)
+p32_16_2_1 = refl
+pub p32_16_2_2 : A64.decode_logical_immediate 1375765536 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 196611)
+p32_16_2_2 = refl
+pub p32_16_3_0 : A64.decode_logical_immediate 302024736 ≡ some (A64.write false 0 λ x. bit_and (x 1) 458759)
+p32_16_3_0 = refl
+pub p32_16_3_1 : A64.decode_logical_immediate 838895648 ≡ some (A64.write false 0 λ x. bit_or (x 1) 458759)
+p32_16_3_1 = refl
+pub p32_16_3_2 : A64.decode_logical_immediate 1375766560 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 458759)
+p32_16_3_2 = refl
+pub p32_16_4_0 : A64.decode_logical_immediate 302025760 ≡ some (A64.write false 0 λ x. bit_and (x 1) 983055)
+p32_16_4_0 = refl
+pub p32_16_4_1 : A64.decode_logical_immediate 838896672 ≡ some (A64.write false 0 λ x. bit_or (x 1) 983055)
+p32_16_4_1 = refl
+pub p32_16_4_2 : A64.decode_logical_immediate 1375767584 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 983055)
+p32_16_4_2 = refl
+pub p32_16_5_0 : A64.decode_logical_immediate 302026784 ≡ some (A64.write false 0 λ x. bit_and (x 1) 2031647)
+p32_16_5_0 = refl
+pub p32_16_5_1 : A64.decode_logical_immediate 838897696 ≡ some (A64.write false 0 λ x. bit_or (x 1) 2031647)
+p32_16_5_1 = refl
+pub p32_16_5_2 : A64.decode_logical_immediate 1375768608 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 2031647)
+p32_16_5_2 = refl
+pub p32_16_6_0 : A64.decode_logical_immediate 302027808 ≡ some (A64.write false 0 λ x. bit_and (x 1) 4128831)
+p32_16_6_0 = refl
+pub p32_16_6_1 : A64.decode_logical_immediate 838898720 ≡ some (A64.write false 0 λ x. bit_or (x 1) 4128831)
+p32_16_6_1 = refl
+pub p32_16_6_2 : A64.decode_logical_immediate 1375769632 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 4128831)
+p32_16_6_2 = refl
+pub p32_16_7_0 : A64.decode_logical_immediate 302028832 ≡ some (A64.write false 0 λ x. bit_and (x 1) 8323199)
+p32_16_7_0 = refl
+pub p32_16_7_1 : A64.decode_logical_immediate 838899744 ≡ some (A64.write false 0 λ x. bit_or (x 1) 8323199)
+p32_16_7_1 = refl
+pub p32_16_7_2 : A64.decode_logical_immediate 1375770656 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 8323199)
+p32_16_7_2 = refl
+pub p32_16_8_0 : A64.decode_logical_immediate 302029856 ≡ some (A64.write false 0 λ x. bit_and (x 1) 16711935)
+p32_16_8_0 = refl
+pub p32_16_8_1 : A64.decode_logical_immediate 838900768 ≡ some (A64.write false 0 λ x. bit_or (x 1) 16711935)
+p32_16_8_1 = refl
+pub p32_16_8_2 : A64.decode_logical_immediate 1375771680 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 16711935)
+p32_16_8_2 = refl
+pub p32_16_9_0 : A64.decode_logical_immediate 302030880 ≡ some (A64.write false 0 λ x. bit_and (x 1) 33489407)
+p32_16_9_0 = refl
+pub p32_16_9_1 : A64.decode_logical_immediate 838901792 ≡ some (A64.write false 0 λ x. bit_or (x 1) 33489407)
+p32_16_9_1 = refl
+pub p32_16_9_2 : A64.decode_logical_immediate 1375772704 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 33489407)
+p32_16_9_2 = refl
+pub p32_16_10_0 : A64.decode_logical_immediate 302031904 ≡ some (A64.write false 0 λ x. bit_and (x 1) 67044351)
+p32_16_10_0 = refl
+pub p32_16_10_1 : A64.decode_logical_immediate 838902816 ≡ some (A64.write false 0 λ x. bit_or (x 1) 67044351)
+p32_16_10_1 = refl
+pub p32_16_10_2 : A64.decode_logical_immediate 1375773728 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 67044351)
+p32_16_10_2 = refl
+pub p32_16_11_0 : A64.decode_logical_immediate 302032928 ≡ some (A64.write false 0 λ x. bit_and (x 1) 134154239)
+p32_16_11_0 = refl
+pub p32_16_11_1 : A64.decode_logical_immediate 838903840 ≡ some (A64.write false 0 λ x. bit_or (x 1) 134154239)
+p32_16_11_1 = refl
+pub p32_16_11_2 : A64.decode_logical_immediate 1375774752 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 134154239)
+p32_16_11_2 = refl
+pub p32_16_12_0 : A64.decode_logical_immediate 302033952 ≡ some (A64.write false 0 λ x. bit_and (x 1) 268374015)
+p32_16_12_0 = refl
+pub p32_16_12_1 : A64.decode_logical_immediate 838904864 ≡ some (A64.write false 0 λ x. bit_or (x 1) 268374015)
+p32_16_12_1 = refl
+pub p32_16_12_2 : A64.decode_logical_immediate 1375775776 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 268374015)
+p32_16_12_2 = refl
+pub p32_16_13_0 : A64.decode_logical_immediate 302034976 ≡ some (A64.write false 0 λ x. bit_and (x 1) 536813567)
+p32_16_13_0 = refl
+pub p32_16_13_1 : A64.decode_logical_immediate 838905888 ≡ some (A64.write false 0 λ x. bit_or (x 1) 536813567)
+p32_16_13_1 = refl
+pub p32_16_13_2 : A64.decode_logical_immediate 1375776800 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 536813567)
+p32_16_13_2 = refl
+pub p32_16_14_0 : A64.decode_logical_immediate 302036000 ≡ some (A64.write false 0 λ x. bit_and (x 1) 1073692671)
+p32_16_14_0 = refl
+pub p32_16_14_1 : A64.decode_logical_immediate 838906912 ≡ some (A64.write false 0 λ x. bit_or (x 1) 1073692671)
+p32_16_14_1 = refl
+pub p32_16_14_2 : A64.decode_logical_immediate 1375777824 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 1073692671)
+p32_16_14_2 = refl
+pub p32_16_15_0 : A64.decode_logical_immediate 302037024 ≡ some (A64.write false 0 λ x. bit_and (x 1) 2147450879)
+p32_16_15_0 = refl
+pub p32_16_15_1 : A64.decode_logical_immediate 838907936 ≡ some (A64.write false 0 λ x. bit_or (x 1) 2147450879)
+p32_16_15_1 = refl
+pub p32_16_15_2 : A64.decode_logical_immediate 1375778848 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 2147450879)
+p32_16_15_2 = refl
+pub p32_32_1_0 : A64.decode_logical_immediate 301989920 ≡ some (A64.write false 0 λ x. bit_and (x 1) 1)
+p32_32_1_0 = refl
+pub p32_32_1_1 : A64.decode_logical_immediate 838860832 ≡ some (A64.write false 0 λ x. bit_or (x 1) 1)
+p32_32_1_1 = refl
+pub p32_32_1_2 : A64.decode_logical_immediate 1375731744 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 1)
+p32_32_1_2 = refl
+pub p32_32_2_0 : A64.decode_logical_immediate 301990944 ≡ some (A64.write false 0 λ x. bit_and (x 1) 3)
+p32_32_2_0 = refl
+pub p32_32_2_1 : A64.decode_logical_immediate 838861856 ≡ some (A64.write false 0 λ x. bit_or (x 1) 3)
+p32_32_2_1 = refl
+pub p32_32_2_2 : A64.decode_logical_immediate 1375732768 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 3)
+p32_32_2_2 = refl
+pub p32_32_3_0 : A64.decode_logical_immediate 301991968 ≡ some (A64.write false 0 λ x. bit_and (x 1) 7)
+p32_32_3_0 = refl
+pub p32_32_3_1 : A64.decode_logical_immediate 838862880 ≡ some (A64.write false 0 λ x. bit_or (x 1) 7)
+p32_32_3_1 = refl
+pub p32_32_3_2 : A64.decode_logical_immediate 1375733792 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 7)
+p32_32_3_2 = refl
+pub p32_32_4_0 : A64.decode_logical_immediate 301992992 ≡ some (A64.write false 0 λ x. bit_and (x 1) 15)
+p32_32_4_0 = refl
+pub p32_32_4_1 : A64.decode_logical_immediate 838863904 ≡ some (A64.write false 0 λ x. bit_or (x 1) 15)
+p32_32_4_1 = refl
+pub p32_32_4_2 : A64.decode_logical_immediate 1375734816 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 15)
+p32_32_4_2 = refl
+pub p32_32_5_0 : A64.decode_logical_immediate 301994016 ≡ some (A64.write false 0 λ x. bit_and (x 1) 31)
+p32_32_5_0 = refl
+pub p32_32_5_1 : A64.decode_logical_immediate 838864928 ≡ some (A64.write false 0 λ x. bit_or (x 1) 31)
+p32_32_5_1 = refl
+pub p32_32_5_2 : A64.decode_logical_immediate 1375735840 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 31)
+p32_32_5_2 = refl
+pub p32_32_6_0 : A64.decode_logical_immediate 301995040 ≡ some (A64.write false 0 λ x. bit_and (x 1) 63)
+p32_32_6_0 = refl
+pub p32_32_6_1 : A64.decode_logical_immediate 838865952 ≡ some (A64.write false 0 λ x. bit_or (x 1) 63)
+p32_32_6_1 = refl
+pub p32_32_6_2 : A64.decode_logical_immediate 1375736864 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 63)
+p32_32_6_2 = refl
+pub p32_32_7_0 : A64.decode_logical_immediate 301996064 ≡ some (A64.write false 0 λ x. bit_and (x 1) 127)
+p32_32_7_0 = refl
+pub p32_32_7_1 : A64.decode_logical_immediate 838866976 ≡ some (A64.write false 0 λ x. bit_or (x 1) 127)
+p32_32_7_1 = refl
+pub p32_32_7_2 : A64.decode_logical_immediate 1375737888 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 127)
+p32_32_7_2 = refl
+pub p32_32_8_0 : A64.decode_logical_immediate 301997088 ≡ some (A64.write false 0 λ x. bit_and (x 1) 255)
+p32_32_8_0 = refl
+pub p32_32_8_1 : A64.decode_logical_immediate 838868000 ≡ some (A64.write false 0 λ x. bit_or (x 1) 255)
+p32_32_8_1 = refl
+pub p32_32_8_2 : A64.decode_logical_immediate 1375738912 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 255)
+p32_32_8_2 = refl
+pub p32_32_9_0 : A64.decode_logical_immediate 301998112 ≡ some (A64.write false 0 λ x. bit_and (x 1) 511)
+p32_32_9_0 = refl
+pub p32_32_9_1 : A64.decode_logical_immediate 838869024 ≡ some (A64.write false 0 λ x. bit_or (x 1) 511)
+p32_32_9_1 = refl
+pub p32_32_9_2 : A64.decode_logical_immediate 1375739936 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 511)
+p32_32_9_2 = refl
+pub p32_32_10_0 : A64.decode_logical_immediate 301999136 ≡ some (A64.write false 0 λ x. bit_and (x 1) 1023)
+p32_32_10_0 = refl
+pub p32_32_10_1 : A64.decode_logical_immediate 838870048 ≡ some (A64.write false 0 λ x. bit_or (x 1) 1023)
+p32_32_10_1 = refl
+pub p32_32_10_2 : A64.decode_logical_immediate 1375740960 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 1023)
+p32_32_10_2 = refl
+pub p32_32_11_0 : A64.decode_logical_immediate 302000160 ≡ some (A64.write false 0 λ x. bit_and (x 1) 2047)
+p32_32_11_0 = refl
+pub p32_32_11_1 : A64.decode_logical_immediate 838871072 ≡ some (A64.write false 0 λ x. bit_or (x 1) 2047)
+p32_32_11_1 = refl
+pub p32_32_11_2 : A64.decode_logical_immediate 1375741984 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 2047)
+p32_32_11_2 = refl
+pub p32_32_12_0 : A64.decode_logical_immediate 302001184 ≡ some (A64.write false 0 λ x. bit_and (x 1) 4095)
+p32_32_12_0 = refl
+pub p32_32_12_1 : A64.decode_logical_immediate 838872096 ≡ some (A64.write false 0 λ x. bit_or (x 1) 4095)
+p32_32_12_1 = refl
+pub p32_32_12_2 : A64.decode_logical_immediate 1375743008 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 4095)
+p32_32_12_2 = refl
+pub p32_32_13_0 : A64.decode_logical_immediate 302002208 ≡ some (A64.write false 0 λ x. bit_and (x 1) 8191)
+p32_32_13_0 = refl
+pub p32_32_13_1 : A64.decode_logical_immediate 838873120 ≡ some (A64.write false 0 λ x. bit_or (x 1) 8191)
+p32_32_13_1 = refl
+pub p32_32_13_2 : A64.decode_logical_immediate 1375744032 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 8191)
+p32_32_13_2 = refl
+pub p32_32_14_0 : A64.decode_logical_immediate 302003232 ≡ some (A64.write false 0 λ x. bit_and (x 1) 16383)
+p32_32_14_0 = refl
+pub p32_32_14_1 : A64.decode_logical_immediate 838874144 ≡ some (A64.write false 0 λ x. bit_or (x 1) 16383)
+p32_32_14_1 = refl
+pub p32_32_14_2 : A64.decode_logical_immediate 1375745056 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 16383)
+p32_32_14_2 = refl
+pub p32_32_15_0 : A64.decode_logical_immediate 302004256 ≡ some (A64.write false 0 λ x. bit_and (x 1) 32767)
+p32_32_15_0 = refl
+pub p32_32_15_1 : A64.decode_logical_immediate 838875168 ≡ some (A64.write false 0 λ x. bit_or (x 1) 32767)
+p32_32_15_1 = refl
+pub p32_32_15_2 : A64.decode_logical_immediate 1375746080 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 32767)
+p32_32_15_2 = refl
+pub p32_32_16_0 : A64.decode_logical_immediate 302005280 ≡ some (A64.write false 0 λ x. bit_and (x 1) 65535)
+p32_32_16_0 = refl
+pub p32_32_16_1 : A64.decode_logical_immediate 838876192 ≡ some (A64.write false 0 λ x. bit_or (x 1) 65535)
+p32_32_16_1 = refl
+pub p32_32_16_2 : A64.decode_logical_immediate 1375747104 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 65535)
+p32_32_16_2 = refl
+pub p32_32_17_0 : A64.decode_logical_immediate 302006304 ≡ some (A64.write false 0 λ x. bit_and (x 1) 131071)
+p32_32_17_0 = refl
+pub p32_32_17_1 : A64.decode_logical_immediate 838877216 ≡ some (A64.write false 0 λ x. bit_or (x 1) 131071)
+p32_32_17_1 = refl
+pub p32_32_17_2 : A64.decode_logical_immediate 1375748128 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 131071)
+p32_32_17_2 = refl
+pub p32_32_18_0 : A64.decode_logical_immediate 302007328 ≡ some (A64.write false 0 λ x. bit_and (x 1) 262143)
+p32_32_18_0 = refl
+pub p32_32_18_1 : A64.decode_logical_immediate 838878240 ≡ some (A64.write false 0 λ x. bit_or (x 1) 262143)
+p32_32_18_1 = refl
+pub p32_32_18_2 : A64.decode_logical_immediate 1375749152 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 262143)
+p32_32_18_2 = refl
+pub p32_32_19_0 : A64.decode_logical_immediate 302008352 ≡ some (A64.write false 0 λ x. bit_and (x 1) 524287)
+p32_32_19_0 = refl
+pub p32_32_19_1 : A64.decode_logical_immediate 838879264 ≡ some (A64.write false 0 λ x. bit_or (x 1) 524287)
+p32_32_19_1 = refl
+pub p32_32_19_2 : A64.decode_logical_immediate 1375750176 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 524287)
+p32_32_19_2 = refl
+pub p32_32_20_0 : A64.decode_logical_immediate 302009376 ≡ some (A64.write false 0 λ x. bit_and (x 1) 1048575)
+p32_32_20_0 = refl
+pub p32_32_20_1 : A64.decode_logical_immediate 838880288 ≡ some (A64.write false 0 λ x. bit_or (x 1) 1048575)
+p32_32_20_1 = refl
+pub p32_32_20_2 : A64.decode_logical_immediate 1375751200 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 1048575)
+p32_32_20_2 = refl
+pub p32_32_21_0 : A64.decode_logical_immediate 302010400 ≡ some (A64.write false 0 λ x. bit_and (x 1) 2097151)
+p32_32_21_0 = refl
+pub p32_32_21_1 : A64.decode_logical_immediate 838881312 ≡ some (A64.write false 0 λ x. bit_or (x 1) 2097151)
+p32_32_21_1 = refl
+pub p32_32_21_2 : A64.decode_logical_immediate 1375752224 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 2097151)
+p32_32_21_2 = refl
+pub p32_32_22_0 : A64.decode_logical_immediate 302011424 ≡ some (A64.write false 0 λ x. bit_and (x 1) 4194303)
+p32_32_22_0 = refl
+pub p32_32_22_1 : A64.decode_logical_immediate 838882336 ≡ some (A64.write false 0 λ x. bit_or (x 1) 4194303)
+p32_32_22_1 = refl
+pub p32_32_22_2 : A64.decode_logical_immediate 1375753248 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 4194303)
+p32_32_22_2 = refl
+pub p32_32_23_0 : A64.decode_logical_immediate 302012448 ≡ some (A64.write false 0 λ x. bit_and (x 1) 8388607)
+p32_32_23_0 = refl
+pub p32_32_23_1 : A64.decode_logical_immediate 838883360 ≡ some (A64.write false 0 λ x. bit_or (x 1) 8388607)
+p32_32_23_1 = refl
+pub p32_32_23_2 : A64.decode_logical_immediate 1375754272 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 8388607)
+p32_32_23_2 = refl
+pub p32_32_24_0 : A64.decode_logical_immediate 302013472 ≡ some (A64.write false 0 λ x. bit_and (x 1) 16777215)
+p32_32_24_0 = refl
+pub p32_32_24_1 : A64.decode_logical_immediate 838884384 ≡ some (A64.write false 0 λ x. bit_or (x 1) 16777215)
+p32_32_24_1 = refl
+pub p32_32_24_2 : A64.decode_logical_immediate 1375755296 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 16777215)
+p32_32_24_2 = refl
+pub p32_32_25_0 : A64.decode_logical_immediate 302014496 ≡ some (A64.write false 0 λ x. bit_and (x 1) 33554431)
+p32_32_25_0 = refl
+pub p32_32_25_1 : A64.decode_logical_immediate 838885408 ≡ some (A64.write false 0 λ x. bit_or (x 1) 33554431)
+p32_32_25_1 = refl
+pub p32_32_25_2 : A64.decode_logical_immediate 1375756320 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 33554431)
+p32_32_25_2 = refl
+pub p32_32_26_0 : A64.decode_logical_immediate 302015520 ≡ some (A64.write false 0 λ x. bit_and (x 1) 67108863)
+p32_32_26_0 = refl
+pub p32_32_26_1 : A64.decode_logical_immediate 838886432 ≡ some (A64.write false 0 λ x. bit_or (x 1) 67108863)
+p32_32_26_1 = refl
+pub p32_32_26_2 : A64.decode_logical_immediate 1375757344 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 67108863)
+p32_32_26_2 = refl
+pub p32_32_27_0 : A64.decode_logical_immediate 302016544 ≡ some (A64.write false 0 λ x. bit_and (x 1) 134217727)
+p32_32_27_0 = refl
+pub p32_32_27_1 : A64.decode_logical_immediate 838887456 ≡ some (A64.write false 0 λ x. bit_or (x 1) 134217727)
+p32_32_27_1 = refl
+pub p32_32_27_2 : A64.decode_logical_immediate 1375758368 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 134217727)
+p32_32_27_2 = refl
+pub p32_32_28_0 : A64.decode_logical_immediate 302017568 ≡ some (A64.write false 0 λ x. bit_and (x 1) 268435455)
+p32_32_28_0 = refl
+pub p32_32_28_1 : A64.decode_logical_immediate 838888480 ≡ some (A64.write false 0 λ x. bit_or (x 1) 268435455)
+p32_32_28_1 = refl
+pub p32_32_28_2 : A64.decode_logical_immediate 1375759392 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 268435455)
+p32_32_28_2 = refl
+pub p32_32_29_0 : A64.decode_logical_immediate 302018592 ≡ some (A64.write false 0 λ x. bit_and (x 1) 536870911)
+p32_32_29_0 = refl
+pub p32_32_29_1 : A64.decode_logical_immediate 838889504 ≡ some (A64.write false 0 λ x. bit_or (x 1) 536870911)
+p32_32_29_1 = refl
+pub p32_32_29_2 : A64.decode_logical_immediate 1375760416 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 536870911)
+p32_32_29_2 = refl
+pub p32_32_30_0 : A64.decode_logical_immediate 302019616 ≡ some (A64.write false 0 λ x. bit_and (x 1) 1073741823)
+p32_32_30_0 = refl
+pub p32_32_30_1 : A64.decode_logical_immediate 838890528 ≡ some (A64.write false 0 λ x. bit_or (x 1) 1073741823)
+p32_32_30_1 = refl
+pub p32_32_30_2 : A64.decode_logical_immediate 1375761440 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 1073741823)
+p32_32_30_2 = refl
+pub p32_32_31_0 : A64.decode_logical_immediate 302020640 ≡ some (A64.write false 0 λ x. bit_and (x 1) 2147483647)
+p32_32_31_0 = refl
+pub p32_32_31_1 : A64.decode_logical_immediate 838891552 ≡ some (A64.write false 0 λ x. bit_or (x 1) 2147483647)
+p32_32_31_1 = refl
+pub p32_32_31_2 : A64.decode_logical_immediate 1375762464 ≡ some (A64.write false 0 λ x. bit_xor (x 1) 2147483647)
+p32_32_31_2 = refl
+pub p64_2_1_0 : A64.decode_logical_immediate 2449535008 ≡ some (A64.write true 0 λ x. bit_and (x 1) 6148914691236517205)
+p64_2_1_0 = refl
+pub p64_2_1_1 : A64.decode_logical_immediate 2986405920 ≡ some (A64.write true 0 λ x. bit_or (x 1) 6148914691236517205)
+p64_2_1_1 = refl
+pub p64_2_1_2 : A64.decode_logical_immediate 3523276832 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 6148914691236517205)
+p64_2_1_2 = refl
+pub p64_4_1_0 : A64.decode_logical_immediate 2449530912 ≡ some (A64.write true 0 λ x. bit_and (x 1) 1229782938247303441)
+p64_4_1_0 = refl
+pub p64_4_1_1 : A64.decode_logical_immediate 2986401824 ≡ some (A64.write true 0 λ x. bit_or (x 1) 1229782938247303441)
+p64_4_1_1 = refl
+pub p64_4_1_2 : A64.decode_logical_immediate 3523272736 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 1229782938247303441)
+p64_4_1_2 = refl
+pub p64_4_2_0 : A64.decode_logical_immediate 2449531936 ≡ some (A64.write true 0 λ x. bit_and (x 1) 3689348814741910323)
+p64_4_2_0 = refl
+pub p64_4_2_1 : A64.decode_logical_immediate 2986402848 ≡ some (A64.write true 0 λ x. bit_or (x 1) 3689348814741910323)
+p64_4_2_1 = refl
+pub p64_4_2_2 : A64.decode_logical_immediate 3523273760 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 3689348814741910323)
+p64_4_2_2 = refl
+pub p64_4_3_0 : A64.decode_logical_immediate 2449532960 ≡ some (A64.write true 0 λ x. bit_and (x 1) 8608480567731124087)
+p64_4_3_0 = refl
+pub p64_4_3_1 : A64.decode_logical_immediate 2986403872 ≡ some (A64.write true 0 λ x. bit_or (x 1) 8608480567731124087)
+p64_4_3_1 = refl
+pub p64_4_3_2 : A64.decode_logical_immediate 3523274784 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 8608480567731124087)
+p64_4_3_2 = refl
+pub p64_8_1_0 : A64.decode_logical_immediate 2449522720 ≡ some (A64.write true 0 λ x. bit_and (x 1) 72340172838076673)
+p64_8_1_0 = refl
+pub p64_8_1_1 : A64.decode_logical_immediate 2986393632 ≡ some (A64.write true 0 λ x. bit_or (x 1) 72340172838076673)
+p64_8_1_1 = refl
+pub p64_8_1_2 : A64.decode_logical_immediate 3523264544 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 72340172838076673)
+p64_8_1_2 = refl
+pub p64_8_2_0 : A64.decode_logical_immediate 2449523744 ≡ some (A64.write true 0 λ x. bit_and (x 1) 217020518514230019)
+p64_8_2_0 = refl
+pub p64_8_2_1 : A64.decode_logical_immediate 2986394656 ≡ some (A64.write true 0 λ x. bit_or (x 1) 217020518514230019)
+p64_8_2_1 = refl
+pub p64_8_2_2 : A64.decode_logical_immediate 3523265568 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 217020518514230019)
+p64_8_2_2 = refl
+pub p64_8_3_0 : A64.decode_logical_immediate 2449524768 ≡ some (A64.write true 0 λ x. bit_and (x 1) 506381209866536711)
+p64_8_3_0 = refl
+pub p64_8_3_1 : A64.decode_logical_immediate 2986395680 ≡ some (A64.write true 0 λ x. bit_or (x 1) 506381209866536711)
+p64_8_3_1 = refl
+pub p64_8_3_2 : A64.decode_logical_immediate 3523266592 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 506381209866536711)
+p64_8_3_2 = refl
+pub p64_8_4_0 : A64.decode_logical_immediate 2449525792 ≡ some (A64.write true 0 λ x. bit_and (x 1) 1085102592571150095)
+p64_8_4_0 = refl
+pub p64_8_4_1 : A64.decode_logical_immediate 2986396704 ≡ some (A64.write true 0 λ x. bit_or (x 1) 1085102592571150095)
+p64_8_4_1 = refl
+pub p64_8_4_2 : A64.decode_logical_immediate 3523267616 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 1085102592571150095)
+p64_8_4_2 = refl
+pub p64_8_5_0 : A64.decode_logical_immediate 2449526816 ≡ some (A64.write true 0 λ x. bit_and (x 1) 2242545357980376863)
+p64_8_5_0 = refl
+pub p64_8_5_1 : A64.decode_logical_immediate 2986397728 ≡ some (A64.write true 0 λ x. bit_or (x 1) 2242545357980376863)
+p64_8_5_1 = refl
+pub p64_8_5_2 : A64.decode_logical_immediate 3523268640 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 2242545357980376863)
+p64_8_5_2 = refl
+pub p64_8_6_0 : A64.decode_logical_immediate 2449527840 ≡ some (A64.write true 0 λ x. bit_and (x 1) 4557430888798830399)
+p64_8_6_0 = refl
+pub p64_8_6_1 : A64.decode_logical_immediate 2986398752 ≡ some (A64.write true 0 λ x. bit_or (x 1) 4557430888798830399)
+p64_8_6_1 = refl
+pub p64_8_6_2 : A64.decode_logical_immediate 3523269664 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 4557430888798830399)
+p64_8_6_2 = refl
+pub p64_8_7_0 : A64.decode_logical_immediate 2449528864 ≡ some (A64.write true 0 λ x. bit_and (x 1) 9187201950435737471)
+p64_8_7_0 = refl
+pub p64_8_7_1 : A64.decode_logical_immediate 2986399776 ≡ some (A64.write true 0 λ x. bit_or (x 1) 9187201950435737471)
+p64_8_7_1 = refl
+pub p64_8_7_2 : A64.decode_logical_immediate 3523270688 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 9187201950435737471)
+p64_8_7_2 = refl
+pub p64_16_1_0 : A64.decode_logical_immediate 2449506336 ≡ some (A64.write true 0 λ x. bit_and (x 1) 281479271743489)
+p64_16_1_0 = refl
+pub p64_16_1_1 : A64.decode_logical_immediate 2986377248 ≡ some (A64.write true 0 λ x. bit_or (x 1) 281479271743489)
+p64_16_1_1 = refl
+pub p64_16_1_2 : A64.decode_logical_immediate 3523248160 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 281479271743489)
+p64_16_1_2 = refl
+pub p64_16_2_0 : A64.decode_logical_immediate 2449507360 ≡ some (A64.write true 0 λ x. bit_and (x 1) 844437815230467)
+p64_16_2_0 = refl
+pub p64_16_2_1 : A64.decode_logical_immediate 2986378272 ≡ some (A64.write true 0 λ x. bit_or (x 1) 844437815230467)
+p64_16_2_1 = refl
+pub p64_16_2_2 : A64.decode_logical_immediate 3523249184 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 844437815230467)
+p64_16_2_2 = refl
+pub p64_16_3_0 : A64.decode_logical_immediate 2449508384 ≡ some (A64.write true 0 λ x. bit_and (x 1) 1970354902204423)
+p64_16_3_0 = refl
+pub p64_16_3_1 : A64.decode_logical_immediate 2986379296 ≡ some (A64.write true 0 λ x. bit_or (x 1) 1970354902204423)
+p64_16_3_1 = refl
+pub p64_16_3_2 : A64.decode_logical_immediate 3523250208 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 1970354902204423)
+p64_16_3_2 = refl
+pub p64_16_4_0 : A64.decode_logical_immediate 2449509408 ≡ some (A64.write true 0 λ x. bit_and (x 1) 4222189076152335)
+p64_16_4_0 = refl
+pub p64_16_4_1 : A64.decode_logical_immediate 2986380320 ≡ some (A64.write true 0 λ x. bit_or (x 1) 4222189076152335)
+p64_16_4_1 = refl
+pub p64_16_4_2 : A64.decode_logical_immediate 3523251232 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 4222189076152335)
+p64_16_4_2 = refl
+pub p64_16_5_0 : A64.decode_logical_immediate 2449510432 ≡ some (A64.write true 0 λ x. bit_and (x 1) 8725857424048159)
+p64_16_5_0 = refl
+pub p64_16_5_1 : A64.decode_logical_immediate 2986381344 ≡ some (A64.write true 0 λ x. bit_or (x 1) 8725857424048159)
+p64_16_5_1 = refl
+pub p64_16_5_2 : A64.decode_logical_immediate 3523252256 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 8725857424048159)
+p64_16_5_2 = refl
+pub p64_16_6_0 : A64.decode_logical_immediate 2449511456 ≡ some (A64.write true 0 λ x. bit_and (x 1) 17733194119839807)
+p64_16_6_0 = refl
+pub p64_16_6_1 : A64.decode_logical_immediate 2986382368 ≡ some (A64.write true 0 λ x. bit_or (x 1) 17733194119839807)
+p64_16_6_1 = refl
+pub p64_16_6_2 : A64.decode_logical_immediate 3523253280 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 17733194119839807)
+p64_16_6_2 = refl
+pub p64_16_7_0 : A64.decode_logical_immediate 2449512480 ≡ some (A64.write true 0 λ x. bit_and (x 1) 35747867511423103)
+p64_16_7_0 = refl
+pub p64_16_7_1 : A64.decode_logical_immediate 2986383392 ≡ some (A64.write true 0 λ x. bit_or (x 1) 35747867511423103)
+p64_16_7_1 = refl
+pub p64_16_7_2 : A64.decode_logical_immediate 3523254304 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 35747867511423103)
+p64_16_7_2 = refl
+pub p64_16_8_0 : A64.decode_logical_immediate 2449513504 ≡ some (A64.write true 0 λ x. bit_and (x 1) 71777214294589695)
+p64_16_8_0 = refl
+pub p64_16_8_1 : A64.decode_logical_immediate 2986384416 ≡ some (A64.write true 0 λ x. bit_or (x 1) 71777214294589695)
+p64_16_8_1 = refl
+pub p64_16_8_2 : A64.decode_logical_immediate 3523255328 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 71777214294589695)
+p64_16_8_2 = refl
+pub p64_16_9_0 : A64.decode_logical_immediate 2449514528 ≡ some (A64.write true 0 λ x. bit_and (x 1) 143835907860922879)
+p64_16_9_0 = refl
+pub p64_16_9_1 : A64.decode_logical_immediate 2986385440 ≡ some (A64.write true 0 λ x. bit_or (x 1) 143835907860922879)
+p64_16_9_1 = refl
+pub p64_16_9_2 : A64.decode_logical_immediate 3523256352 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 143835907860922879)
+p64_16_9_2 = refl
+pub p64_16_10_0 : A64.decode_logical_immediate 2449515552 ≡ some (A64.write true 0 λ x. bit_and (x 1) 287953294993589247)
+p64_16_10_0 = refl
+pub p64_16_10_1 : A64.decode_logical_immediate 2986386464 ≡ some (A64.write true 0 λ x. bit_or (x 1) 287953294993589247)
+p64_16_10_1 = refl
+pub p64_16_10_2 : A64.decode_logical_immediate 3523257376 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 287953294993589247)
+p64_16_10_2 = refl
+pub p64_16_11_0 : A64.decode_logical_immediate 2449516576 ≡ some (A64.write true 0 λ x. bit_and (x 1) 576188069258921983)
+p64_16_11_0 = refl
+pub p64_16_11_1 : A64.decode_logical_immediate 2986387488 ≡ some (A64.write true 0 λ x. bit_or (x 1) 576188069258921983)
+p64_16_11_1 = refl
+pub p64_16_11_2 : A64.decode_logical_immediate 3523258400 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 576188069258921983)
+p64_16_11_2 = refl
+pub p64_16_12_0 : A64.decode_logical_immediate 2449517600 ≡ some (A64.write true 0 λ x. bit_and (x 1) 1152657617789587455)
+p64_16_12_0 = refl
+pub p64_16_12_1 : A64.decode_logical_immediate 2986388512 ≡ some (A64.write true 0 λ x. bit_or (x 1) 1152657617789587455)
+p64_16_12_1 = refl
+pub p64_16_12_2 : A64.decode_logical_immediate 3523259424 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 1152657617789587455)
+p64_16_12_2 = refl
+pub p64_16_13_0 : A64.decode_logical_immediate 2449518624 ≡ some (A64.write true 0 λ x. bit_and (x 1) 2305596714850918399)
+p64_16_13_0 = refl
+pub p64_16_13_1 : A64.decode_logical_immediate 2986389536 ≡ some (A64.write true 0 λ x. bit_or (x 1) 2305596714850918399)
+p64_16_13_1 = refl
+pub p64_16_13_2 : A64.decode_logical_immediate 3523260448 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 2305596714850918399)
+p64_16_13_2 = refl
+pub p64_16_14_0 : A64.decode_logical_immediate 2449519648 ≡ some (A64.write true 0 λ x. bit_and (x 1) 4611474908973580287)
+p64_16_14_0 = refl
+pub p64_16_14_1 : A64.decode_logical_immediate 2986390560 ≡ some (A64.write true 0 λ x. bit_or (x 1) 4611474908973580287)
+p64_16_14_1 = refl
+pub p64_16_14_2 : A64.decode_logical_immediate 3523261472 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 4611474908973580287)
+p64_16_14_2 = refl
+pub p64_16_15_0 : A64.decode_logical_immediate 2449520672 ≡ some (A64.write true 0 λ x. bit_and (x 1) 9223231297218904063)
+p64_16_15_0 = refl
+pub p64_16_15_1 : A64.decode_logical_immediate 2986391584 ≡ some (A64.write true 0 λ x. bit_or (x 1) 9223231297218904063)
+p64_16_15_1 = refl
+pub p64_16_15_2 : A64.decode_logical_immediate 3523262496 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 9223231297218904063)
+p64_16_15_2 = refl
+pub p64_32_1_0 : A64.decode_logical_immediate 2449473568 ≡ some (A64.write true 0 λ x. bit_and (x 1) 4294967297)
+p64_32_1_0 = refl
+pub p64_32_1_1 : A64.decode_logical_immediate 2986344480 ≡ some (A64.write true 0 λ x. bit_or (x 1) 4294967297)
+p64_32_1_1 = refl
+pub p64_32_1_2 : A64.decode_logical_immediate 3523215392 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 4294967297)
+p64_32_1_2 = refl
+pub p64_32_2_0 : A64.decode_logical_immediate 2449474592 ≡ some (A64.write true 0 λ x. bit_and (x 1) 12884901891)
+p64_32_2_0 = refl
+pub p64_32_2_1 : A64.decode_logical_immediate 2986345504 ≡ some (A64.write true 0 λ x. bit_or (x 1) 12884901891)
+p64_32_2_1 = refl
+pub p64_32_2_2 : A64.decode_logical_immediate 3523216416 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 12884901891)
+p64_32_2_2 = refl
+pub p64_32_3_0 : A64.decode_logical_immediate 2449475616 ≡ some (A64.write true 0 λ x. bit_and (x 1) 30064771079)
+p64_32_3_0 = refl
+pub p64_32_3_1 : A64.decode_logical_immediate 2986346528 ≡ some (A64.write true 0 λ x. bit_or (x 1) 30064771079)
+p64_32_3_1 = refl
+pub p64_32_3_2 : A64.decode_logical_immediate 3523217440 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 30064771079)
+p64_32_3_2 = refl
+pub p64_32_4_0 : A64.decode_logical_immediate 2449476640 ≡ some (A64.write true 0 λ x. bit_and (x 1) 64424509455)
+p64_32_4_0 = refl
+pub p64_32_4_1 : A64.decode_logical_immediate 2986347552 ≡ some (A64.write true 0 λ x. bit_or (x 1) 64424509455)
+p64_32_4_1 = refl
+pub p64_32_4_2 : A64.decode_logical_immediate 3523218464 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 64424509455)
+p64_32_4_2 = refl
+pub p64_32_5_0 : A64.decode_logical_immediate 2449477664 ≡ some (A64.write true 0 λ x. bit_and (x 1) 133143986207)
+p64_32_5_0 = refl
+pub p64_32_5_1 : A64.decode_logical_immediate 2986348576 ≡ some (A64.write true 0 λ x. bit_or (x 1) 133143986207)
+p64_32_5_1 = refl
+pub p64_32_5_2 : A64.decode_logical_immediate 3523219488 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 133143986207)
+p64_32_5_2 = refl
+pub p64_32_6_0 : A64.decode_logical_immediate 2449478688 ≡ some (A64.write true 0 λ x. bit_and (x 1) 270582939711)
+p64_32_6_0 = refl
+pub p64_32_6_1 : A64.decode_logical_immediate 2986349600 ≡ some (A64.write true 0 λ x. bit_or (x 1) 270582939711)
+p64_32_6_1 = refl
+pub p64_32_6_2 : A64.decode_logical_immediate 3523220512 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 270582939711)
+p64_32_6_2 = refl
+pub p64_32_7_0 : A64.decode_logical_immediate 2449479712 ≡ some (A64.write true 0 λ x. bit_and (x 1) 545460846719)
+p64_32_7_0 = refl
+pub p64_32_7_1 : A64.decode_logical_immediate 2986350624 ≡ some (A64.write true 0 λ x. bit_or (x 1) 545460846719)
+p64_32_7_1 = refl
+pub p64_32_7_2 : A64.decode_logical_immediate 3523221536 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 545460846719)
+p64_32_7_2 = refl
+pub p64_32_8_0 : A64.decode_logical_immediate 2449480736 ≡ some (A64.write true 0 λ x. bit_and (x 1) 1095216660735)
+p64_32_8_0 = refl
+pub p64_32_8_1 : A64.decode_logical_immediate 2986351648 ≡ some (A64.write true 0 λ x. bit_or (x 1) 1095216660735)
+p64_32_8_1 = refl
+pub p64_32_8_2 : A64.decode_logical_immediate 3523222560 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 1095216660735)
+p64_32_8_2 = refl
+pub p64_32_9_0 : A64.decode_logical_immediate 2449481760 ≡ some (A64.write true 0 λ x. bit_and (x 1) 2194728288767)
+p64_32_9_0 = refl
+pub p64_32_9_1 : A64.decode_logical_immediate 2986352672 ≡ some (A64.write true 0 λ x. bit_or (x 1) 2194728288767)
+p64_32_9_1 = refl
+pub p64_32_9_2 : A64.decode_logical_immediate 3523223584 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 2194728288767)
+p64_32_9_2 = refl
+pub p64_32_10_0 : A64.decode_logical_immediate 2449482784 ≡ some (A64.write true 0 λ x. bit_and (x 1) 4393751544831)
+p64_32_10_0 = refl
+pub p64_32_10_1 : A64.decode_logical_immediate 2986353696 ≡ some (A64.write true 0 λ x. bit_or (x 1) 4393751544831)
+p64_32_10_1 = refl
+pub p64_32_10_2 : A64.decode_logical_immediate 3523224608 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 4393751544831)
+p64_32_10_2 = refl
+pub p64_32_11_0 : A64.decode_logical_immediate 2449483808 ≡ some (A64.write true 0 λ x. bit_and (x 1) 8791798056959)
+p64_32_11_0 = refl
+pub p64_32_11_1 : A64.decode_logical_immediate 2986354720 ≡ some (A64.write true 0 λ x. bit_or (x 1) 8791798056959)
+p64_32_11_1 = refl
+pub p64_32_11_2 : A64.decode_logical_immediate 3523225632 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 8791798056959)
+p64_32_11_2 = refl
+pub p64_32_12_0 : A64.decode_logical_immediate 2449484832 ≡ some (A64.write true 0 λ x. bit_and (x 1) 17587891081215)
+p64_32_12_0 = refl
+pub p64_32_12_1 : A64.decode_logical_immediate 2986355744 ≡ some (A64.write true 0 λ x. bit_or (x 1) 17587891081215)
+p64_32_12_1 = refl
+pub p64_32_12_2 : A64.decode_logical_immediate 3523226656 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 17587891081215)
+p64_32_12_2 = refl
+pub p64_32_13_0 : A64.decode_logical_immediate 2449485856 ≡ some (A64.write true 0 λ x. bit_and (x 1) 35180077129727)
+p64_32_13_0 = refl
+pub p64_32_13_1 : A64.decode_logical_immediate 2986356768 ≡ some (A64.write true 0 λ x. bit_or (x 1) 35180077129727)
+p64_32_13_1 = refl
+pub p64_32_13_2 : A64.decode_logical_immediate 3523227680 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 35180077129727)
+p64_32_13_2 = refl
+pub p64_32_14_0 : A64.decode_logical_immediate 2449486880 ≡ some (A64.write true 0 λ x. bit_and (x 1) 70364449226751)
+p64_32_14_0 = refl
+pub p64_32_14_1 : A64.decode_logical_immediate 2986357792 ≡ some (A64.write true 0 λ x. bit_or (x 1) 70364449226751)
+p64_32_14_1 = refl
+pub p64_32_14_2 : A64.decode_logical_immediate 3523228704 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 70364449226751)
+p64_32_14_2 = refl
+pub p64_32_15_0 : A64.decode_logical_immediate 2449487904 ≡ some (A64.write true 0 λ x. bit_and (x 1) 140733193420799)
+p64_32_15_0 = refl
+pub p64_32_15_1 : A64.decode_logical_immediate 2986358816 ≡ some (A64.write true 0 λ x. bit_or (x 1) 140733193420799)
+p64_32_15_1 = refl
+pub p64_32_15_2 : A64.decode_logical_immediate 3523229728 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 140733193420799)
+p64_32_15_2 = refl
+pub p64_32_16_0 : A64.decode_logical_immediate 2449488928 ≡ some (A64.write true 0 λ x. bit_and (x 1) 281470681808895)
+p64_32_16_0 = refl
+pub p64_32_16_1 : A64.decode_logical_immediate 2986359840 ≡ some (A64.write true 0 λ x. bit_or (x 1) 281470681808895)
+p64_32_16_1 = refl
+pub p64_32_16_2 : A64.decode_logical_immediate 3523230752 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 281470681808895)
+p64_32_16_2 = refl
+pub p64_32_17_0 : A64.decode_logical_immediate 2449489952 ≡ some (A64.write true 0 λ x. bit_and (x 1) 562945658585087)
+p64_32_17_0 = refl
+pub p64_32_17_1 : A64.decode_logical_immediate 2986360864 ≡ some (A64.write true 0 λ x. bit_or (x 1) 562945658585087)
+p64_32_17_1 = refl
+pub p64_32_17_2 : A64.decode_logical_immediate 3523231776 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 562945658585087)
+p64_32_17_2 = refl
+pub p64_32_18_0 : A64.decode_logical_immediate 2449490976 ≡ some (A64.write true 0 λ x. bit_and (x 1) 1125895612137471)
+p64_32_18_0 = refl
+pub p64_32_18_1 : A64.decode_logical_immediate 2986361888 ≡ some (A64.write true 0 λ x. bit_or (x 1) 1125895612137471)
+p64_32_18_1 = refl
+pub p64_32_18_2 : A64.decode_logical_immediate 3523232800 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 1125895612137471)
+p64_32_18_2 = refl
+pub p64_32_19_0 : A64.decode_logical_immediate 2449492000 ≡ some (A64.write true 0 λ x. bit_and (x 1) 2251795519242239)
+p64_32_19_0 = refl
+pub p64_32_19_1 : A64.decode_logical_immediate 2986362912 ≡ some (A64.write true 0 λ x. bit_or (x 1) 2251795519242239)
+p64_32_19_1 = refl
+pub p64_32_19_2 : A64.decode_logical_immediate 3523233824 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 2251795519242239)
+p64_32_19_2 = refl
+pub p64_32_20_0 : A64.decode_logical_immediate 2449493024 ≡ some (A64.write true 0 λ x. bit_and (x 1) 4503595333451775)
+p64_32_20_0 = refl
+pub p64_32_20_1 : A64.decode_logical_immediate 2986363936 ≡ some (A64.write true 0 λ x. bit_or (x 1) 4503595333451775)
+p64_32_20_1 = refl
+pub p64_32_20_2 : A64.decode_logical_immediate 3523234848 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 4503595333451775)
+p64_32_20_2 = refl
+pub p64_32_21_0 : A64.decode_logical_immediate 2449494048 ≡ some (A64.write true 0 λ x. bit_and (x 1) 9007194961870847)
+p64_32_21_0 = refl
+pub p64_32_21_1 : A64.decode_logical_immediate 2986364960 ≡ some (A64.write true 0 λ x. bit_or (x 1) 9007194961870847)
+p64_32_21_1 = refl
+pub p64_32_21_2 : A64.decode_logical_immediate 3523235872 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 9007194961870847)
+p64_32_21_2 = refl
+pub p64_32_22_0 : A64.decode_logical_immediate 2449495072 ≡ some (A64.write true 0 λ x. bit_and (x 1) 18014394218708991)
+p64_32_22_0 = refl
+pub p64_32_22_1 : A64.decode_logical_immediate 2986365984 ≡ some (A64.write true 0 λ x. bit_or (x 1) 18014394218708991)
+p64_32_22_1 = refl
+pub p64_32_22_2 : A64.decode_logical_immediate 3523236896 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 18014394218708991)
+p64_32_22_2 = refl
+pub p64_32_23_0 : A64.decode_logical_immediate 2449496096 ≡ some (A64.write true 0 λ x. bit_and (x 1) 36028792732385279)
+p64_32_23_0 = refl
+pub p64_32_23_1 : A64.decode_logical_immediate 2986367008 ≡ some (A64.write true 0 λ x. bit_or (x 1) 36028792732385279)
+p64_32_23_1 = refl
+pub p64_32_23_2 : A64.decode_logical_immediate 3523237920 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 36028792732385279)
+p64_32_23_2 = refl
+pub p64_32_24_0 : A64.decode_logical_immediate 2449497120 ≡ some (A64.write true 0 λ x. bit_and (x 1) 72057589759737855)
+p64_32_24_0 = refl
+pub p64_32_24_1 : A64.decode_logical_immediate 2986368032 ≡ some (A64.write true 0 λ x. bit_or (x 1) 72057589759737855)
+p64_32_24_1 = refl
+pub p64_32_24_2 : A64.decode_logical_immediate 3523238944 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 72057589759737855)
+p64_32_24_2 = refl
+pub p64_32_25_0 : A64.decode_logical_immediate 2449498144 ≡ some (A64.write true 0 λ x. bit_and (x 1) 144115183814443007)
+p64_32_25_0 = refl
+pub p64_32_25_1 : A64.decode_logical_immediate 2986369056 ≡ some (A64.write true 0 λ x. bit_or (x 1) 144115183814443007)
+p64_32_25_1 = refl
+pub p64_32_25_2 : A64.decode_logical_immediate 3523239968 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 144115183814443007)
+p64_32_25_2 = refl
+pub p64_32_26_0 : A64.decode_logical_immediate 2449499168 ≡ some (A64.write true 0 λ x. bit_and (x 1) 288230371923853311)
+p64_32_26_0 = refl
+pub p64_32_26_1 : A64.decode_logical_immediate 2986370080 ≡ some (A64.write true 0 λ x. bit_or (x 1) 288230371923853311)
+p64_32_26_1 = refl
+pub p64_32_26_2 : A64.decode_logical_immediate 3523240992 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 288230371923853311)
+p64_32_26_2 = refl
+pub p64_32_27_0 : A64.decode_logical_immediate 2449500192 ≡ some (A64.write true 0 λ x. bit_and (x 1) 576460748142673919)
+p64_32_27_0 = refl
+pub p64_32_27_1 : A64.decode_logical_immediate 2986371104 ≡ some (A64.write true 0 λ x. bit_or (x 1) 576460748142673919)
+p64_32_27_1 = refl
+pub p64_32_27_2 : A64.decode_logical_immediate 3523242016 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 576460748142673919)
+p64_32_27_2 = refl
+pub p64_32_28_0 : A64.decode_logical_immediate 2449501216 ≡ some (A64.write true 0 λ x. bit_and (x 1) 1152921500580315135)
+p64_32_28_0 = refl
+pub p64_32_28_1 : A64.decode_logical_immediate 2986372128 ≡ some (A64.write true 0 λ x. bit_or (x 1) 1152921500580315135)
+p64_32_28_1 = refl
+pub p64_32_28_2 : A64.decode_logical_immediate 3523243040 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 1152921500580315135)
+p64_32_28_2 = refl
+pub p64_32_29_0 : A64.decode_logical_immediate 2449502240 ≡ some (A64.write true 0 λ x. bit_and (x 1) 2305843005455597567)
+p64_32_29_0 = refl
+pub p64_32_29_1 : A64.decode_logical_immediate 2986373152 ≡ some (A64.write true 0 λ x. bit_or (x 1) 2305843005455597567)
+p64_32_29_1 = refl
+pub p64_32_29_2 : A64.decode_logical_immediate 3523244064 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 2305843005455597567)
+p64_32_29_2 = refl
+pub p64_32_30_0 : A64.decode_logical_immediate 2449503264 ≡ some (A64.write true 0 λ x. bit_and (x 1) 4611686015206162431)
+p64_32_30_0 = refl
+pub p64_32_30_1 : A64.decode_logical_immediate 2986374176 ≡ some (A64.write true 0 λ x. bit_or (x 1) 4611686015206162431)
+p64_32_30_1 = refl
+pub p64_32_30_2 : A64.decode_logical_immediate 3523245088 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 4611686015206162431)
+p64_32_30_2 = refl
+pub p64_32_31_0 : A64.decode_logical_immediate 2449504288 ≡ some (A64.write true 0 λ x. bit_and (x 1) 9223372034707292159)
+p64_32_31_0 = refl
+pub p64_32_31_1 : A64.decode_logical_immediate 2986375200 ≡ some (A64.write true 0 λ x. bit_or (x 1) 9223372034707292159)
+p64_32_31_1 = refl
+pub p64_32_31_2 : A64.decode_logical_immediate 3523246112 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 9223372034707292159)
+p64_32_31_2 = refl
+pub p64_64_1_0 : A64.decode_logical_immediate 2453667872 ≡ some (A64.write true 0 λ x. bit_and (x 1) 1)
+p64_64_1_0 = refl
+pub p64_64_1_1 : A64.decode_logical_immediate 2990538784 ≡ some (A64.write true 0 λ x. bit_or (x 1) 1)
+p64_64_1_1 = refl
+pub p64_64_1_2 : A64.decode_logical_immediate 3527409696 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 1)
+p64_64_1_2 = refl
+pub p64_64_2_0 : A64.decode_logical_immediate 2453668896 ≡ some (A64.write true 0 λ x. bit_and (x 1) 3)
+p64_64_2_0 = refl
+pub p64_64_2_1 : A64.decode_logical_immediate 2990539808 ≡ some (A64.write true 0 λ x. bit_or (x 1) 3)
+p64_64_2_1 = refl
+pub p64_64_2_2 : A64.decode_logical_immediate 3527410720 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 3)
+p64_64_2_2 = refl
+pub p64_64_3_0 : A64.decode_logical_immediate 2453669920 ≡ some (A64.write true 0 λ x. bit_and (x 1) 7)
+p64_64_3_0 = refl
+pub p64_64_3_1 : A64.decode_logical_immediate 2990540832 ≡ some (A64.write true 0 λ x. bit_or (x 1) 7)
+p64_64_3_1 = refl
+pub p64_64_3_2 : A64.decode_logical_immediate 3527411744 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 7)
+p64_64_3_2 = refl
+pub p64_64_4_0 : A64.decode_logical_immediate 2453670944 ≡ some (A64.write true 0 λ x. bit_and (x 1) 15)
+p64_64_4_0 = refl
+pub p64_64_4_1 : A64.decode_logical_immediate 2990541856 ≡ some (A64.write true 0 λ x. bit_or (x 1) 15)
+p64_64_4_1 = refl
+pub p64_64_4_2 : A64.decode_logical_immediate 3527412768 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 15)
+p64_64_4_2 = refl
+pub p64_64_5_0 : A64.decode_logical_immediate 2453671968 ≡ some (A64.write true 0 λ x. bit_and (x 1) 31)
+p64_64_5_0 = refl
+pub p64_64_5_1 : A64.decode_logical_immediate 2990542880 ≡ some (A64.write true 0 λ x. bit_or (x 1) 31)
+p64_64_5_1 = refl
+pub p64_64_5_2 : A64.decode_logical_immediate 3527413792 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 31)
+p64_64_5_2 = refl
+pub p64_64_6_0 : A64.decode_logical_immediate 2453672992 ≡ some (A64.write true 0 λ x. bit_and (x 1) 63)
+p64_64_6_0 = refl
+pub p64_64_6_1 : A64.decode_logical_immediate 2990543904 ≡ some (A64.write true 0 λ x. bit_or (x 1) 63)
+p64_64_6_1 = refl
+pub p64_64_6_2 : A64.decode_logical_immediate 3527414816 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 63)
+p64_64_6_2 = refl
+pub p64_64_7_0 : A64.decode_logical_immediate 2453674016 ≡ some (A64.write true 0 λ x. bit_and (x 1) 127)
+p64_64_7_0 = refl
+pub p64_64_7_1 : A64.decode_logical_immediate 2990544928 ≡ some (A64.write true 0 λ x. bit_or (x 1) 127)
+p64_64_7_1 = refl
+pub p64_64_7_2 : A64.decode_logical_immediate 3527415840 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 127)
+p64_64_7_2 = refl
+pub p64_64_8_0 : A64.decode_logical_immediate 2453675040 ≡ some (A64.write true 0 λ x. bit_and (x 1) 255)
+p64_64_8_0 = refl
+pub p64_64_8_1 : A64.decode_logical_immediate 2990545952 ≡ some (A64.write true 0 λ x. bit_or (x 1) 255)
+p64_64_8_1 = refl
+pub p64_64_8_2 : A64.decode_logical_immediate 3527416864 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 255)
+p64_64_8_2 = refl
+pub p64_64_9_0 : A64.decode_logical_immediate 2453676064 ≡ some (A64.write true 0 λ x. bit_and (x 1) 511)
+p64_64_9_0 = refl
+pub p64_64_9_1 : A64.decode_logical_immediate 2990546976 ≡ some (A64.write true 0 λ x. bit_or (x 1) 511)
+p64_64_9_1 = refl
+pub p64_64_9_2 : A64.decode_logical_immediate 3527417888 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 511)
+p64_64_9_2 = refl
+pub p64_64_10_0 : A64.decode_logical_immediate 2453677088 ≡ some (A64.write true 0 λ x. bit_and (x 1) 1023)
+p64_64_10_0 = refl
+pub p64_64_10_1 : A64.decode_logical_immediate 2990548000 ≡ some (A64.write true 0 λ x. bit_or (x 1) 1023)
+p64_64_10_1 = refl
+pub p64_64_10_2 : A64.decode_logical_immediate 3527418912 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 1023)
+p64_64_10_2 = refl
+pub p64_64_11_0 : A64.decode_logical_immediate 2453678112 ≡ some (A64.write true 0 λ x. bit_and (x 1) 2047)
+p64_64_11_0 = refl
+pub p64_64_11_1 : A64.decode_logical_immediate 2990549024 ≡ some (A64.write true 0 λ x. bit_or (x 1) 2047)
+p64_64_11_1 = refl
+pub p64_64_11_2 : A64.decode_logical_immediate 3527419936 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 2047)
+p64_64_11_2 = refl
+pub p64_64_12_0 : A64.decode_logical_immediate 2453679136 ≡ some (A64.write true 0 λ x. bit_and (x 1) 4095)
+p64_64_12_0 = refl
+pub p64_64_12_1 : A64.decode_logical_immediate 2990550048 ≡ some (A64.write true 0 λ x. bit_or (x 1) 4095)
+p64_64_12_1 = refl
+pub p64_64_12_2 : A64.decode_logical_immediate 3527420960 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 4095)
+p64_64_12_2 = refl
+pub p64_64_13_0 : A64.decode_logical_immediate 2453680160 ≡ some (A64.write true 0 λ x. bit_and (x 1) 8191)
+p64_64_13_0 = refl
+pub p64_64_13_1 : A64.decode_logical_immediate 2990551072 ≡ some (A64.write true 0 λ x. bit_or (x 1) 8191)
+p64_64_13_1 = refl
+pub p64_64_13_2 : A64.decode_logical_immediate 3527421984 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 8191)
+p64_64_13_2 = refl
+pub p64_64_14_0 : A64.decode_logical_immediate 2453681184 ≡ some (A64.write true 0 λ x. bit_and (x 1) 16383)
+p64_64_14_0 = refl
+pub p64_64_14_1 : A64.decode_logical_immediate 2990552096 ≡ some (A64.write true 0 λ x. bit_or (x 1) 16383)
+p64_64_14_1 = refl
+pub p64_64_14_2 : A64.decode_logical_immediate 3527423008 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 16383)
+p64_64_14_2 = refl
+pub p64_64_15_0 : A64.decode_logical_immediate 2453682208 ≡ some (A64.write true 0 λ x. bit_and (x 1) 32767)
+p64_64_15_0 = refl
+pub p64_64_15_1 : A64.decode_logical_immediate 2990553120 ≡ some (A64.write true 0 λ x. bit_or (x 1) 32767)
+p64_64_15_1 = refl
+pub p64_64_15_2 : A64.decode_logical_immediate 3527424032 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 32767)
+p64_64_15_2 = refl
+pub p64_64_16_0 : A64.decode_logical_immediate 2453683232 ≡ some (A64.write true 0 λ x. bit_and (x 1) 65535)
+p64_64_16_0 = refl
+pub p64_64_16_1 : A64.decode_logical_immediate 2990554144 ≡ some (A64.write true 0 λ x. bit_or (x 1) 65535)
+p64_64_16_1 = refl
+pub p64_64_16_2 : A64.decode_logical_immediate 3527425056 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 65535)
+p64_64_16_2 = refl
+pub p64_64_17_0 : A64.decode_logical_immediate 2453684256 ≡ some (A64.write true 0 λ x. bit_and (x 1) 131071)
+p64_64_17_0 = refl
+pub p64_64_17_1 : A64.decode_logical_immediate 2990555168 ≡ some (A64.write true 0 λ x. bit_or (x 1) 131071)
+p64_64_17_1 = refl
+pub p64_64_17_2 : A64.decode_logical_immediate 3527426080 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 131071)
+p64_64_17_2 = refl
+pub p64_64_18_0 : A64.decode_logical_immediate 2453685280 ≡ some (A64.write true 0 λ x. bit_and (x 1) 262143)
+p64_64_18_0 = refl
+pub p64_64_18_1 : A64.decode_logical_immediate 2990556192 ≡ some (A64.write true 0 λ x. bit_or (x 1) 262143)
+p64_64_18_1 = refl
+pub p64_64_18_2 : A64.decode_logical_immediate 3527427104 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 262143)
+p64_64_18_2 = refl
+pub p64_64_19_0 : A64.decode_logical_immediate 2453686304 ≡ some (A64.write true 0 λ x. bit_and (x 1) 524287)
+p64_64_19_0 = refl
+pub p64_64_19_1 : A64.decode_logical_immediate 2990557216 ≡ some (A64.write true 0 λ x. bit_or (x 1) 524287)
+p64_64_19_1 = refl
+pub p64_64_19_2 : A64.decode_logical_immediate 3527428128 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 524287)
+p64_64_19_2 = refl
+pub p64_64_20_0 : A64.decode_logical_immediate 2453687328 ≡ some (A64.write true 0 λ x. bit_and (x 1) 1048575)
+p64_64_20_0 = refl
+pub p64_64_20_1 : A64.decode_logical_immediate 2990558240 ≡ some (A64.write true 0 λ x. bit_or (x 1) 1048575)
+p64_64_20_1 = refl
+pub p64_64_20_2 : A64.decode_logical_immediate 3527429152 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 1048575)
+p64_64_20_2 = refl
+pub p64_64_21_0 : A64.decode_logical_immediate 2453688352 ≡ some (A64.write true 0 λ x. bit_and (x 1) 2097151)
+p64_64_21_0 = refl
+pub p64_64_21_1 : A64.decode_logical_immediate 2990559264 ≡ some (A64.write true 0 λ x. bit_or (x 1) 2097151)
+p64_64_21_1 = refl
+pub p64_64_21_2 : A64.decode_logical_immediate 3527430176 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 2097151)
+p64_64_21_2 = refl
+pub p64_64_22_0 : A64.decode_logical_immediate 2453689376 ≡ some (A64.write true 0 λ x. bit_and (x 1) 4194303)
+p64_64_22_0 = refl
+pub p64_64_22_1 : A64.decode_logical_immediate 2990560288 ≡ some (A64.write true 0 λ x. bit_or (x 1) 4194303)
+p64_64_22_1 = refl
+pub p64_64_22_2 : A64.decode_logical_immediate 3527431200 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 4194303)
+p64_64_22_2 = refl
+pub p64_64_23_0 : A64.decode_logical_immediate 2453690400 ≡ some (A64.write true 0 λ x. bit_and (x 1) 8388607)
+p64_64_23_0 = refl
+pub p64_64_23_1 : A64.decode_logical_immediate 2990561312 ≡ some (A64.write true 0 λ x. bit_or (x 1) 8388607)
+p64_64_23_1 = refl
+pub p64_64_23_2 : A64.decode_logical_immediate 3527432224 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 8388607)
+p64_64_23_2 = refl
+pub p64_64_24_0 : A64.decode_logical_immediate 2453691424 ≡ some (A64.write true 0 λ x. bit_and (x 1) 16777215)
+p64_64_24_0 = refl
+pub p64_64_24_1 : A64.decode_logical_immediate 2990562336 ≡ some (A64.write true 0 λ x. bit_or (x 1) 16777215)
+p64_64_24_1 = refl
+pub p64_64_24_2 : A64.decode_logical_immediate 3527433248 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 16777215)
+p64_64_24_2 = refl
+pub p64_64_25_0 : A64.decode_logical_immediate 2453692448 ≡ some (A64.write true 0 λ x. bit_and (x 1) 33554431)
+p64_64_25_0 = refl
+pub p64_64_25_1 : A64.decode_logical_immediate 2990563360 ≡ some (A64.write true 0 λ x. bit_or (x 1) 33554431)
+p64_64_25_1 = refl
+pub p64_64_25_2 : A64.decode_logical_immediate 3527434272 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 33554431)
+p64_64_25_2 = refl
+pub p64_64_26_0 : A64.decode_logical_immediate 2453693472 ≡ some (A64.write true 0 λ x. bit_and (x 1) 67108863)
+p64_64_26_0 = refl
+pub p64_64_26_1 : A64.decode_logical_immediate 2990564384 ≡ some (A64.write true 0 λ x. bit_or (x 1) 67108863)
+p64_64_26_1 = refl
+pub p64_64_26_2 : A64.decode_logical_immediate 3527435296 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 67108863)
+p64_64_26_2 = refl
+pub p64_64_27_0 : A64.decode_logical_immediate 2453694496 ≡ some (A64.write true 0 λ x. bit_and (x 1) 134217727)
+p64_64_27_0 = refl
+pub p64_64_27_1 : A64.decode_logical_immediate 2990565408 ≡ some (A64.write true 0 λ x. bit_or (x 1) 134217727)
+p64_64_27_1 = refl
+pub p64_64_27_2 : A64.decode_logical_immediate 3527436320 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 134217727)
+p64_64_27_2 = refl
+pub p64_64_28_0 : A64.decode_logical_immediate 2453695520 ≡ some (A64.write true 0 λ x. bit_and (x 1) 268435455)
+p64_64_28_0 = refl
+pub p64_64_28_1 : A64.decode_logical_immediate 2990566432 ≡ some (A64.write true 0 λ x. bit_or (x 1) 268435455)
+p64_64_28_1 = refl
+pub p64_64_28_2 : A64.decode_logical_immediate 3527437344 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 268435455)
+p64_64_28_2 = refl
+pub p64_64_29_0 : A64.decode_logical_immediate 2453696544 ≡ some (A64.write true 0 λ x. bit_and (x 1) 536870911)
+p64_64_29_0 = refl
+pub p64_64_29_1 : A64.decode_logical_immediate 2990567456 ≡ some (A64.write true 0 λ x. bit_or (x 1) 536870911)
+p64_64_29_1 = refl
+pub p64_64_29_2 : A64.decode_logical_immediate 3527438368 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 536870911)
+p64_64_29_2 = refl
+pub p64_64_30_0 : A64.decode_logical_immediate 2453697568 ≡ some (A64.write true 0 λ x. bit_and (x 1) 1073741823)
+p64_64_30_0 = refl
+pub p64_64_30_1 : A64.decode_logical_immediate 2990568480 ≡ some (A64.write true 0 λ x. bit_or (x 1) 1073741823)
+p64_64_30_1 = refl
+pub p64_64_30_2 : A64.decode_logical_immediate 3527439392 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 1073741823)
+p64_64_30_2 = refl
+pub p64_64_31_0 : A64.decode_logical_immediate 2453698592 ≡ some (A64.write true 0 λ x. bit_and (x 1) 2147483647)
+p64_64_31_0 = refl
+pub p64_64_31_1 : A64.decode_logical_immediate 2990569504 ≡ some (A64.write true 0 λ x. bit_or (x 1) 2147483647)
+p64_64_31_1 = refl
+pub p64_64_31_2 : A64.decode_logical_immediate 3527440416 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 2147483647)
+p64_64_31_2 = refl
+pub p64_64_32_0 : A64.decode_logical_immediate 2453699616 ≡ some (A64.write true 0 λ x. bit_and (x 1) 4294967295)
+p64_64_32_0 = refl
+pub p64_64_32_1 : A64.decode_logical_immediate 2990570528 ≡ some (A64.write true 0 λ x. bit_or (x 1) 4294967295)
+p64_64_32_1 = refl
+pub p64_64_32_2 : A64.decode_logical_immediate 3527441440 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 4294967295)
+p64_64_32_2 = refl
+pub p64_64_33_0 : A64.decode_logical_immediate 2453700640 ≡ some (A64.write true 0 λ x. bit_and (x 1) 8589934591)
+p64_64_33_0 = refl
+pub p64_64_33_1 : A64.decode_logical_immediate 2990571552 ≡ some (A64.write true 0 λ x. bit_or (x 1) 8589934591)
+p64_64_33_1 = refl
+pub p64_64_33_2 : A64.decode_logical_immediate 3527442464 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 8589934591)
+p64_64_33_2 = refl
+pub p64_64_34_0 : A64.decode_logical_immediate 2453701664 ≡ some (A64.write true 0 λ x. bit_and (x 1) 17179869183)
+p64_64_34_0 = refl
+pub p64_64_34_1 : A64.decode_logical_immediate 2990572576 ≡ some (A64.write true 0 λ x. bit_or (x 1) 17179869183)
+p64_64_34_1 = refl
+pub p64_64_34_2 : A64.decode_logical_immediate 3527443488 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 17179869183)
+p64_64_34_2 = refl
+pub p64_64_35_0 : A64.decode_logical_immediate 2453702688 ≡ some (A64.write true 0 λ x. bit_and (x 1) 34359738367)
+p64_64_35_0 = refl
+pub p64_64_35_1 : A64.decode_logical_immediate 2990573600 ≡ some (A64.write true 0 λ x. bit_or (x 1) 34359738367)
+p64_64_35_1 = refl
+pub p64_64_35_2 : A64.decode_logical_immediate 3527444512 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 34359738367)
+p64_64_35_2 = refl
+pub p64_64_36_0 : A64.decode_logical_immediate 2453703712 ≡ some (A64.write true 0 λ x. bit_and (x 1) 68719476735)
+p64_64_36_0 = refl
+pub p64_64_36_1 : A64.decode_logical_immediate 2990574624 ≡ some (A64.write true 0 λ x. bit_or (x 1) 68719476735)
+p64_64_36_1 = refl
+pub p64_64_36_2 : A64.decode_logical_immediate 3527445536 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 68719476735)
+p64_64_36_2 = refl
+pub p64_64_37_0 : A64.decode_logical_immediate 2453704736 ≡ some (A64.write true 0 λ x. bit_and (x 1) 137438953471)
+p64_64_37_0 = refl
+pub p64_64_37_1 : A64.decode_logical_immediate 2990575648 ≡ some (A64.write true 0 λ x. bit_or (x 1) 137438953471)
+p64_64_37_1 = refl
+pub p64_64_37_2 : A64.decode_logical_immediate 3527446560 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 137438953471)
+p64_64_37_2 = refl
+pub p64_64_38_0 : A64.decode_logical_immediate 2453705760 ≡ some (A64.write true 0 λ x. bit_and (x 1) 274877906943)
+p64_64_38_0 = refl
+pub p64_64_38_1 : A64.decode_logical_immediate 2990576672 ≡ some (A64.write true 0 λ x. bit_or (x 1) 274877906943)
+p64_64_38_1 = refl
+pub p64_64_38_2 : A64.decode_logical_immediate 3527447584 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 274877906943)
+p64_64_38_2 = refl
+pub p64_64_39_0 : A64.decode_logical_immediate 2453706784 ≡ some (A64.write true 0 λ x. bit_and (x 1) 549755813887)
+p64_64_39_0 = refl
+pub p64_64_39_1 : A64.decode_logical_immediate 2990577696 ≡ some (A64.write true 0 λ x. bit_or (x 1) 549755813887)
+p64_64_39_1 = refl
+pub p64_64_39_2 : A64.decode_logical_immediate 3527448608 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 549755813887)
+p64_64_39_2 = refl
+pub p64_64_40_0 : A64.decode_logical_immediate 2453707808 ≡ some (A64.write true 0 λ x. bit_and (x 1) 1099511627775)
+p64_64_40_0 = refl
+pub p64_64_40_1 : A64.decode_logical_immediate 2990578720 ≡ some (A64.write true 0 λ x. bit_or (x 1) 1099511627775)
+p64_64_40_1 = refl
+pub p64_64_40_2 : A64.decode_logical_immediate 3527449632 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 1099511627775)
+p64_64_40_2 = refl
+pub p64_64_41_0 : A64.decode_logical_immediate 2453708832 ≡ some (A64.write true 0 λ x. bit_and (x 1) 2199023255551)
+p64_64_41_0 = refl
+pub p64_64_41_1 : A64.decode_logical_immediate 2990579744 ≡ some (A64.write true 0 λ x. bit_or (x 1) 2199023255551)
+p64_64_41_1 = refl
+pub p64_64_41_2 : A64.decode_logical_immediate 3527450656 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 2199023255551)
+p64_64_41_2 = refl
+pub p64_64_42_0 : A64.decode_logical_immediate 2453709856 ≡ some (A64.write true 0 λ x. bit_and (x 1) 4398046511103)
+p64_64_42_0 = refl
+pub p64_64_42_1 : A64.decode_logical_immediate 2990580768 ≡ some (A64.write true 0 λ x. bit_or (x 1) 4398046511103)
+p64_64_42_1 = refl
+pub p64_64_42_2 : A64.decode_logical_immediate 3527451680 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 4398046511103)
+p64_64_42_2 = refl
+pub p64_64_43_0 : A64.decode_logical_immediate 2453710880 ≡ some (A64.write true 0 λ x. bit_and (x 1) 8796093022207)
+p64_64_43_0 = refl
+pub p64_64_43_1 : A64.decode_logical_immediate 2990581792 ≡ some (A64.write true 0 λ x. bit_or (x 1) 8796093022207)
+p64_64_43_1 = refl
+pub p64_64_43_2 : A64.decode_logical_immediate 3527452704 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 8796093022207)
+p64_64_43_2 = refl
+pub p64_64_44_0 : A64.decode_logical_immediate 2453711904 ≡ some (A64.write true 0 λ x. bit_and (x 1) 17592186044415)
+p64_64_44_0 = refl
+pub p64_64_44_1 : A64.decode_logical_immediate 2990582816 ≡ some (A64.write true 0 λ x. bit_or (x 1) 17592186044415)
+p64_64_44_1 = refl
+pub p64_64_44_2 : A64.decode_logical_immediate 3527453728 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 17592186044415)
+p64_64_44_2 = refl
+pub p64_64_45_0 : A64.decode_logical_immediate 2453712928 ≡ some (A64.write true 0 λ x. bit_and (x 1) 35184372088831)
+p64_64_45_0 = refl
+pub p64_64_45_1 : A64.decode_logical_immediate 2990583840 ≡ some (A64.write true 0 λ x. bit_or (x 1) 35184372088831)
+p64_64_45_1 = refl
+pub p64_64_45_2 : A64.decode_logical_immediate 3527454752 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 35184372088831)
+p64_64_45_2 = refl
+pub p64_64_46_0 : A64.decode_logical_immediate 2453713952 ≡ some (A64.write true 0 λ x. bit_and (x 1) 70368744177663)
+p64_64_46_0 = refl
+pub p64_64_46_1 : A64.decode_logical_immediate 2990584864 ≡ some (A64.write true 0 λ x. bit_or (x 1) 70368744177663)
+p64_64_46_1 = refl
+pub p64_64_46_2 : A64.decode_logical_immediate 3527455776 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 70368744177663)
+p64_64_46_2 = refl
+pub p64_64_47_0 : A64.decode_logical_immediate 2453714976 ≡ some (A64.write true 0 λ x. bit_and (x 1) 140737488355327)
+p64_64_47_0 = refl
+pub p64_64_47_1 : A64.decode_logical_immediate 2990585888 ≡ some (A64.write true 0 λ x. bit_or (x 1) 140737488355327)
+p64_64_47_1 = refl
+pub p64_64_47_2 : A64.decode_logical_immediate 3527456800 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 140737488355327)
+p64_64_47_2 = refl
+pub p64_64_48_0 : A64.decode_logical_immediate 2453716000 ≡ some (A64.write true 0 λ x. bit_and (x 1) 281474976710655)
+p64_64_48_0 = refl
+pub p64_64_48_1 : A64.decode_logical_immediate 2990586912 ≡ some (A64.write true 0 λ x. bit_or (x 1) 281474976710655)
+p64_64_48_1 = refl
+pub p64_64_48_2 : A64.decode_logical_immediate 3527457824 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 281474976710655)
+p64_64_48_2 = refl
+pub p64_64_49_0 : A64.decode_logical_immediate 2453717024 ≡ some (A64.write true 0 λ x. bit_and (x 1) 562949953421311)
+p64_64_49_0 = refl
+pub p64_64_49_1 : A64.decode_logical_immediate 2990587936 ≡ some (A64.write true 0 λ x. bit_or (x 1) 562949953421311)
+p64_64_49_1 = refl
+pub p64_64_49_2 : A64.decode_logical_immediate 3527458848 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 562949953421311)
+p64_64_49_2 = refl
+pub p64_64_50_0 : A64.decode_logical_immediate 2453718048 ≡ some (A64.write true 0 λ x. bit_and (x 1) 1125899906842623)
+p64_64_50_0 = refl
+pub p64_64_50_1 : A64.decode_logical_immediate 2990588960 ≡ some (A64.write true 0 λ x. bit_or (x 1) 1125899906842623)
+p64_64_50_1 = refl
+pub p64_64_50_2 : A64.decode_logical_immediate 3527459872 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 1125899906842623)
+p64_64_50_2 = refl
+pub p64_64_51_0 : A64.decode_logical_immediate 2453719072 ≡ some (A64.write true 0 λ x. bit_and (x 1) 2251799813685247)
+p64_64_51_0 = refl
+pub p64_64_51_1 : A64.decode_logical_immediate 2990589984 ≡ some (A64.write true 0 λ x. bit_or (x 1) 2251799813685247)
+p64_64_51_1 = refl
+pub p64_64_51_2 : A64.decode_logical_immediate 3527460896 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 2251799813685247)
+p64_64_51_2 = refl
+pub p64_64_52_0 : A64.decode_logical_immediate 2453720096 ≡ some (A64.write true 0 λ x. bit_and (x 1) 4503599627370495)
+p64_64_52_0 = refl
+pub p64_64_52_1 : A64.decode_logical_immediate 2990591008 ≡ some (A64.write true 0 λ x. bit_or (x 1) 4503599627370495)
+p64_64_52_1 = refl
+pub p64_64_52_2 : A64.decode_logical_immediate 3527461920 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 4503599627370495)
+p64_64_52_2 = refl
+pub p64_64_53_0 : A64.decode_logical_immediate 2453721120 ≡ some (A64.write true 0 λ x. bit_and (x 1) 9007199254740991)
+p64_64_53_0 = refl
+pub p64_64_53_1 : A64.decode_logical_immediate 2990592032 ≡ some (A64.write true 0 λ x. bit_or (x 1) 9007199254740991)
+p64_64_53_1 = refl
+pub p64_64_53_2 : A64.decode_logical_immediate 3527462944 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 9007199254740991)
+p64_64_53_2 = refl
+pub p64_64_54_0 : A64.decode_logical_immediate 2453722144 ≡ some (A64.write true 0 λ x. bit_and (x 1) 18014398509481983)
+p64_64_54_0 = refl
+pub p64_64_54_1 : A64.decode_logical_immediate 2990593056 ≡ some (A64.write true 0 λ x. bit_or (x 1) 18014398509481983)
+p64_64_54_1 = refl
+pub p64_64_54_2 : A64.decode_logical_immediate 3527463968 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 18014398509481983)
+p64_64_54_2 = refl
+pub p64_64_55_0 : A64.decode_logical_immediate 2453723168 ≡ some (A64.write true 0 λ x. bit_and (x 1) 36028797018963967)
+p64_64_55_0 = refl
+pub p64_64_55_1 : A64.decode_logical_immediate 2990594080 ≡ some (A64.write true 0 λ x. bit_or (x 1) 36028797018963967)
+p64_64_55_1 = refl
+pub p64_64_55_2 : A64.decode_logical_immediate 3527464992 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 36028797018963967)
+p64_64_55_2 = refl
+pub p64_64_56_0 : A64.decode_logical_immediate 2453724192 ≡ some (A64.write true 0 λ x. bit_and (x 1) 72057594037927935)
+p64_64_56_0 = refl
+pub p64_64_56_1 : A64.decode_logical_immediate 2990595104 ≡ some (A64.write true 0 λ x. bit_or (x 1) 72057594037927935)
+p64_64_56_1 = refl
+pub p64_64_56_2 : A64.decode_logical_immediate 3527466016 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 72057594037927935)
+p64_64_56_2 = refl
+pub p64_64_57_0 : A64.decode_logical_immediate 2453725216 ≡ some (A64.write true 0 λ x. bit_and (x 1) 144115188075855871)
+p64_64_57_0 = refl
+pub p64_64_57_1 : A64.decode_logical_immediate 2990596128 ≡ some (A64.write true 0 λ x. bit_or (x 1) 144115188075855871)
+p64_64_57_1 = refl
+pub p64_64_57_2 : A64.decode_logical_immediate 3527467040 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 144115188075855871)
+p64_64_57_2 = refl
+pub p64_64_58_0 : A64.decode_logical_immediate 2453726240 ≡ some (A64.write true 0 λ x. bit_and (x 1) 288230376151711743)
+p64_64_58_0 = refl
+pub p64_64_58_1 : A64.decode_logical_immediate 2990597152 ≡ some (A64.write true 0 λ x. bit_or (x 1) 288230376151711743)
+p64_64_58_1 = refl
+pub p64_64_58_2 : A64.decode_logical_immediate 3527468064 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 288230376151711743)
+p64_64_58_2 = refl
+pub p64_64_59_0 : A64.decode_logical_immediate 2453727264 ≡ some (A64.write true 0 λ x. bit_and (x 1) 576460752303423487)
+p64_64_59_0 = refl
+pub p64_64_59_1 : A64.decode_logical_immediate 2990598176 ≡ some (A64.write true 0 λ x. bit_or (x 1) 576460752303423487)
+p64_64_59_1 = refl
+pub p64_64_59_2 : A64.decode_logical_immediate 3527469088 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 576460752303423487)
+p64_64_59_2 = refl
+pub p64_64_60_0 : A64.decode_logical_immediate 2453728288 ≡ some (A64.write true 0 λ x. bit_and (x 1) 1152921504606846975)
+p64_64_60_0 = refl
+pub p64_64_60_1 : A64.decode_logical_immediate 2990599200 ≡ some (A64.write true 0 λ x. bit_or (x 1) 1152921504606846975)
+p64_64_60_1 = refl
+pub p64_64_60_2 : A64.decode_logical_immediate 3527470112 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 1152921504606846975)
+p64_64_60_2 = refl
+pub p64_64_61_0 : A64.decode_logical_immediate 2453729312 ≡ some (A64.write true 0 λ x. bit_and (x 1) 2305843009213693951)
+p64_64_61_0 = refl
+pub p64_64_61_1 : A64.decode_logical_immediate 2990600224 ≡ some (A64.write true 0 λ x. bit_or (x 1) 2305843009213693951)
+p64_64_61_1 = refl
+pub p64_64_61_2 : A64.decode_logical_immediate 3527471136 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 2305843009213693951)
+p64_64_61_2 = refl
+pub p64_64_62_0 : A64.decode_logical_immediate 2453730336 ≡ some (A64.write true 0 λ x. bit_and (x 1) 4611686018427387903)
+p64_64_62_0 = refl
+pub p64_64_62_1 : A64.decode_logical_immediate 2990601248 ≡ some (A64.write true 0 λ x. bit_or (x 1) 4611686018427387903)
+p64_64_62_1 = refl
+pub p64_64_62_2 : A64.decode_logical_immediate 3527472160 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 4611686018427387903)
+p64_64_62_2 = refl
+pub p64_64_63_0 : A64.decode_logical_immediate 2453731360 ≡ some (A64.write true 0 λ x. bit_and (x 1) 9223372036854775807)
+p64_64_63_0 = refl
+pub p64_64_63_1 : A64.decode_logical_immediate 2990602272 ≡ some (A64.write true 0 λ x. bit_or (x 1) 9223372036854775807)
+p64_64_63_1 = refl
+pub p64_64_63_2 : A64.decode_logical_immediate 3527473184 ≡ some (A64.write true 0 λ x. bit_xor (x 1) 9223372036854775807)
+p64_64_63_2 = refl

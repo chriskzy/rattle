@@ -1,0 +1,4 @@
+c39dfe4f70fc2d9f6bc5941acb2970cfa2cf34cfb38eb756f8b1e97d2b8c9572  policy.o
+2e00f301e1e6aefc124a2d10a21e45731d3a629a8ddce321ae19243aeb2fa644  default.o
+83d1b524ec356a282eae501e0bf7cdc2af904fa3312dcffc67ba8491aae77b2d  compaction-base-policy.o
+a3496890aa8c89cccdee464c1bbf50f9120b635ded674a0900d01808861651da  compaction-policy.o

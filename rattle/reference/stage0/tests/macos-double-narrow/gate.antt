@@ -1,0 +1,46 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ
+from RattleMini.Frames use Home, Plan
+from RattleMiniArm64.Statements.DoubleNarrow use recognize, statement
+from RattleLanguage.Types use Concrete, scalar
+from RattleLanguage.Syntax use Ty, strict, any_nan, assign, rounding_cast, copy, u32
+from RattleIeee.Float use binary64, binary32
+from native.Bool use eqb
+from std.Bool use false, cond
+from std.Option use some, none
+from std.Path use refl, ◌≡◌
+abbrev home : Concrete → (depth size : ℕ) → Home
+home ty depth size = record { type = ty; depth = depth; size = size }
+abbrev valid_plan : Home → Home → Plan
+valid_plan src dst = record { home = λ i. cond (eqb i 0) (some src) (cond (eqb i 1) (some dst) none); homes_end = 72; limit = 72; size = 72 }
+abbrev f64 : Home
+f64 = home (scalar (Ty.float binary64)) 64 8
+abbrev f32 : Home
+f32 = home (scalar (Ty.float binary32)) 72 4
+pub narrow_ok : recognize (valid_plan f64 f32) (statement 0 1)
+    ≡ some (record {signed = false; source_depth = 64; target_depth = 72})
+narrow_ok = refl
+pub wrong_src : recognize (valid_plan (home (scalar (Ty.int u32)) 64 4) f32) (statement 0 1) ≡ none
+wrong_src = refl
+pub wrong_dest : recognize (valid_plan f64 f64) (statement 0 1) ≡ none
+wrong_dest = refl
+pub reject_overlap : recognize (valid_plan f64 (home (scalar (Ty.float binary32)) 66 4)) (statement 0 1) ≡ none
+reject_overlap = refl
+pub reject_src_missing : recognize (valid_plan f64 f32) (statement 2 1) ≡ none
+reject_src_missing = refl
+pub reject_bad_width : recognize (valid_plan (home (scalar (Ty.float binary64)) 64 4) f32) (statement 0 1) ≡ none
+reject_bad_width = refl
+pub reject_bad_depth : recognize (valid_plan f64 (home (scalar (Ty.float binary32)) 80 4)) (statement 0 1) ≡ none
+reject_bad_depth = refl
+pub reject_unproven_mode : recognize (valid_plan f64 f32)
+    (assign 1 (rounding_cast any_nan (Ty.float binary64) (Ty.float binary32) (copy 0))) ≡ none
+reject_unproven_mode = refl
+pub reject_widen : recognize (valid_plan f32 f64)
+    (assign 1 (rounding_cast strict (Ty.float binary32) (Ty.float binary64) (copy 0))) ≡ none
+reject_widen = refl
+pub reject_alias : recognize (valid_plan f64 f32) (statement 0 0) ≡ none
+reject_alias = refl
+pub reject_dst_missing : recognize (valid_plan f64 f32) (statement 0 2) ≡ none
+reject_dst_missing = refl
+pub reject_dst_width : recognize (valid_plan f64 (home (scalar (Ty.float binary32)) 72 8)) (statement 0 1) ≡ none
+reject_dst_width = refl

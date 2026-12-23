@@ -1,0 +1,5 @@
+// Test bridge only: invokes the private production helpers without changing visibility.
+pub fn signed_helper_smoke(x: i32, y: i32, condition: bool) -> (bool, i32, i32, i32) {
+    (x.can_divide(y, 2147483647), x.only_if(condition),
+     i32::or_end(None, condition, 2147483647), i32::or_end(Some(x), condition, 2147483647))
+}

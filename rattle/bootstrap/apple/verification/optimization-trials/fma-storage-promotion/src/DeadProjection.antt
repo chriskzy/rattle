@@ -1,0 +1,301 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- A projected scalar home can be absent from native Ready only when all
+-- future source operands are independent of the omitted binding.
+from Prim.Native.Nat use ℕ
+from RattleDenotation.Context use Context, Action, has_type
+from RattleDenotation.Expressions use Locals, update, read, evaluate, store_action, begin_storage, end_storage
+from RattleDenotation.Denotation use write, Flow, normally, exiting, returning, run_statement, finish_with, or_fault, run_body, and_then, run_action
+from RattleDenotation.Operations use Op, Call
+from RattleDenotation.Tables use late_method
+from RattleLanguage.Syntax use Local, Operand, Rvalue, Ty, Mode, BinaryOp, UnaryOp, Intrinsic, Body, copy, constant, operand, binary, unary, mul_add, bit_cast, truncating_cast, rounding_cast, intrinsic, black_box, load, deref, assign, skip, store, with_storage, ◌⨾◌
+from RattleLanguage.Value use Value
+from RattleLanguage.Options use bind, only_if
+from RattleMirOptimizer.Propagate use operand_ignores
+from RattleMirOptimizer.BlockIds use map_some
+from RattleTrees.Tree use Tree, pure, ◌>>=◌
+from RattleTrees.Node use ◌⊕◌
+from RattleTrees.Proofs.Tree use bind_assoc, pure-bind, fault-bind
+from native.Bool use eqb
+from native.List use get_elem?
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some, some-injective
+from std.Path use refl, fun_ext, ap, sym, ◌∙◌, ◌≡◌
+
+abbrev pub forget : Local → Locals → Locals
+forget dead locals x = cond (eqb x dead) none (locals x)
+
+pub forget_twice : (dead : Local) (locals : Locals) → forget dead (forget dead locals) ≡ forget dead locals
+forget_twice dead locals = fun_ext λ x. grind_qf
+
+pub dead_write : (dead : Local) (locals : Locals) (v : Value)
+    → forget dead (update locals dead v) ≡ forget dead locals
+dead_write dead locals v = fun_ext λ x. grind_qf
+
+pub update_project : (dead dst : Local) (locals : Locals) (v : Value)
+    → forget dead (update locals dst v) ≡ forget dead (update (forget dead locals) dst v)
+update_project dead dst locals v = fun_ext λ x. grind_qf
+
+pub read_same : (ctx : Context) (dead : Local) (locals : Locals) (a : Operand)
+    → operand_ignores dead a ≡ true
+    → read ctx (forget dead locals) a ≡ read ctx locals a
+read_same ctx dead locals (copy x) ok = grind_qf only ok
+read_same _ _ _ (constant _ _) _ = refl
+
+pub data NoDeadRead (dead : Local) : Rvalue → Type 0 where
+  copy_safe : (a : Operand) → operand_ignores dead a ≡ true → NoDeadRead dead (operand a)
+  binary_safe : (op : BinaryOp) (ty : Ty) (a b : Operand)
+      → operand_ignores dead a ≡ true → operand_ignores dead b ≡ true
+      → NoDeadRead dead (binary op ty a b)
+  fused_safe : (mode : Mode) (ty : Ty) (a b c : Operand)
+      → operand_ignores dead a ≡ true → operand_ignores dead b ≡ true → operand_ignores dead c ≡ true
+      → NoDeadRead dead (mul_add mode ty a b c)
+  unary_safe : (op : UnaryOp) (ty : Ty) (a : Operand)
+      → operand_ignores dead a ≡ true → NoDeadRead dead (unary op ty a)
+  bits_safe : (from to : Ty) (a : Operand)
+      → operand_ignores dead a ≡ true → NoDeadRead dead (bit_cast from to a)
+  truncate_safe : (from to : Ty) (a : Operand)
+      → operand_ignores dead a ≡ true → NoDeadRead dead (truncating_cast from to a)
+  round_safe : (mode : Mode) (from to : Ty) (a : Operand)
+      → operand_ignores dead a ≡ true → NoDeadRead dead (rounding_cast mode from to a)
+  box_safe : (ty : Ty) (a : Operand)
+      → operand_ignores dead a ≡ true → NoDeadRead dead (intrinsic (black_box ty) [ a ])
+  load_safe : (a : Operand) (ty : Ty)
+      → operand_ignores dead a ≡ true → NoDeadRead dead (load (deref a ty))
+
+pub eval_same : (ctx : Context) (dead : Local) (locals : Locals) (e : Rvalue)
+    → NoDeadRead dead e → evaluate ctx (forget dead locals) e ≡ evaluate ctx locals e
+eval_same ctx dead locals _ (copy_safe a ok) = rw (read_same ctx dead locals a ok) refl
+eval_same ctx dead locals _ (binary_safe op ty a b ha hb) =
+    rw (read_same ctx dead locals a ha, read_same ctx dead locals b hb) refl
+eval_same ctx dead locals _ (fused_safe mode ty a b c ha hb hc) =
+    rw (read_same ctx dead locals a ha, read_same ctx dead locals b hb, read_same ctx dead locals c hc) refl
+eval_same ctx dead locals _ (unary_safe op ty a ok) = rw (read_same ctx dead locals a ok) refl
+eval_same ctx dead locals _ (bits_safe from to a ok) = rw (read_same ctx dead locals a ok) refl
+eval_same ctx dead locals _ (truncate_safe from to a ok) = rw (read_same ctx dead locals a ok) refl
+eval_same ctx dead locals _ (round_safe mode from to a ok) = rw (read_same ctx dead locals a ok) refl
+eval_same ctx dead locals _ (box_safe ty a ok) = rw (read_same ctx dead locals a ok) refl
+eval_same ctx dead locals _ (load_safe a ty ok) = rw (read_same ctx dead locals a ok) refl
+
+pub write_project : (ctx : Context) (types : List Ty) (dead dst : Local) (locals : Locals) (v : Value)
+    → map_some (forget dead) (write ctx types locals dst v)
+      ≡ map_some (forget dead) (write ctx types (forget dead locals) dst v)
+write_project ctx types dead dst locals v =
+    check (get_elem? types dst) refl
+  where
+    check : (ty : Option Ty) → get_elem? types dst ≡ ty
+        → map_some (forget dead) (write ctx types locals dst v)
+          ≡ map_some (forget dead) (write ctx types (forget dead locals) dst v)
+    check none eq = rw eq refl
+    check (some ty) eq = rw eq (test (has_type ctx v ty) refl)
+      where
+        test : (ok : Bool) → has_type ctx v ty ≡ ok
+            → map_some (forget dead) (only_if (has_type ctx v ty) (update locals dst v))
+            ≡ map_some (forget dead) (only_if (has_type ctx v ty) (update (forget dead locals) dst v))
+        test false same = rw same refl
+        test true same = rw same (ap some (update_project dead dst locals v))
+
+pub write_dead_keeps : (ctx : Context) (types : List Ty) (dead : Local) (locals changed : Locals) (v : Value)
+    → write ctx types locals dead v ≡ some changed
+    → forget dead changed ≡ forget dead locals
+write_dead_keeps ctx types dead locals changed v accepted =
+    check (get_elem? types dead) refl accepted
+  where
+    check : (ty : Option Ty) → get_elem? types dead ≡ ty
+        → write ctx types locals dead v ≡ some changed
+        → forget dead changed ≡ forget dead locals
+    check none eq never = absurd (grind_qf only (eq, never))
+    check (some ty) eq ok = test (has_type ctx v ty) refl ok
+      where
+        test : (valid : Bool) → has_type ctx v ty ≡ valid
+            → write ctx types locals dead v ≡ some changed
+            → forget dead changed ≡ forget dead locals
+        test false same never = absurd (grind_qf only (eq,same,never))
+        test true same accepted_write =
+          let equal : update locals dead v ≡ changed = grind_qf only (eq,same,accepted_write) in
+          rw (← equal) (dead_write dead locals v)
+
+abbrev pub project_flow : Local → Flow → Flow
+project_flow dead (normally locals) = normally (forget dead locals)
+project_flow dead (exiting depth locals) = exiting depth (forget dead locals)
+project_flow _ (returning v) = returning v
+
+-- Map the successful assignment result to the projected local state.  This
+-- keeps the actual write's type check, including a missing type fault.
+pub finish_project : (ctx : Context) (types : List Ty) (dead dst : Local) (locals : Locals) (v : Value)
+    → (finish_with ctx types locals dst v >>= λ flow. pure (project_flow dead flow))
+      ≡ (finish_with ctx types (forget dead locals) dst v >>= λ flow. pure (project_flow dead flow))
+finish_project ctx types dead dst locals v =
+    check (write ctx types locals dst v) (write ctx types (forget dead locals) dst v) refl refl
+      (write_project ctx types dead dst locals v)
+  where
+    check : (a b : Option Locals)
+      → write ctx types locals dst v ≡ a → write ctx types (forget dead locals) dst v ≡ b
+      → map_some (forget dead) a ≡ map_some (forget dead) b
+      → (finish_with ctx types locals dst v >>= λ flow. pure (project_flow dead flow))
+        ≡ (finish_with ctx types (forget dead locals) dst v >>= λ flow. pure (project_flow dead flow))
+    check none none ea eb _ = rw (ea,eb) refl
+    check none (some _) _ _ never = absurd (grind_qf only never)
+    check (some _) none _ _ never = absurd (grind_qf only never)
+    check (some a) (some b) ea eb same =
+      let projected : forget dead a ≡ forget dead b = some-injective _ _ same in
+      rw (ea,eb,pure-bind _ _,pure-bind _ _,projected) refl
+
+pub assign_project : (ctx : Context) (types : List Ty) (dead dst : Local) (locals : Locals) (e : Rvalue)
+    → NoDeadRead dead e
+    → (run_statement ctx types (assign dst e) locals >>= λ flow. pure (project_flow dead flow))
+      ≡ (run_statement ctx types (assign dst e) (forget dead locals) >>= λ flow. pure (project_flow dead flow))
+assign_project ctx types dead dst locals e safe =
+    rw (eval_same ctx dead locals e safe,
+      bind_assoc _ _ _, bind_assoc _ _ _)
+      (ap (λ k. RattleDenotation.Denotation.run_rvalue ctx.declarations.target e (evaluate ctx locals e) >>= k)
+        (fun_ext λ v. finish_project ctx types dead dst locals v))
+
+pub flow_twice : (dead : Local) (flow : Flow)
+    → project_flow dead (project_flow dead flow) ≡ project_flow dead flow
+flow_twice dead (normally locals) = ap normally (forget_twice dead locals)
+flow_twice dead (exiting d locals) = ap (exiting d) (forget_twice dead locals)
+flow_twice _ (returning _) = refl
+
+abbrev pub project_tree : Local → Tree (Op ⊕ Call) Flow → Tree (Op ⊕ Call) Flow
+project_tree dead tree = tree >>= λ flow. pure (project_flow dead flow)
+
+-- Any continuation independent of a dead binding only sees its projected
+-- flow.  This is the composition boundary needed by the compiler proof.
+pub continue_projected : {B : Type 0} (dead : Local)
+    (a b : Tree (Op ⊕ Call) Flow) (k : Flow → Tree (Op ⊕ Call) B)
+    → ((flow : Flow) → k flow ≡ k (project_flow dead flow))
+    → project_tree dead a ≡ project_tree dead b
+    → (a >>= k) ≡ (b >>= k)
+continue_projected dead a b k respects same =
+    let step = λ (flow : Flow). respects flow ∙ sym (pure-bind (project_flow dead flow) k) in
+    ap (λ f. a >>= f) (fun_ext step)
+    ∙ sym (bind_assoc a (λ flow. pure (project_flow dead flow)) k)
+    ∙ ap (λ t. t >>= k) same
+    ∙ bind_assoc b (λ flow. pure (project_flow dead flow)) k
+    ∙ ap (λ f. b >>= f) (fun_ext λ flow. sym (step flow))
+
+pub store_project : (ctx : Context) (types : List Ty) (dead : Local) (locals : Locals) (a v : Operand) (ty : Ty)
+    → operand_ignores dead a ≡ true → operand_ignores dead v ≡ true
+    → project_tree dead (run_statement ctx types (store (deref a ty) v) locals)
+      ≡ project_tree dead (run_statement ctx types (store (deref a ty) v) (forget dead locals))
+store_project ctx types dead locals a v ty ha hv =
+    let same_action : (bits : ℕ) → store_action ctx (forget dead locals) (deref a ty) v bits
+        ≡ store_action ctx locals (deref a ty) v bits =
+      λ bits. rw (read_same ctx dead locals a ha, read_same ctx dead locals v hv) refl in
+    rw (ap RattleDenotation.Denotation.choose_nans (read_same ctx dead locals v hv), bind_assoc _ _ _, bind_assoc _ _ _)
+      (ap (λ k. RattleDenotation.Denotation.choose_nans (read ctx locals v) >>= k)
+        (fun_ext λ nans.
+          rw (same_action nans, bind_assoc _ _ _, bind_assoc _ _ _)
+            (ap (λ k. run_action (store_action ctx locals (deref a ty) v nans) >>= k)
+              (fun_ext λ _. rw (pure-bind _ _, pure-bind _ _, forget_twice dead locals) refl))))
+
+pub no_late : (dead dst : Local) (e : Rvalue) → NoDeadRead dead e → late_method (assign dst e) ≡ none
+no_late _ _ _ (copy_safe _ _) = refl
+no_late _ _ _ (binary_safe _ _ _ _ _ _) = refl
+no_late _ _ _ (fused_safe _ _ _ _ _ _ _ _) = refl
+no_late _ _ _ (unary_safe _ _ _ _) = refl
+no_late _ _ _ (bits_safe _ _ _ _) = refl
+no_late _ _ _ (truncate_safe _ _ _ _) = refl
+no_late _ _ _ (round_safe _ _ _ _ _) = refl
+no_late _ _ _ (box_safe _ _ _) = refl
+no_late _ _ _ (load_safe _ _ _) = refl
+
+pub data NoDeadStraight (dead : Local) : Body → Type 0 where
+  end : NoDeadStraight dead skip
+  after_assign : (dst : Local) (e : Rvalue) (rest : Body)
+      → NoDeadRead dead e → NoDeadStraight dead rest
+      → NoDeadStraight dead (assign dst e ⨾ rest)
+  after_store : (a v : Operand) (ty : Ty) (rest : Body)
+      → operand_ignores dead a ≡ true → operand_ignores dead v ≡ true
+      → NoDeadStraight dead rest → NoDeadStraight dead (store (deref a ty) v ⨾ rest)
+
+pub straight_project : (ctx : Context) (types : List Ty) (dead : Local) (locals : Locals) (body : Body)
+    → NoDeadStraight dead body
+    → project_tree dead (run_body ctx types body locals)
+      ≡ project_tree dead (run_body ctx types body (forget dead locals))
+straight_project ctx types dead locals skip end =
+    rw (pure-bind _ _, pure-bind _ _, forget_twice dead locals) refl
+straight_project ctx types dead locals _ (after_assign dst e rest safe later) =
+    let next = λ (flow : Flow). project_tree dead (and_then (run_body ctx types rest) flow) in
+    let respect : (flow : Flow) → next flow ≡ next (project_flow dead flow) =
+      elim [
+        | normally xs ↦ straight_project ctx types dead xs rest later
+        | exiting d xs ↦ rw (pure-bind _ _, pure-bind _ _, forget_twice dead xs) refl
+        | returning v ↦ refl
+      ] in
+    rw (no_late dead dst e safe,
+      bind_assoc (run_statement ctx types (assign dst e) locals) (and_then (run_body ctx types rest)) (λ flow. pure (project_flow dead flow)),
+      bind_assoc (run_statement ctx types (assign dst e) (forget dead locals)) (and_then (run_body ctx types rest)) (λ flow. pure (project_flow dead flow)))
+      (continue_projected dead (run_statement ctx types (assign dst e) locals)
+        (run_statement ctx types (assign dst e) (forget dead locals)) next respect
+        (assign_project ctx types dead dst locals e safe))
+straight_project ctx types dead locals _ (after_store a v ty rest ha hv later) =
+    let next = λ (flow : Flow). project_tree dead (and_then (run_body ctx types rest) flow) in
+    let respect : (flow : Flow) → next flow ≡ next (project_flow dead flow) =
+      elim [
+        | normally xs ↦ straight_project ctx types dead xs rest later
+        | exiting d xs ↦ rw (pure-bind _ _, pure-bind _ _, forget_twice dead xs) refl
+        | returning v ↦ refl
+      ] in
+    rw (bind_assoc (run_statement ctx types (store (deref a ty) v) locals) (and_then (run_body ctx types rest)) (λ flow. pure (project_flow dead flow)),
+      bind_assoc (run_statement ctx types (store (deref a ty) v) (forget dead locals)) (and_then (run_body ctx types rest)) (λ flow. pure (project_flow dead flow)))
+      (continue_projected dead (run_statement ctx types (store (deref a ty) v) locals)
+        (run_statement ctx types (store (deref a ty) v) (forget dead locals)) next respect
+        (store_project ctx types dead locals a v ty ha hv))
+
+abbrev pub frees_then_project : Context → Ty → Local → Value → Flow → Tree (Op ⊕ Call) Flow
+frees_then_project ctx ty dead pointer flow =
+    run_action (end_storage ctx ty pointer) >>= λ _. pure (project_flow dead flow)
+
+pub free_respects_project : (ctx : Context) (ty : Ty) (dead : Local) (pointer : Value) (flow : Flow)
+    → frees_then_project ctx ty dead pointer flow ≡ frees_then_project ctx ty dead pointer (project_flow dead flow)
+free_respects_project ctx ty dead pointer flow =
+    rw (flow_twice dead flow) refl
+
+-- The semantic binding write is still type-checked. It is only forgotten
+-- after success, and the exact allocated pointer is used for the original
+-- free action on every exit. Thus this is not an allocation-elimination rule.
+pub dead_storage_after_pointer : (ctx : Context) (types : List Ty) (dead : Local) (ty : Ty)
+    (locals : Locals) (body : Body) (pointer : Value) → NoDeadStraight dead body
+    → project_tree dead (
+      or_fault (write ctx types locals dead pointer) >>= λ inner.
+      run_body ctx types body inner >>= λ flow.
+      run_action (end_storage ctx ty pointer) >>= λ _. pure flow)
+      ≡ (or_fault (write ctx types locals dead pointer) >>= λ _.
+          run_body ctx types body (forget dead locals) >>= frees_then_project ctx ty dead pointer)
+dead_storage_after_pointer ctx types dead ty locals body pointer safe =
+    check (write ctx types locals dead pointer) refl
+  where
+    check : (found : Option Locals) → write ctx types locals dead pointer ≡ found
+      → project_tree dead (
+        or_fault (write ctx types locals dead pointer) >>= λ inner.
+        run_body ctx types body inner >>= λ flow.
+        run_action (end_storage ctx ty pointer) >>= λ _. pure flow)
+        ≡ (or_fault (write ctx types locals dead pointer) >>= λ _.
+            run_body ctx types body (forget dead locals) >>= frees_then_project ctx ty dead pointer)
+    check none found = rw (found, fault-bind _, fault-bind _, fault-bind _) refl
+    check (some inner) found =
+      let projected = write_dead_keeps ctx types dead locals inner pointer found in
+      let same : project_tree dead (run_body ctx types body inner)
+          ≡ project_tree dead (run_body ctx types body (forget dead locals)) =
+        straight_project ctx types dead inner body safe
+          ∙ ap (λ xs. project_tree dead (run_body ctx types body xs)) projected in
+      rw (found, pure-bind _ _, pure-bind _ _,
+          bind_assoc (run_body ctx types body inner) (λ flow. run_action (end_storage ctx ty pointer) >>= λ _. pure flow) (λ flow. pure (project_flow dead flow)))
+        (ap (λ k. run_body ctx types body inner >>= k)
+            (fun_ext λ flow. rw (bind_assoc _ _ _, pure-bind _ _) refl)
+          ∙ continue_projected dead (run_body ctx types body inner)
+              (run_body ctx types body (forget dead locals)) (frees_then_project ctx ty dead pointer)
+              (free_respects_project ctx ty dead pointer) same)
+
+pub dead_storage_project : (ctx : Context) (types : List Ty) (dead : Local) (ty : Ty)
+    (locals : Locals) (body : Body) → NoDeadStraight dead body
+    → project_tree dead (run_statement ctx types (with_storage dead ty body) locals)
+      ≡ (run_action (begin_storage ctx ty) >>= λ pointer.
+          or_fault (write ctx types locals dead pointer) >>= λ _.
+          run_body ctx types body (forget dead locals) >>= frees_then_project ctx ty dead pointer)
+dead_storage_project ctx types dead ty locals body safe =
+    rw (bind_assoc (run_action (begin_storage ctx ty)) _ _)
+      (ap (λ k. run_action (begin_storage ctx ty) >>= k)
+        (fun_ext λ pointer. dead_storage_after_pointer ctx types dead ty locals body pointer safe))

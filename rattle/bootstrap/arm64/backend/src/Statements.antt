@@ -4,3 +4,11 @@
 pub mod Calls
 pub mod Atomics
 pub mod Floats
+pub mod PackedCasts
+pub mod ScalarCasts
+pub mod SingleWiden
+pub mod DoubleNarrow
+pub mod FloatRoot
+pub mod FloatFused
+pub mod FloatFusedChain
+pub mod FloatArithmetic

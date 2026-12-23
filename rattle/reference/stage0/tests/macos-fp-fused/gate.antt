@@ -1,0 +1,56 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ
+from RattleMini.Frames use Home, Plan
+from RattleMiniArm64.Statements.FloatFused use recognize, statement
+from RattleLanguage.Types use Concrete, scalar
+from RattleLanguage.Syntax use Ty, strict, any_nan, assign, mul_add, copy, u32
+from RattleIeee.Float use binary32, binary64
+from native.Bool use eqb
+from std.Bool use cond
+from std.Option use some, none
+from std.Path use refl, ◌≡◌
+abbrev home : Concrete → (depth size : ℕ) → Home
+home ty depth size = record {type = ty; depth = depth; size = size}
+abbrev plan : Home → Home → Home → Home → Plan
+plan a b c d = record {home = λ i. cond (eqb i 0) (some a) (cond (eqb i 1) (some b) (cond (eqb i 2) (some c) (cond (eqb i 3) (some d) none))); homes_end = 88; limit = 88; size = 88}
+abbrev s0 : Home
+s0 = home (scalar (Ty.float binary32)) 64 4
+abbrev s1 : Home
+s1 = home (scalar (Ty.float binary32)) 72 4
+abbrev s2 : Home
+s2 = home (scalar (Ty.float binary32)) 80 4
+abbrev s3 : Home
+s3 = home (scalar (Ty.float binary32)) 88 4
+abbrev d0 : Home
+d0 = home (scalar (Ty.float binary64)) 64 8
+abbrev d1 : Home
+d1 = home (scalar (Ty.float binary64)) 72 8
+abbrev d2 : Home
+d2 = home (scalar (Ty.float binary64)) 80 8
+abbrev d3 : Home
+d3 = home (scalar (Ty.float binary64)) 88 8
+pub s_ok : recognize (plan s0 s1 s2 s3) (statement binary32 0 1 2 3)
+    ≡ some (record {format = binary32; left_depth = 64; right_depth = 72; add_depth = 80; target_depth = 88})
+s_ok = refl
+pub d_ok : recognize (plan d0 d1 d2 d3) (statement binary64 0 1 2 3)
+    ≡ some (record {format = binary64; left_depth = 64; right_depth = 72; add_depth = 80; target_depth = 88})
+d_ok = refl
+pub alias_refused : recognize (plan s0 s1 s2 s3) (statement binary32 0 1 2 2) ≡ none
+alias_refused = refl
+pub same_input : recognize (plan s0 s1 s2 s3) (statement binary32 0 0 0 3)
+    ≡ some (record {format = binary32; left_depth = 64; right_depth = 64; add_depth = 64; target_depth = 88})
+same_input = refl
+pub mixed_refused : recognize (plan s0 s1 d2 s3) (statement binary32 0 1 2 3) ≡ none
+mixed_refused = refl
+pub overlap_refused : recognize (plan d0 d1 d2 (home (scalar (Ty.float binary64)) 84 8)) (statement binary64 0 1 2 3) ≡ none
+overlap_refused = refl
+pub missing_refused : recognize (plan d0 d1 d2 d3) (statement binary64 0 1 4 3) ≡ none
+missing_refused = refl
+pub int_refused : recognize (plan (home (scalar (Ty.int u32)) 64 4) s1 s2 s3) (statement binary32 0 1 2 3) ≡ none
+int_refused = refl
+pub any_nan_refused : recognize (plan d0 d1 d2 d3) (assign 3 (mul_add any_nan (Ty.float binary64) (copy 0) (copy 1) (copy 2))) ≡ none
+any_nan_refused = refl
+pub wrong_bytes : recognize (plan d0 d1 d2 (home (scalar (Ty.float binary64)) 88 4)) (statement binary64 0 1 2 3) ≡ none
+wrong_bytes = refl
+pub bounds_refused : recognize (plan s0 s1 s2 (home (scalar (Ty.float binary32)) 96 4)) (statement binary32 0 1 2 3) ≡ none
+bounds_refused = refl

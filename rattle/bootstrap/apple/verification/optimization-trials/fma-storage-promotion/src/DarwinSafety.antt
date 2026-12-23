@@ -1,0 +1,77 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Safety transfer depends on initial static objects, not page accounting.
+-- Darwin and generic optimizer input layouts use the same IDs and lists.
+-- We do not assert equality of their page/resource ledgers.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌
+use RattleDarwinInputs.Inputs as D
+use RattleLinuxInputs.Inputs as L
+from RattleLanguage.Syntax use Constant, Static, Ty, static_constant, scalar_constant, next_constant, u8
+from RattleDenotation.Program use Program
+from RattleDenotation.Operations use Invocation
+from RattleBehavior.Budget use RuntimeConfig
+from RattleBehavior.Behavior use IsSafe as GenericSafe, Source, all_statics
+from RattleDarwinProcess.Behavior use DarwinRuntimeConfig, DarwinSource, IsSafe as DarwinSafe, darwin_all_statics
+from native.List use length
+from std.Bool use false
+from std.List use List, [], map, ◌∷◌, ◌++◌
+from std.Option use Option, none, some
+from std.Path use refl, subst, ap, ◌≡◌
+
+abbrev pub input_of : D.Inputs → L.Inputs
+input_of d = record {arguments = d.arguments; environment = d.environment}
+
+terminated_same : (xs : List (List ℕ)) → L.terminated xs ≡ D.terminated xs
+terminated_same [] = refl
+terminated_same (x ∷ xs) = ap (λ rest. x ++ 0 ∷ rest) (terminated_same xs)
+
+pointers_same : (at : ℕ) (xs : List (List ℕ)) → L.pointers_to at xs ≡ D.pointers_to at xs
+pointers_same _ [] = refl
+pointers_same at (x ∷ xs) =
+    ap (λ rest. RattleLanguage.Syntax.static_constant L.input_bytes_id at ∷ rest)
+        (pointers_same (at + length x + 1) xs)
+
+constants_same : (xs : List Constant) → L.constants_of xs ≡ D.constants_of xs
+constants_same [] = refl
+constants_same (x ∷ xs) = ap (RattleLanguage.Syntax.next_constant x) (constants_same xs)
+
+array_same : (id : ℕ) (ty : Ty) (xs : List Constant)
+    → L.read_only_array id ty xs ≡ D.read_only_array id ty xs
+array_same id ty xs = rw (constants_same xs) refl
+
+pub inputs_same : (d : D.Inputs) → L.input_statics (input_of d) ≡ D.input_statics d
+inputs_same d =
+    rw (terminated_same d.arguments, terminated_same d.environment,
+        pointers_same 0 d.arguments, pointers_same (length (D.terminated d.arguments)) d.environment)
+      (let bytes = D.input_bytes d in
+       let middle = length (D.terminated d.arguments) in
+       let argv = D.pointers_to 0 d.arguments in
+       let pointers = argv ++ D.pointers_to middle d.environment in
+       rw (constants_same (map (scalar_constant (Ty.int u8)) bytes),
+           constants_same pointers,
+           constants_same (map (static_constant D.input_bytes_id) [ 0, middle, length bytes ]
+             ++ map (static_constant D.input_pointers_id) [ 0, 8 * length argv, 8 * length pointers ])) refl)
+
+abbrev pub generic_config : DarwinRuntimeConfig → RuntimeConfig
+generic_config config = record {
+  stack_size = config.stack_size;
+  thread_overhead = config.thread_overhead;
+  table_space = config.table_space;
+  uses_avx512 = false;
+  inputs = elim config.inputs [ none ↦ none | some input ↦ some (input_of input) ];
+}
+
+abbrev pub generic_source : DarwinSource → Source
+generic_source s = record {program = s.program; main = s.main; config = generic_config s.config}
+
+pub safety_same : (s : DarwinSource) → GenericSafe (generic_source s) ≡ DarwinSafe s
+safety_same s =
+    let static_eq : RattleBehavior.Behavior.all_statics (generic_config s.config).inputs s.program.statics
+      ≡ RattleDarwinProcess.Behavior.darwin_all_statics s.config.inputs s.program.statics =
+        same_inputs s.config.inputs s.program.statics in
+    rw static_eq refl
+  where
+    same_inputs : (inputs : Option D.Inputs) (own : List Static)
+      → RattleBehavior.Behavior.all_statics (elim inputs [ none ↦ none | some input ↦ some (input_of input) ]) own
+        ≡ RattleDarwinProcess.Behavior.darwin_all_statics inputs own
+    same_inputs none own = refl
+    same_inputs (some d) own = ap (λ rest. own ++ rest) (inputs_same d)

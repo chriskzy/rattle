@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+#[unsafe(no_mangle)]
+pub extern "C" fn raw_loop(seed: u32) -> u32 {
+    let mut state: u32 = seed;
+    let mut acc: u32 = 0;
+    let mut i: u32 = 0;
+    let k1 = core::hint::black_box(0x12345678u32);
+    let k2 = core::hint::black_box(0x87654321u32);
+    let k3 = core::hint::black_box(0x5fe3d2c1u32);
+    let step = core::hint::black_box(0x9e3779b9u32);
+    let one = core::hint::black_box(1u32);
+    let bound = core::hint::black_box(8u32);
+    while i < bound {
+        let a = core::hint::black_box(state);
+        let b = core::intrinsics::wrapping_add::<u32>(a, k1);
+        let c = core::intrinsics::wrapping_add::<u32>(a, k2);
+        let d = core::intrinsics::wrapping_add::<u32>(a, k3);
+        let x0 = a;
+        let x1 = b;
+        let x2 = c;
+        let x3 = d;
+        acc = core::intrinsics::wrapping_add::<u32>(acc, x0);
+        acc = core::intrinsics::wrapping_add::<u32>(acc, x1);
+        acc = core::intrinsics::wrapping_add::<u32>(acc, x2);
+        acc = core::intrinsics::wrapping_add::<u32>(acc, x3);
+        state = core::intrinsics::wrapping_add::<u32>(state, step);
+        i = i + one;
+    }
+    acc
+}

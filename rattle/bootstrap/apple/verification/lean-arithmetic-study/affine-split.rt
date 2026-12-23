@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+#[unsafe(no_mangle)]
+pub extern "C" fn affine_sum(a:u32, d:u32, n:u32)->u32 {
+  let q = n / 2;
+  let factor = core::intrinsics::wrapping_add::<u32>(core::intrinsics::wrapping_sub::<u32>(n,1),n % 2);
+  let t=core::intrinsics::wrapping_mul::<u32>(q,factor);
+  core::intrinsics::wrapping_add::<u32>(core::intrinsics::wrapping_mul::<u32>(n,a),core::intrinsics::wrapping_mul::<u32>(d,t))
+}

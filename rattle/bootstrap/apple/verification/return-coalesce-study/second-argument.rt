@@ -1,0 +1,3 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+#[unsafe(no_mangle)] pub extern "C" fn second_div32(_x:u32,y:u32)->u32 { y/256 }
+#[unsafe(no_mangle)] pub extern "C" fn second_rem64(_x:u64,y:u64)->u64 { y%0x100000000 }

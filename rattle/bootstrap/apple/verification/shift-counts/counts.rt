@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: Apache-2.0
+#[unsafe(no_mangle)]
+pub extern "C" fn at_zero(x: u64) -> u64 { x >> 0i32 }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn at_limit(x: u64) -> u64 { x >> 63i32 }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn left_known(x: u64) -> u64 { x << 17i32 }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn reuse_count(x: u64) -> u64 {
+  let count = 8i32;
+  let shifted = x >> count;
+  shifted ^ (count as u64)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn wrap_count(x: u64, n: u32) -> u64 {
+  core::intrinsics::wrapping_shr(x, n)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn narrow_unchanged(x: u32) -> u32 { x >> 31i32 }

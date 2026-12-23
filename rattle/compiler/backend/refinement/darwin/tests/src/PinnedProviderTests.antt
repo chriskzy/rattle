@@ -1,0 +1,136 @@
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ◌^◌, ◌*◌, ◌+◌
+use RattleDarwinProcess.PinnedProvider as P
+from native.Bool use eqb
+from std.Bool use false, true
+from std.Option use some, none
+from std.Path use refl, ◌≡◌
+
+abbrev first : P.Observation
+first = record { device = 5; inode = 11; mode = 0x8100; links = 1; extent = 16512 }
+abbrev pub good : P.Receipt
+good = record {
+  parent_mode = 0x41c0;
+  first = first; reader = first; last = record first {links = 0};
+  extent = 16512; writer = 6; reader_fd = 7;
+  read_status_flags = 0; read_descriptor_flags = 1;
+  created_exclusive = true; complete_write = true; chmod_succeeded = true;
+  unlink_succeeded = true; writer_close_succeeded = true
+}
+
+pub complete_private_receipt : P.accepts good ≡ true
+complete_private_receipt = refl
+
+pub rejects_shared_directory :
+    P.accepts (record good {parent_mode = 0x41ff}) ≡ false
+rejects_shared_directory = refl
+
+pub rejects_preexisting_regular :
+    P.accepts (record good {created_exclusive = false}) ≡ false
+rejects_preexisting_regular = refl
+
+pub rejects_partial_write :
+    P.accepts (record good {complete_write = false}) ≡ false
+rejects_partial_write = refl
+
+pub rejects_mode_mismatch :
+    P.accepts (record good {reader = record first {mode = 0x8180}}) ≡ false
+rejects_mode_mismatch = refl
+
+pub rejects_same_numeric_fd :
+    P.accepts (record good {reader_fd = 6}) ≡ false
+rejects_same_numeric_fd = refl
+
+pub rejects_write_access_descriptor :
+    P.accepts (record good {read_status_flags = 2}) ≡ false
+rejects_write_access_descriptor = refl
+
+pub rejects_missing_cloexec :
+    P.accepts (record good {read_descriptor_flags = 0}) ≡ false
+rejects_missing_cloexec = refl
+
+pub rejects_reopen_different_device :
+    P.accepts (record good {reader = record first {device = 6}}) ≡ false
+rejects_reopen_different_device = refl
+
+pub rejects_reopen_different_inode :
+    P.accepts (record good {reader = record first {inode = 12}}) ≡ false
+rejects_reopen_different_inode = refl
+
+pub rejects_extent_mismatch :
+    P.accepts (record good {last = record first {links = 0; extent = 16511}}) ≡ false
+rejects_extent_mismatch = refl
+
+pub rejects_linked_file :
+    P.accepts (record good {last = first}) ≡ false
+rejects_linked_file = refl
+
+pub rejects_failed_close :
+    P.accepts (record good {writer_close_succeeded = false}) ≡ false
+rejects_failed_close = refl
+
+abbrev pub evidence : P.PrivateBacking good
+evidence = record {
+  accepted = refl; bytes = λ _. 17; byte_values = λ _ _. omega;
+  reader_refs = λ fd. eqb fd 7; writer_refs = λ _. false;
+  has_reader = refl; no_writers = λ _. refl; named_aliases = 0; no_names = refl
+}
+
+pub prepared_aligned_request :
+    P.request_allowed good evidence 2 16384 128 ≡ true
+prepared_aligned_request = refl
+
+pub rejects_unaligned_request :
+    P.request_allowed good evidence 2 16385 127 ≡ false
+rejects_unaligned_request = refl
+
+pub rejects_page_padding_request :
+    P.request_allowed good evidence 2 16384 129 ≡ false
+rejects_page_padding_request = refl
+
+pub rejects_zero_request :
+    P.request_allowed good evidence 2 16384 0 ≡ false
+rejects_zero_request = refl
+
+pub pinned_owns_readonly_reopened_fd :
+    ((P.pinned good evidence 2).fd ≡ 7) ×
+    ((P.pinned good evidence 2).generation ≡ 2) ×
+    ((P.pinned good evidence 2).identity ≡ 5 * 2 ^ 64 + 11)
+pinned_owns_readonly_reopened_fd = (refl, refl, refl)
+
+abbrev words : P.RequestWords
+words = record { fd = 7; device = 5; inode = 11; generation = 2; offset = 16384; length = 128 }
+
+pub scalar_request_decodes_only_to_current_owned_backing :
+    P.checked_request good evidence 2 words ≡ some (record {
+      fd = 7; identity = 5 * 2 ^ 64 + 11; generation = 2; offset = 16384; length = 128
+    })
+scalar_request_decodes_only_to_current_owned_backing = refl
+
+pub scalar_request_rejects_other_fd :
+    P.checked_request good evidence 2 (record words {fd = 6}) ≡ none
+scalar_request_rejects_other_fd = refl
+
+pub scalar_request_rejects_stale_generation :
+    P.checked_request good evidence 3 words ≡ none
+scalar_request_rejects_stale_generation = refl
+
+pub scalar_request_rejects_wrong_device :
+    P.checked_request good evidence 2 (record words {device = 6}) ≡ none
+scalar_request_rejects_wrong_device = refl
+
+pub scalar_request_rejects_wrong_inode :
+    P.checked_request good evidence 2 (record words {inode = 12}) ≡ none
+scalar_request_rejects_wrong_inode = refl
+
+pub scalar_request_rejects_unaligned_offset :
+    P.checked_request good evidence 2 (record words {offset = 16385}) ≡ none
+scalar_request_rejects_unaligned_offset = refl
+
+pub scalar_request_rejects_padding :
+    P.checked_request good evidence 2 (record words {length = 129}) ≡ none
+scalar_request_rejects_padding = refl
+
+pub scalar_request_rejects_unrepresentable_generation :
+    P.checked_request good evidence (2 ^ 64) (record words {generation = 2 ^ 64}) ≡ none
+scalar_request_rejects_unrepresentable_generation = refl

@@ -19,6 +19,7 @@ vector_intrinsics = [
   ("simd_select_bits", it.select_bits),
   ("simd_to_bitmask", it.to_bitmask),
   ("simd_truncating_cast", it.cast),
+  ("simd_rounding_cast", it.round_cast),
   ("simd_not", it.each_unary Mir.not),
   ("simd_wrapping_abs", it.each_unary (Mir.abs Mir.wrapping)),
   ("simd_wrapping_add", it.each_binary (Mir.add Mir.wrapping)),

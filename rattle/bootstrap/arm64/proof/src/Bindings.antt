@@ -166,6 +166,7 @@ mod _ (f : MachOFile) (l : DarwinLaunch) where
         × (s.x 23 ≡ r.x 23)
         × (s.x 24 ≡ r.x 24)
         × ((i : ℕ) → r.x i < 2 ^ 64 → s.x i < 2 ^ 64)
+        × (s.fpcr ≡ r.fpcr)
         × Reachable (resume p r) (resume p s)
   unfolding emit RattleMini.Code.◌++◌ RattleMini.Code.parts_of RattleMini.Code.before
   dispatch dest sizes calls valid backed dc slots p active drained idx name symbol fits enabled
@@ -203,7 +204,7 @@ mod _ (f : MachOFile) (l : DarwinLaunch) where
       let goal = resume p out in
       let run = single dest f l valid backed p active goal in
       (out, omega only used, refl, grind_qf only room, refl, refl, refl, refl, refl,
-        λ i small. grind_qf only small,
+        λ i small. grind_qf only small, refl,
         constant dest f l valid backed p active goal 17 offset pc r omega mov here (
           run add (pc + 16) r1 r2 (moved_arm64 (omega only used) add_at)
             (rt_add_sub_shift64 false false 17 22 16) refl (grind_qf only (low, base_reg, dc)) refl

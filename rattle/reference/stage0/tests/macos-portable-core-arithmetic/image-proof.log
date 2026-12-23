@@ -1,0 +1,2 @@
+src/Image.antt: note: 283 note(s) or warning(s) in 125 imported module(s) aren't shown. `antt report src/Image.antt` lists them
+src/Image.antt: 9 declaration(s) admitted, 0 rejected, 0 with holes; native code enabled (nat, char, string: "native-extensions" in the project file): it answered in the checks of 53594 of the kernel item(s) this session admitted; each task was allowed 400000000000 steps (--step-limit; the default is 50000000) and 256GiB of values (--memory-limit; the default is 8GiB)

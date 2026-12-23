@@ -1,0 +1,89 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Default-FPCR scalar SCVTF/UCVTF and complete architectural effect.
+from Prim.Native.Nat use bit_or, ℕ
+from RattleArm64.Step use Registers, advance, bits_of, exec_instr, read_gpr_w, write_vec
+from RattleArm64.Syntax use fp_from_int
+from RattleArm64.Simd use scvtf, ucvtf, inexact_int_to_float
+from RattleArm64.Words use trunc, to_signed
+from RattleFunction.Processor use Cpu, Rights
+from RattleIeee.Float use Format, is_nan
+from RattleIeee.Convert use of_int
+from RattleIeee.Bits use to_bits
+from RattleArm64.PackedCast use units_not_nan
+from RattleLanguage.Syntax use Ty, strict, i32, u32, i64, u64, IntTy
+from RattleLanguage.Operators use rounded_value
+from RattleLanguage.Value use int, float
+from RattleIntegers.Integer use ℤ, pos, negsuc
+from native.Bool use eqb
+from std.Bool use Bool, cond, true, false
+from std.Option use some, none
+from std.Path use refl, ◌≡◌
+
+abbrev pub scalar_result : (wide signed : Bool) → Format → (bits : ℕ) → ℕ
+scalar_result wide signed fmt bits = cond signed (scvtf (bits_of wide) fmt bits) (ucvtf (bits_of wide) fmt bits)
+
+abbrev pub scalar_after : (wide signed : Bool) → Format → (rn rd : ℕ) → Cpu Registers → Cpu Registers
+scalar_after wide signed fmt rn rd before =
+    let r = before.registers in
+    let bits = read_gpr_w wide r rn in
+    let ix = inexact_int_to_float (bits_of wide) signed fmt bits in
+    record before { registers = advance (write_vec rd (scalar_result wide signed fmt bits)
+      (record r { fpsr = cond ix (bit_or r.fpsr 16) r.fpsr })) }
+
+pub scalar_exact : (rights : Rights) (wide signed : Bool) (fmt : Format) (rn rd : ℕ) (before : Cpu Registers)
+    → eqb before.registers.fpcr 0 ≡ true
+    → exec_instr rights (fp_from_int wide signed fmt rn rd) before ≡ some (scalar_after wide signed fmt rn rd before)
+scalar_exact rights wide signed fmt rn rd before default = rw default refl
+
+pub scalar_rejects_other_fpcr : (rights : Rights) (wide signed : Bool) (fmt : Format) (rn rd : ℕ) (before : Cpu Registers)
+    → eqb before.registers.fpcr 0 ≡ false
+    → exec_instr rights (fp_from_int wide signed fmt rn rd) before ≡ none
+scalar_rejects_other_fpcr rights wide signed fmt rn rd before other = rw other refl
+
+pub scalar_keeps_other_vector : (wide signed : Bool) (fmt : Format) (rn rd other : ℕ) (before : Cpu Registers)
+    → eqb other rd ≡ false
+    → (scalar_after wide signed fmt rn rd before).registers.v other ≡ before.registers.v other
+scalar_keeps_other_vector wide signed fmt rn rd other before distinct = rw distinct refl
+
+pub scalar_keeps_registers : (wide signed : Bool) (fmt : Format) (rn rd : ℕ) (before : Cpu Registers)
+    → let after = scalar_after wide signed fmt rn rd before in
+      (after.registers.x ≡ before.registers.x)
+      × (after.bytes ≡ before.bytes)
+      × (after.registers.sp ≡ before.registers.sp)
+      × (after.registers.nzcv ≡ before.registers.nzcv)
+      × (after.registers.fpcr ≡ before.registers.fpcr)
+      × (after.registers.tpidrro ≡ before.registers.tpidrro)
+      × (after.registers.exclusive ≡ before.registers.exclusive)
+scalar_keeps_registers _ _ _ _ _ _ = (refl, refl, refl, refl, refl, refl, refl)
+
+pub scalar_updates_fpsr : (wide signed : Bool) (fmt : Format) (rn rd : ℕ) (before : Cpu Registers)
+    → (scalar_after wide signed fmt rn rd before).registers.fpsr ≡
+      cond (inexact_int_to_float (bits_of wide) signed fmt (read_gpr_w wide before.registers rn))
+        (bit_or before.registers.fpsr 16) before.registers.fpsr
+scalar_updates_fpsr _ _ _ _ _ _ = refl
+
+abbrev pub source_ty : (wide signed : Bool) → IntTy
+source_ty true true = i64
+source_ty true false = u64
+source_ty false true = i32
+source_ty false false = u32
+
+abbrev pub source_value : (wide signed : Bool) → ℕ → ℤ
+source_value wide true bits = to_signed (bits_of wide) bits
+source_value wide false bits = pos (trunc (bits_of wide) bits)
+
+pub int_to_float_not_nan : (fmt : Format) (a : ℤ) → is_nan (of_int fmt a) ≡ false
+int_to_float_not_nan fmt (pos n) = units_not_nan fmt false _ _
+int_to_float_not_nan fmt (negsuc n) = units_not_nan fmt true _ _
+
+pub scalar_mir : (wide signed : Bool) (fmt : Format) (bits : ℕ)
+    → (out : ℕ) × (rounded_value strict (Ty.float fmt) (int (source_ty wide signed) (source_value wide signed bits)) ≡ some (float fmt out))
+      × (scalar_result wide signed fmt bits ≡ trunc (RattleArm64.Simd.fp_bits fmt) out)
+scalar_mir wide true fmt bits =
+    let v = source_value wide true bits in
+    let out = to_bits fmt (of_int fmt v) in
+    (out, rw (int_to_float_not_nan fmt v) refl, refl)
+scalar_mir wide false fmt bits =
+    let v = source_value wide false bits in
+    let out = to_bits fmt (of_int fmt v) in
+    (out, rw (int_to_float_not_nan fmt v) refl, refl)

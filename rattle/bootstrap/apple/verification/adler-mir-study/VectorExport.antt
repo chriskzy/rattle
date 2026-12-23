@@ -1,0 +1,150 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- A separate full-machine certificate for exact single-export objects.
+-- The scalar Apple certificate and its stronger preserve-all-vector contract
+-- are not changed.
+use RattleApple as A
+use RattleApple.MachO as MO
+use RattleApple.Scalar as Sc
+use RattleApple.Word as Wd
+use RattleArm64.Step as S
+use AdlerResidencyStudy as M
+use AdlerMirStudy.Captured as C
+use AdlerMirStudy.Mir as Mir
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, ◌<◌, ◌≤◌
+from RattleFunction.Processor use Cpu, Image, Rights, plain
+from RattleLanguage.Bytes use Range, in_range
+from RattleLanguage.Syntax use Function, u32
+from RattleLanguage.Value use int
+from RattleIntegers.Integer use pos
+from RattleLanguage.Target use apple_arm64
+from RattleLanguage.Options use all, traverse
+from RattleMachine.Machine use MayEnd, returned
+from RattleMachineTests.Run use first_memory
+from RattleMachineTests.Script use no_scripts
+from RattleMemory.Memory use Memory
+from RattleMemory.Result use done
+from RattleReference.Prelude.Lists use count_from
+from native.Bool use ltb
+from native.List use length
+from std.Bool use false, true
+from std.List use List, [], ◌∷◌
+from std.Option use some, Option
+from std.Path use refl, ap, sym, subst, ◌∙◌, ◌≡◌
+
+-- No data-memory rights are granted. The hot loop must rely solely on
+-- architectural registers and immutable fetched instruction bytes.
+abbrev pub rights : Rights
+rights = plain (λ _. false) (λ _. false)
+
+pub data Trace (image : Image) : (first last : Cpu S.Registers) → Type 0 where
+ stop : (cpu : Cpu S.Registers) → Trace image cpu cpu
+ step : {first next last : Cpu S.Registers} →
+   S.Step image rights first next → Trace image next last → Trace image first last
+pub append_trace : (image : Image) {a b c : Cpu S.Registers} →
+ Trace image a b → Trace image b c → Trace image a c
+append_trace image (stop _) tail = tail
+append_trace image (step first rest) tail = step first (append_trace image rest tail)
+
+-- GPR16+ preserved (stricter than Darwin volatile GPR16/17); full 128
+-- bits of v8..v15 and out-of-range indexes preserved (stricter than ABI).
+-- v0..v7 and v16..v31 are the only explicitly allowed vector clobbers.
+pub record Kept (before after : Cpu S.Registers) : Type 0 where
+ pub gpr : (i : ℕ) → 16 ≤ i → after.registers.x i ≡ before.registers.x i
+ pub v_callee : (i : ℕ) → 8 ≤ i → i < 16 → after.registers.v i ≡ before.registers.v i
+ pub v_outside : (i : ℕ) → 32 ≤ i → after.registers.v i ≡ before.registers.v i
+ pub sp : after.registers.sp ≡ before.registers.sp
+ pub fpcr : after.registers.fpcr ≡ before.registers.fpcr
+ pub fpsr : after.registers.fpsr ≡ before.registers.fpsr
+ pub tls : after.registers.tpidrro ≡ before.registers.tpidrro
+ pub monitor : after.registers.exclusive ≡ before.registers.exclusive
+ pub memory : after.bytes ≡ before.bytes
+pub self_kept : (cpu : Cpu S.Registers) → Kept cpu cpu
+self_kept _ = record {gpr = λ _ _. refl; v_callee = λ _ _ _. refl; v_outside = λ _ _. refl;
+ sp = refl; fpcr = refl; fpsr = refl; tls = refl; monitor = refl; memory = refl}
+pub trans_kept : {a b c : Cpu S.Registers} → Kept a b → Kept b c → Kept a c
+trans_kept ab bc = record {
+ gpr = λ i h. bc.gpr i h ∙ ab.gpr i h;
+ v_callee = λ i lo hi. bc.v_callee i lo hi ∙ ab.v_callee i lo hi;
+ v_outside = λ i h. bc.v_outside i h ∙ ab.v_outside i h;
+ sp = bc.sp ∙ ab.sp; fpcr = bc.fpcr ∙ ab.fpcr; fpsr = bc.fpsr ∙ ab.fpsr;
+ tls = bc.tls ∙ ab.tls; monitor = bc.monitor ∙ ab.monitor; memory = bc.memory ∙ ab.memory;
+}
+
+-- Loader contract maps the *actual* object code bytes into immutable image
+-- at the initial PC. It does not specify decoded words or execution results.
+pub record CodeMapped (image : Image) (file : MO.File) (offset start count : ℕ) : Type 0 where
+ pub aligned : start % 4 ≡ 0
+ pub bound : start + count ≤ 2 ^ 64
+ pub executable : (i : ℕ) → i < count → in_range image.code (start + i) ≡ true
+ pub immutable : (i : ℕ) → i < count → image.bytes (start + i) ≡ MO.byte_at file (offset + i)
+
+pub record FullReturn (image : Image) (before : Cpu S.Registers) (result : ℕ) : Type 0 where
+ pub after : Cpu S.Registers
+ pub retired : Trace image before after
+ pub kept : Kept before after
+ pub returned_to_link : after.registers.pc ≡ before.registers.x 30 % 2 ^ 64
+ pub result32 : S.read_gpr_w false after.registers 0 ≡ result
+
+abbrev pub scalar_args : S.Registers → M.Scalar
+scalar_args r = record {state = S.read_gpr_w false r 0; a = S.read_gpr_w false r 1;
+ b = S.read_gpr_w false r 2; remaining = S.read_gpr_w false r 3}
+abbrev pub source_result : S.Registers → ℕ
+source_result r = (M.repeat_scalar (scalar_args r).remaining 1664525 1013904223 (scalar_args r)).b
+
+-- A new, independent exact certificate for the original single source
+-- function; no relaxation of the existing A.ImplementsExports type.
+pub record ExactVectorObject (file : MO.File) : Type 0 where
+ pub code : List ℕ
+ pub offset : ℕ
+ pub target : C.program.declarations.target ≡ apple_arm64
+ pub shape : C.program.functions C.entry ≡ some C.function
+ pub signature : Sc.export_kinds C.function ≡ some ([ Wd.k_int u32, Wd.k_int u32, Wd.k_int u32, Wd.k_int u32 ], some (Wd.k_int u32))
+ pub symbol : MO.export_offset MO.relocatable MO.mac [ 97,100,108,101,114,95,98,108,111,99,107 ] file (length code) ≡ some offset
+ pub read : traverse (MO.byte_at file) (count_from offset (length code)) ≡ some code
+ pub bytes : all (λ b. ltb b 256) code ≡ true
+ pub object_exact : MO.object_info MO.mac file ≡ some (1, length code)
+ pub passes : (image : Image) (initial : Cpu S.Registers) →
+   CodeMapped image file offset initial.registers.pc (length code) →
+   initial.registers.x 30 % 4 ≡ 0 → initial.registers.x 30 < 2 ^ 64 →
+   FullReturn image initial (source_result initial.registers)
+ pub source_refinement : (r : S.Registers) (memory : Memory) →
+   first_memory C.program (no_scripts C.program) ≡ done memory →
+   MayEnd C.program (Mir.invoke (scalar_args r).state (scalar_args r).a (scalar_args r).b (scalar_args r).remaining)
+     (returned (int u32 (pos (source_result r)))) []
+
+pub actual_source : (r : S.Registers) (memory : Memory) →
+ first_memory C.program (no_scripts C.program) ≡ done memory →
+ MayEnd C.program (Mir.invoke (scalar_args r).state (scalar_args r).a (scalar_args r).b (scalar_args r).remaining)
+   (returned (int u32 (pos (source_result r)))) []
+actual_source r memory boot =
+ Mir.compositional_end (scalar_args r).state (scalar_args r).a (scalar_args r).b (scalar_args r).remaining
+   (M.read32_bound r 0) (M.read32_bound r 1) (M.read32_bound r 2) (M.read32_bound r 3) memory boot
+
+pub mapped_word : (image : Image) (file : MO.File) (offset start count : ℕ) →
+ CodeMapped image file offset start count →
+ (i b0 b1 b2 b3 : ℕ) → i + 4 ≤ count → i % 4 ≡ 0 →
+ MO.byte_at file (offset + i) ≡ some b0 →
+ MO.byte_at file (offset + i + 1) ≡ some b1 →
+ MO.byte_at file (offset + i + 2) ≡ some b2 →
+ MO.byte_at file (offset + i + 3) ≡ some b3 →
+ S.fetch_word image (start + i) ≡ some (b0 + 256 * (b1 + 256 * (b2 + 256 * b3)))
+mapped_word image file offset start count mapped i b0 b1 b2 b3 fits align f0 f1 f2 f3 =
+ let align_pc : (start + i) % 4 ≡ 0 = omega only (mapped.aligned,align) in
+ let e0 = mapped.executable i (omega only fits) in
+ let e1 : in_range image.code (start + i + 1) ≡ true =
+   rw (native.Nat.add_assoc start i 1) (mapped.executable (i + 1) (omega only fits)) in
+ let e2 : in_range image.code (start + i + 2) ≡ true =
+   rw (native.Nat.add_assoc start i 2) (mapped.executable (i + 2) (omega only fits)) in
+ let e3 : in_range image.code (start + i + 3) ≡ true =
+   rw (native.Nat.add_assoc start i 3) (mapped.executable (i + 3) (omega only fits)) in
+ let v0 : image.bytes (start + i) ≡ some b0 = mapped.immutable i (omega only fits) ∙ f0 in
+ let v1 : image.bytes (start + i + 1) ≡ some b1 =
+   rw (native.Nat.add_assoc start i 1)
+     (mapped.immutable (i + 1) (omega only fits) ∙ rw (← native.Nat.add_assoc offset i 1) f1) in
+ let v2 : image.bytes (start + i + 2) ≡ some b2 =
+   rw (native.Nat.add_assoc start i 2)
+     (mapped.immutable (i + 2) (omega only fits) ∙ rw (← native.Nat.add_assoc offset i 2) f2) in
+ let v3 : image.bytes (start + i + 3) ≡ some b3 =
+   rw (native.Nat.add_assoc start i 3)
+     (mapped.immutable (i + 3) (omega only fits) ∙ rw (← native.Nat.add_assoc offset i 3) f3) in
+ simp (align_pc,native.Nat.add-zero,e0,e1,e2,e3,v0,v1,v2,v3) refl

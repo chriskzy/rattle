@@ -9,7 +9,7 @@ from RattleLanguage.Options use bind, only_if, traverse, ◌>>=◌
 from RattleLanguage.Syntax use
     BulkOp, Intrinsic, Local, Operand, Place, Rvalue, Statement, address_of, align_from, align_of,
     assign, black_box, bulk, choose_bits, compare_bytes, const_value, construct, copy_bytes,
-    copy_nonoverlapping, expose_provenance, extract, fill_bytes, function_pointer, intrinsic,
+    copy_nonoverlapping, expose_provenance, extract, file_map_readonly_request, fill_bytes, function_pointer, intrinsic,
     is_same, known, load, operand, prefetch, read_constant, repeat, size_from, size_of, spin_loop,
     static_pointer, store, table_pointer, thread_local_pointer, transmute, variant_at, variant_of,
     wide, with_exposed_provenance
@@ -30,6 +30,7 @@ from RattleMini.Words use Command, Word, branch, move_bytes, skip
 from native.Bool use eqb
 from std.List use List, [], map, ◌∷◌
 from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
 mod Simple (context : Context) (plan : Plan) (places : Places) where
 
 abbrev pub set_word : (to : Object) → Word → Option Command
@@ -65,8 +66,15 @@ run_intrinsic _ to expose_provenance [ a ] = read context plan places a >>= set 
 run_intrinsic _ to with_exposed_provenance [ a ] = read context plan places a >>= set to
 run_intrinsic _ _ prefetch _ = some skip
 run_intrinsic _ _ spin_loop _ = some skip
+run_intrinsic _ _ file_map_readonly_request _ = none
 run_intrinsic _ to name operands =
     computed context (reader context plan places) (intrinsic name operands) >>= set to
+
+pub reserved_file_request_not_inline :
+    (index : Local) (to : Object) (operands : List Operand)
+    → run_intrinsic index to file_map_readonly_request operands ≡ none
+unfolding run_intrinsic
+reserved_file_request_not_inline index to operands = refl
 
 unfoldable pub evaluate : Local → (to : Object) → Rvalue → Option Command
 evaluate _ to (operand a) = write context plan places a to

@@ -1,0 +1,63 @@
+[
+  {
+    "source": "library/core/src/char/ascii.rt",
+    "source_sha256": "4c4cea9eacadd8695d95392947bb44329c844145482bba2391067e2c84d76c63",
+    "start": 0,
+    "end_exclusive": 7536,
+    "output": "core/portable_char/ascii.rt",
+    "output_sha256": "4c4cea9eacadd8695d95392947bb44329c844145482bba2391067e2c84d76c63"
+  },
+  {
+    "source": "library/core/src/char.rt",
+    "source_sha256": "88d20dc13bdd616de1a4a2b89a5d0c4f3940dc5d7dfbf2c79cc2769d6ef45acb",
+    "start": 1233,
+    "end_exclusive": 1947,
+    "output": "core/char-part1.raw",
+    "output_sha256": "5d1b562a9d42830e1edfbb9fac1e36197144119d6c85ee58a450242e9251da8a"
+  },
+  {
+    "source": "library/core/src/char.rt",
+    "source_sha256": "88d20dc13bdd616de1a4a2b89a5d0c4f3940dc5d7dfbf2c79cc2769d6ef45acb",
+    "start": 3425,
+    "end_exclusive": 4429,
+    "output": "core/char-part2.raw",
+    "output_sha256": "254cc48f5485a997e24198d319c0f4777c36927f9f0706007626cbc32f51e3c8"
+  },
+  {
+    "source": "library/core/src/char.rt",
+    "source_sha256": "88d20dc13bdd616de1a4a2b89a5d0c4f3940dc5d7dfbf2c79cc2769d6ef45acb",
+    "start": 5057,
+    "end_exclusive": 5742,
+    "output": "core/char-part3.raw",
+    "output_sha256": "01ed536744357324f6df01dc81bd7a28028d5143eb6108fc38b4d367531d9fdd"
+  },
+  {
+    "output": "core/portable_char.rt",
+    "output_sha256": "c3df31b23afd1f6a016d70a7760826c82db35fb285694ac337ba90f8f935aade",
+    "joined_source": [
+      "core/char-part1.raw",
+      "core/char-part2.raw",
+      "core/char-part3.raw"
+    ],
+    "glue_start": "mod ascii;\nuse crate::intrinsics;\n",
+    "glue_between_2_and_3": "}\n",
+    "appended_bridge": "\npub fn test_encode(code: u32) -> [u8; 4] { encode(code) }\n"
+  },
+  {
+    "source": "library/core/src/ops.rt",
+    "source_sha256": "4fddbff5e77625465738eeb95e14af17a991ffe6cd5b12e41c0e8c805192601e",
+    "start": 1256,
+    "end_exclusive": 2882,
+    "output": "core/portable_drop.rt",
+    "output_sha256": "b48418de1d1030b672beaca8c8040bcc1e8373ef62ed0f94e493b6e60f799392"
+  },
+  {
+    "source": "bootstrap/apple/core.rt",
+    "source_sha256": "799aa72763c3d3708a31f14911facc09da4406e62528b95238896388e65b4148",
+    "start": 0,
+    "end_exclusive": 22679,
+    "output": "core/lib.rt",
+    "output_sha256": "d2130d7c90b9c9063fc272045d70cc5827b8bb685424caccc11dfa1c511fd50a",
+    "appended_glue": "\nmod portable_drop;\npub use portable_drop::Drop;\nmod portable_char;\npub use portable_char::test_encode;\n"
+  }
+]

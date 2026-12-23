@@ -1,0 +1,63 @@
+#![targets("aarch64-macos", "aarch64-ios")]
+use core::{Step, CountedStep};
+
+fn forward<T: Step>(value: T, end: T, count: usize) -> (T, usize) {
+    T::forward(value, end, count)
+}
+fn backward<T: Step>(value: T, start: T, count: usize) -> (T, usize) {
+    T::backward(value, start, count)
+}
+fn between<T: CountedStep>(start: T, end: T) -> usize {
+    T::steps_between(start, end)
+}
+
+fn check_unsigned(a: u32, b: u32, count: usize) -> bool {
+    let up = if a < b { (b-a) as usize } else { 0 };
+    let down = if a > b { (a-b) as usize } else { 0 };
+    let n = if count < up { count } else { up };
+    let m = if count < down { count } else { down };
+    let (actual, taken) = forward(a, b, count);
+    let (reversed, dropped) = backward(a, b, count);
+    actual == a + n as u32 && taken == n && reversed == a - m as u32 && dropped == m &&
+      between(a,b) == up
+}
+fn check_signed(a: i32, b: i32, count: usize) -> bool {
+    let up = if a < b { (b as i64-a as i64) as usize } else { 0 };
+    let down = if a > b { (a as i64-b as i64) as usize } else { 0 };
+    let n = if count < up { count } else { up };
+    let m = if count < down { count } else { down };
+    let (actual,taken) = forward(a,b,count);
+    let (reversed,dropped) = backward(a,b,count);
+    actual as i64 == a as i64 + n as i64 && taken == n &&
+      reversed as i64 == a as i64 - m as i64 && dropped == m && between(a,b) == up
+}
+
+fn main() -> u8 {
+    let mut value = core::hint::black_box::<u64>(1);
+    let mut i=0usize;
+    while i < 131072 {
+        value=core::intrinsics::wrapping_add(core::intrinsics::wrapping_mul(value,6364136223846793005u64),1);
+        let a=core::intrinsics::truncating_cast::<u64,u32>(value);
+        let b=core::intrinsics::truncating_cast::<u64,u32>(value >> 32);
+        let count=(value >> 16) as usize;
+        if !check_unsigned(a,b,count) { return 1; }
+        if !check_signed(core::intrinsics::truncating_cast::<u32,i32>(a),core::intrinsics::truncating_cast::<u32,i32>(b),count) { return 2; }
+        i+=1;
+    }
+    if !check_signed(-2147483648,2147483647,4294967295) { return 3; }
+    if !check_signed(2147483647,-2147483648,18446744073709551615) { return 4; }
+    if !check_unsigned(0,4294967295,18446744073709551615) { return 5; }
+    if !check_unsigned(4294967295,0,0) { return 6; }
+    let (end,n) = forward(core::hint::black_box::<i64>(-9223372036854775808),9223372036854775807,18446744073709551615);
+    if end != 9223372036854775807 || n != 18446744073709551615 { return 7; }
+    let (end2,n2) = backward(core::hint::black_box::<u64>(18446744073709551615),0,18446744073709551615);
+    if end2 != 0 || n2 != 18446744073709551615 { return 8; }
+    let (at,n3) = forward(core::hint::black_box::<usize>(0xffffffff),0x100000001,2);
+    if at != 0x100000001 || n3 != 2 { return 9; }
+    match i32::successor(2147483647,2147483647) { None => {}, Some(_) => { return 10; } }
+    match u32::predecessor(0,0) { None => {}, Some(_) => { return 11; } }
+    match i32::successor(-1,1) { Some(0) => {}, _ => { return 12; } }
+    match u32::predecessor(1,0) { Some(0) => {}, _ => { return 13; } }
+    if i32::greatest() != 2147483647 || !u32::is_before(0,1) { return 14; }
+    37
+}

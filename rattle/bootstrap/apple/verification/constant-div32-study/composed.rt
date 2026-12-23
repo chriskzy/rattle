@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+#[unsafe(no_mangle)] pub extern "C" fn chain4(x:u32,y:u32,z:u32,w:u32)->u32 {
+    let a = (x/3) ^ y;
+    let b = (a/5) ^ z;
+    let c = (b%13) ^ w;
+    (c%17) ^ x
+}
+#[unsafe(no_mangle)] pub extern "C" fn independent4(x:u32,y:u32,z:u32,w:u32)->u32 {
+    (x/3) ^ (y/5) ^ (z%13) ^ (w%17)
+}

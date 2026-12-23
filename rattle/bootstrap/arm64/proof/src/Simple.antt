@@ -53,7 +53,7 @@ from RattleMini.Simple use evaluate, run_intrinsic, simple
 from RattleMini.Statements.Scalars use as_int, computed
 from RattleMini.Words use Command, Word, branch, skip
 from RattleMiniArm64Proof.Invariant use
-    Activation, At, Described, GoalArm64, HasValue, IsDoneBy, IsFrame, IsLaidOut, IsOwed, Ready,
+    Activation, At, Described, GoalArm64, HasValue, IsDoneBy, IsDoneAt, stable_is_done, IsFrame, IsLaidOut, IsOwed, Ready,
     Scope, encoding_in, frame_after_command, frame_fits, frame_pointer, is_ordered, is_temporary,
     is_unreachable, rights_in, stack_pointer, the_frame, the_start
 from RattleMiniArm64Proof.TargetBridge use
@@ -1565,12 +1565,12 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
           (λ changed. next changed h cpu) rv ok code_c cur
           (rw (bind_assoc rval cont rest) at thread) mem frames touched current at
 
-  pub assignment_done : (scope : Scope this) (target : Local) (rv : Rvalue) (command : Command)
+  pub assignment_done_at : (scope : Scope this) (target : Local) (rv : Rvalue) (command : Command)
       → from_operands rv ≡ true
       → simple this.prepared.context this.prepared.plan this.host.places (assign target rv)
         ≡ some command
-      → IsDoneBy this scope (assign target rv) command
-  assignment_done scope target rv command direct compiled goal locals h pc cpu rest ready next cur
+      → IsDoneAt this scope (assign target rv) command
+  assignment_done_at scope target rv command direct compiled goal locals h pc cpu rest ready next cur
         thread memory frames touched current at_pc =
       assumes λ valid.
         let wf : IsWellFormed this.host.setting h.memory cpu.bytes =
@@ -1579,5 +1579,13 @@ mod _ {image_base : ℕ} (this : Activation image_base) where
         let action = Mir.evaluate this.prepared.context locals rv in
         let run =
           by_action scope goal h pc cpu locals target home found command rest ready wf
-            (λ changed. next changed h cpu) rv direct code action refl in
+            (λ changed. next changed h) rv direct code action refl in
         run cur (rw (single_action rv direct action) at thread) memory frames touched current at_pc
+
+  pub assignment_done : (scope : Scope this) (target : Local) (rv : Rvalue) (command : Command)
+      → from_operands rv ≡ true
+      → simple this.prepared.context this.prepared.plan this.host.places (assign target rv)
+        ≡ some command
+      → IsDoneBy this scope (assign target rv) command
+  assignment_done scope target rv command direct compiled =
+      stable_is_done this {statement = assign target rv} (assignment_done_at scope target rv command direct compiled)

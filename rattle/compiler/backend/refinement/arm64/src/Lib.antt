@@ -10,3 +10,15 @@ pub mod Decode
 pub mod Step
 pub mod Processor
 pub mod Memory
+
+pub mod PackedCast
+pub mod ScalarCast
+pub mod HalfWiden
+pub mod SingleWiden
+pub mod DoubleNarrow
+pub mod FpArithmetic
+pub mod FpRoot
+pub mod FpFused
+pub mod FmaChain
+pub mod FpArithmeticState
+pub mod FpArithmeticMir

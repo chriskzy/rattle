@@ -1,0 +1,135 @@
+-- SPDX-License-Identifier: Apache-2.0
+from RattleArm64.FpArithmetic use binary_result, plus, minus, times, divide
+from RattleIeee.Float use binary32, binary64
+from std.Path use refl, ◌≡◌
+
+-- Independent M4 hardware observations, including pre-rounding tininess:
+-- min-normal times the largest number below one rounds to min-normal,
+-- yet UFC+IXC are set. Exact subnormal operations leave FPSR unchanged.
+pub single_min_boundary : binary_result times binary32 0x00800000 0x3f7fffff
+    ≡ record { bits = 0x00800000; raised = 24 }
+single_min_boundary = refl
+pub single_exact_subnormal : binary_result times binary32 0x00800000 0x3f000000
+    ≡ record { bits = 0x00400000; raised = 0 }
+single_exact_subnormal = refl
+pub single_underflow_zero : binary_result times binary32 0x00000001 0x3f000000
+    ≡ record { bits = 0; raised = 24 }
+single_underflow_zero = refl
+pub single_overflow : binary_result times binary32 0x7f7fffff 0x40000000
+    ≡ record { bits = 0x7f800000; raised = 20 }
+single_overflow = refl
+pub single_exact_add_subnormal : binary_result plus binary32 1 1
+    ≡ record { bits = 2; raised = 0 }
+single_exact_add_subnormal = refl
+pub single_qnan_snan : binary_result plus binary32 0x7fc01234 0xff800321
+    ≡ record { bits = 0xffc00321; raised = 1 }
+single_qnan_snan = refl
+pub single_snan_snan : binary_result plus binary32 0xff800321 0x7f800123
+    ≡ record { bits = 0xffc00321; raised = 1 }
+single_snan_snan = refl
+pub single_qnan_qnan : binary_result plus binary32 0xffc00321 0x7fc00123
+    ≡ record { bits = 0xffc00321; raised = 0 }
+single_qnan_qnan = refl
+pub single_sub_nan_sign : binary_result minus binary32 0x3f800000 0xffc01234
+    ≡ record { bits = 0xffc01234; raised = 0 }
+single_sub_nan_sign = refl
+pub single_sub_snan_sign : binary_result minus binary32 0x7fc01234 0xff800321
+    ≡ record { bits = 0xffc00321; raised = 1 }
+single_sub_snan_sign = refl
+pub single_invalid_mul : binary_result times binary32 0x7f800000 0
+    ≡ record { bits = 0x7fc00000; raised = 1 }
+single_invalid_mul = refl
+pub single_invalid_add : binary_result plus binary32 0x7f800000 0xff800000
+    ≡ record { bits = 0x7fc00000; raised = 1 }
+single_invalid_add = refl
+pub single_invalid_sub : binary_result minus binary32 0x7f800000 0x7f800000
+    ≡ record { bits = 0x7fc00000; raised = 1 }
+single_invalid_sub = refl
+pub single_tie : binary_result plus binary32 0x3f800000 0x33800000
+    ≡ record { bits = 0x3f800000; raised = 16 }
+single_tie = refl
+pub single_exact_zero : binary_result minus binary32 0x3f800000 0x3f800000
+    ≡ record { bits = 0; raised = 0 }
+single_exact_zero = refl
+pub single_negative_zero : binary_result plus binary32 0x80000000 0x80000000
+    ≡ record { bits = 0x80000000; raised = 0 }
+single_negative_zero = refl
+
+pub double_min_boundary : binary_result times binary64 0x0010000000000000 0x3fefffffffffffff
+    ≡ record { bits = 0x0010000000000000; raised = 24 }
+double_min_boundary = refl
+pub double_exact_subnormal : binary_result times binary64 0x0010000000000000 0x3fe0000000000000
+    ≡ record { bits = 0x0008000000000000; raised = 0 }
+double_exact_subnormal = refl
+pub double_underflow_zero : binary_result times binary64 1 0x3fe0000000000000
+    ≡ record { bits = 0; raised = 24 }
+double_underflow_zero = refl
+pub double_overflow : binary_result times binary64 0x7fefffffffffffff 0x4000000000000000
+    ≡ record { bits = 0x7ff0000000000000; raised = 20 }
+double_overflow = refl
+pub double_snan_priority : binary_result minus binary64 0x7ff8000000000123 0xfff0000000000321
+    ≡ record { bits = 0xfff8000000000321; raised = 1 }
+double_snan_priority = refl
+pub double_qnan_first : binary_result times binary64 0xfff8000000000321 0x7ff8000000000123
+    ≡ record { bits = 0xfff8000000000321; raised = 0 }
+double_qnan_first = refl
+pub double_tie : binary_result plus binary64 0x3ff0000000000000 0x3ca0000000000000
+    ≡ record { bits = 0x3ff0000000000000; raised = 16 }
+double_tie = refl
+pub double_exact_add_subnormal : binary_result plus binary64 1 1
+    ≡ record { bits = 2; raised = 0 }
+double_exact_add_subnormal = refl
+pub double_exact_zero : binary_result minus binary64 0x3ff0000000000000 0x3ff0000000000000
+    ≡ record { bits = 0; raised = 0 }
+double_exact_zero = refl
+pub double_negative_zero : binary_result plus binary64 0x8000000000000000 0x8000000000000000
+    ≡ record { bits = 0x8000000000000000; raised = 0 }
+double_negative_zero = refl
+pub p32_divide_zero : binary_result divide binary32 0x3f800000 0x80000000
+    ≡ record { bits = 0xff800000; raised = 2 }
+p32_divide_zero = refl
+pub p32_zero_zero : binary_result divide binary32 0x0 0x0
+    ≡ record { bits = 0x7fc00000; raised = 1 }
+p32_zero_zero = refl
+pub p32_infinite_zero : binary_result divide binary32 0x7f800000 0x80000000
+    ≡ record { bits = 0xff800000; raised = 0 }
+p32_infinite_zero = refl
+pub p32_zero_inf : binary_result divide binary32 0x80000000 0x7f800000
+    ≡ record { bits = 0x80000000; raised = 0 }
+p32_zero_inf = refl
+pub p32_exact_tiny : binary_result divide binary32 0x800000 0x40000000
+    ≡ record { bits = 0x400000; raised = 0 }
+p32_exact_tiny = refl
+pub p32_inexact_tiny : binary_result divide binary32 0x1 0x40000000
+    ≡ record { bits = 0x0; raised = 24 }
+p32_inexact_tiny = refl
+pub p32_overflow : binary_result divide binary32 0x7f7fffff 0x3f000000
+    ≡ record { bits = 0x7f800000; raised = 20 }
+p32_overflow = refl
+pub p32_inexact : binary_result divide binary32 0x3f800000 0x40400000
+    ≡ record { bits = 0x3eaaaaab; raised = 16 }
+p32_inexact = refl
+pub p64_divide_zero : binary_result divide binary64 0x3ff0000000000000 0x8000000000000000
+    ≡ record { bits = 0xfff0000000000000; raised = 2 }
+p64_divide_zero = refl
+pub p64_zero_zero : binary_result divide binary64 0x0 0x0
+    ≡ record { bits = 0x7ff8000000000000; raised = 1 }
+p64_zero_zero = refl
+pub p64_infinite_zero : binary_result divide binary64 0x7ff0000000000000 0x8000000000000000
+    ≡ record { bits = 0xfff0000000000000; raised = 0 }
+p64_infinite_zero = refl
+pub p64_zero_inf : binary_result divide binary64 0x8000000000000000 0x7ff0000000000000
+    ≡ record { bits = 0x8000000000000000; raised = 0 }
+p64_zero_inf = refl
+pub p64_exact_tiny : binary_result divide binary64 0x10000000000000 0x4000000000000000
+    ≡ record { bits = 0x8000000000000; raised = 0 }
+p64_exact_tiny = refl
+pub p64_inexact_tiny : binary_result divide binary64 0x1 0x4000000000000000
+    ≡ record { bits = 0x0; raised = 24 }
+p64_inexact_tiny = refl
+pub p64_overflow : binary_result divide binary64 0x7fefffffffffffff 0x3fe0000000000000
+    ≡ record { bits = 0x7ff0000000000000; raised = 20 }
+p64_overflow = refl
+pub p64_inexact : binary_result divide binary64 0x3ff0000000000000 0x4008000000000000
+    ≡ record { bits = 0x3fd5555555555555; raised = 16 }
+p64_inexact = refl

@@ -1,0 +1,62 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ, ◌<◌, ◌+◌, ◌*◌, ◌^◌, ◌%◌
+use RattleApple.Arm64 as A64
+use RattleApple.Scalar as S
+from RattleApple.Word use k_int
+from RattleLanguage.Syntax use u32, u64, i32
+from std.Bool use Bool, false, true
+from std.Option use some, none
+from std.List use List, ◌++◌
+from std.Path use ◌≡◌, refl
+
+-- Every eligible MADD encoding decodes to modulo-width integer arithmetic.
+pub madd_decode_sound : (wide : Bool) (dest left right acc : ℕ)
+    → dest < 16 → left < 31 → right < 31 → acc < 31
+    → A64.decode_madd wide (0x1b000000 + right * 65536 + acc * 1024 + left * 32 + dest)
+        ≡ some (A64.write wide dest λ x. x acc + x left * x right % 2 ^ A64.bits_of wide)
+madd_decode_sound false dest left right acc d l r a = grind_qf only (d,l,r,a)
+madd_decode_sound true dest left right acc d l r a = grind_qf only (d,l,r,a)
+
+abbrev direct : List ℕ
+direct = A64.mul_op false 3 0 1 ++ A64.add_op false 0 2 3 ++ A64.ret
+pub direct_fused : S.fuse_export_madd (some (k_int u32)) direct ≡ A64.madd_op false 0 0 1 2 ++ A64.ret
+direct_fused = refl
+
+abbrev moved : List ℕ
+moved = A64.mul_op true 3 0 1 ++ A64.add_op true 4 3 2 ++ A64.move true 0 4 ++ A64.ret
+pub reverse_fused : S.fuse_export_madd (some (k_int u64)) moved ≡ A64.madd_op true 0 0 1 2 ++ A64.ret
+reverse_fused = refl
+
+abbrev subtract : List ℕ
+subtract = A64.mul_op false 3 0 1 ++ A64.sub_op false 0 2 3 ++ A64.ret
+pub subtract_fused : S.fuse_export_madd (some (k_int u32)) subtract ≡ A64.msub_op false 0 0 1 2 ++ A64.ret
+subtract_fused = refl
+
+abbrev duplicate : List ℕ
+duplicate = A64.mul_op false 3 0 1 ++ A64.add_op false 0 3 3 ++ A64.ret
+pub duplicate_kept : S.fuse_export_madd (some (k_int u32)) duplicate ≡ duplicate
+duplicate_kept = refl
+
+abbrev wrong_sub : List ℕ
+wrong_sub = A64.mul_op false 3 0 1 ++ A64.sub_op false 0 3 2 ++ A64.ret
+pub wrong_sub_kept : S.fuse_export_madd (some (k_int u32)) wrong_sub ≡ wrong_sub
+wrong_sub_kept = refl
+
+pub signed_kept : S.fuse_export_madd (some (k_int i32)) direct ≡ direct
+signed_kept = refl
+
+pub width_kept : S.fuse_export_madd (some (k_int u64)) direct ≡ direct
+width_kept = refl
+
+pub none_kept : S.fuse_export_madd none direct ≡ direct
+none_kept = refl
+
+abbrev wrong_move : List ℕ
+wrong_move = A64.mul_op false 3 0 1 ++ A64.add_op false 4 2 3 ++ A64.move false 0 5 ++ A64.ret
+pub wrong_move_kept : S.fuse_export_madd (some (k_int u32)) wrong_move ≡ wrong_move
+wrong_move_kept = refl
+
+abbrev save_reg : List ℕ
+save_reg = A64.mul_op false 16 0 1 ++ A64.add_op false 0 2 16 ++ A64.ret
+pub callee_saved_kept : S.fuse_export_madd (some (k_int u32)) save_reg ≡ save_reg
+callee_saved_kept = refl

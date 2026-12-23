@@ -65,6 +65,7 @@ mod _ (link : Loaded) (bytes : ℕ → ℕ) where
         × (s.x 22 ≡ base link)
         × (s.x 27 ≡ link.launch.sp_init - stack_size)
         × WordsWellFormed s
+        × (s.fpcr ≡ r.fpcr)
         × Reachable (At r) (At s))
       ⊎ (¬ (StackRoom (file link) link.launch)
           × (s : Registers) × Reachable (At r) (record (At s) { ended = some overflowed }))
@@ -93,11 +94,12 @@ mod _ (link : Loaded) (bytes : ℕ → ℕ) where
           × (s.x 23 ≡ r.x 23)
           × (s.x 24 ≡ r.x 24)
           × WordsWellFormed s
+          × (s.fpcr ≡ r.fpcr)
           × Reachable (At r) (At s)
     query idx name q fits enabled named found small pc r code here stack image arg wf =
         let ok : visible (file link) link.launch (boot p bytes) idx =
           λ i inside. (same _ (omega only (fits, inside)), refl) in
-        let (t, width, target, ret, sp, x0, x22, x23, x24, words, called) =
+        let (t, width, target, ret, sp, x0, x22, x23, x24, words, fpcr, called) =
           dispatch (file link) link.launch link.dest sizes (calls_made link.hints) link.valid refl
             refl refl (boot p bytes) active refl idx name (sym_pthread q)
             (grind_qf only (link.valid, fits)) enabled named found refl ok pc r code here image in
@@ -116,7 +118,7 @@ mod _ (link : Loaded) (bytes : ℕ → ℕ) where
                 result = omega only small;
               })) in
         (s, width, refl, sp ∙ stack, omega only small, x22 ∙ image, x23, x24,
-          (λ i inside. grind_qf only (words i (wf.0 i inside)), rw sp wf.1),
+          (λ i inside. grind_qf only (words i (wf.0 i inside)), rw sp wf.1), fpcr,
           continue_from called (step_then done stays))
 
     finish : (pc bottom extent : ℕ) (r v : Registers)
@@ -133,11 +135,12 @@ mod _ (link : Loaded) (bytes : ℕ → ℕ) where
         → v.x 24 ≡ bottom + extent
         → v.x 0 ≡ extent
         → WordsWellFormed v
+        → v.fpcr ≡ r.fpcr
         → Reachable (At r) (At v)
         → Checked pc r
     unfolding emit add_imm mov64 sub_imm RattleMini.Code.◌++◌ RattleMini.Code.parts_of
         RattleMini.Code.before RattleMini.Code.nothing
-    finish pc bottom extent r v matches stack_range tail low at3 sp3 base3 stored len wf3 queries =
+    finish pc bottom extent r v matches stack_range tail low at3 sp3 base3 stored len wf3 fpcr queries =
         let l = link.launch in
         let f = file link in
         let one = single link.dest f l link.valid refl (boot p bytes) active in
@@ -188,7 +191,7 @@ mod _ (link : Loaded) (bytes : ℕ → ℕ) where
                 (λ w enc. rw (← some-injective _ w enc) (omega, refl)) refl
                 (grind_qf only (fits, stack_range, low)) refl stays in
             inl (grind_qf only (matches, fits), s, refl, sp3, base3, omega only stack_range,
-              (λ i inside. grind_qf only (wf3.0 i inside), wf3.1), continue_from before taken))
+              (λ i inside. grind_qf only (wf3.0 i inside), wf3.1), fpcr, continue_from before taken))
           λ short.
             let s = record v5 { pc = pc + 120 } in
             let trap_at = moved_arm64 {other = pc + 120} (omega only) overflow in
@@ -235,7 +238,7 @@ mod _ (link : Loaded) (bytes : ℕ → ℕ) where
         let (keep, d) = split_arm64 (mov_reg 24 0) _ refl c in
         let (restore, e) = split_arm64 (mov_reg 0 23) _ refl d in
         let (get_size, tail) = split_arm64 (via sizes 10) _ (aligned sizes 10) e in
-        let (t, n1, at1, sp1, handle, base1, _, _, wf1, self) =
+        let (t, n1, at1, sp1, handle, base1, _, _, wf1, fpcr1, self) =
           query 8 "_pthread_self" thread_self omega refl refl refl omega pc r get_self here stack
             image refl wf in
         let t1 = advance (write_xzr true 23 env.handle t) in
@@ -245,7 +248,7 @@ mod _ (link : Loaded) (bytes : ℕ → ℕ) where
             (moved_arm64 (omega only n1) save)
             (λ w enc. rw (← some-injective _ w enc) (omega, refl)) at1
             (grind_qf only (handle, bit_or-bitwise 0 (t.x 0))) refl stays in
-        let (u, n2, at2, sp2, addr, base2, saved, _, wf2, address) =
+        let (u, n2, at2, sp2, addr, base2, saved, _, wf2, fpcr2, address) =
           query 9 "_pthread_get_stackaddr_np" stack_addr omega refl refl refl
             (omega only stack_range) (pc + 32) t1 (moved_arm64 (omega only n1) get_top)
             (omega only (at1, n1, ends_low_arm64 get_top)) sp1 base1 (grind_qf only handle)
@@ -262,7 +265,7 @@ mod _ (link : Loaded) (bytes : ℕ → ℕ) where
               (moved_arm64 (omega only (n1, n2)) restore)
               (λ w enc. rw (← some-injective _ w enc) (omega, refl)) (omega only (at2, high))
               (grind_qf only (saved, bit_or-bitwise 0 (u.x 23))) refl stays) in
-        let (v, n3, at3, sp3, len, base3, _, retained, wf3, extent) =
+        let (v, n3, at3, sp3, len, base3, _, retained, wf3, fpcr3, extent) =
           query 10 "_pthread_get_stacksize_np" stack_extent omega refl refl refl
             (omega only stack_range) (pc + 68) u2 (moved_arm64 (omega only (n1, n2)) get_size)
             (omega only (at2, high)) sp2 base2 refl
@@ -277,4 +280,4 @@ mod _ (link : Loaded) (bytes : ℕ → ℕ) where
           finish pc bottom env.stack.size r v refl
             (stack_range.0, stack_range.1, stack_range.2, stack_range.4)
             (moved_arm64 (omega only (n1, n2, n3)) tail) low (omega only at3) sp3 base3 stored len
-            wf3 queries)
+            wf3 (fpcr3 ∙ fpcr2 ∙ fpcr1) queries)

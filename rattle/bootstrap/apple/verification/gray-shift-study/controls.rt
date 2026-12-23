@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+#[unsafe(no_mangle)] pub extern "C" fn x32l(a:u32,b:u32)->u32 {a^(b<<7i32)}
+#[unsafe(no_mangle)] pub extern "C" fn x32r(a:u32,b:u32)->u32 {a^(b>>19i32)}
+#[unsafe(no_mangle)] pub extern "C" fn x64l(a:u64,b:u64)->u64 {a^(b<<35i32)}
+#[unsafe(no_mangle)] pub extern "C" fn x64r(a:u64,b:u64)->u64 {a^(b>>47i32)}
+#[unsafe(no_mangle)] pub extern "C" fn live(a:u64,b:u64)->u64 {let x=b>>17i32; let y=a^x; core::intrinsics::wrapping_add::<u64>(y,x)}

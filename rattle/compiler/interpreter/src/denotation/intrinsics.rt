@@ -198,6 +198,7 @@ impl Evaluator<'_> {
             Intrinsic::Fence | Intrinsic::Wait | Intrinsic::Wake => {
                 Ok(self.world.on_threads(name, &operands)?)
             }
+            Intrinsic::FileMapReadonlyRequest => return Err(Outcome::Faulted(Fault::InvalidOperands)),
             Intrinsic::SystemCall(call) => Ok(Value::Int(
                 IntTy::I64,
                 self.world.system_call(call.name(), &operands)?,

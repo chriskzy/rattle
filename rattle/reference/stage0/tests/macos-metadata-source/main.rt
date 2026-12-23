@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: Apache-2.0
+use core::darwin;
+
+fn main() -> u8 {
+    let dir = b"fixture\0";
+    let old = b"original\0";
+    let new = b"renamed\0";
+    let final_name = b"fixture/final\0";
+    let renamed_path = b"fixture/renamed\0";
+    let alias = b"fixture/alias\0";
+    let child = b"child\0";
+    if unsafe { darwin::mkdir(&raw const dir[0], 0x1c0, 8) } != 0 { return 1; }
+    if unsafe { darwin::mkdir(&raw const dir[0], 0x1c0, 8) } != -17 { return 2; }
+    let directory = unsafe { darwin::open(&raw const dir[0], 0x00100000, 0, 8) };
+    if directory < 0 { return 3; }
+    let d = directory as i32;
+    if unsafe { darwin::mkdirat(d, &raw const child[0], 0x1c0, 6) } != 0 { return 4; }
+    if unsafe { darwin::unlinkat(d, &raw const child[0], 0x80, 6) } != 0 { return 5; }
+    let opened = unsafe { darwin::openat(d, &raw const old[0], 0xa02, 0x180, 9) };
+    if opened < 0 { return 6; }
+    let fd = opened as i32;
+    let sample = b"ABCDEF";
+    if unsafe { darwin::write(fd, &raw const sample[0], 6) } != 6 { return 7; }
+    let mut st = [0u64; 18];
+    if unsafe { darwin::fstat(fd, &raw mut st) } != 0 { return 8; }
+    if st[12] != 6 || (st[0] >> 32) & 0xffff != 0x8180 { return 9; }
+    let ino = st[1];
+    if unsafe { darwin::fchmod(fd, 0x1a0) } != 0 { return 10; }
+    if unsafe { darwin::renameat(d, &raw const old[0], d, &raw const new[0], 9, 8) } != 0 { return 11; }
+    if unsafe { darwin::fstatat(d, &raw const old[0], &raw mut st, 0, 9) } != -2 { return 12; }
+    if unsafe { darwin::fstatat(d, &raw const new[0], &raw mut st, 0, 8) } != 0 { return 13; }
+    if st[1] != ino || st[12] != 6 || (st[0] >> 32) & 0xffff != 0x81a0 { return 14; }
+    if unsafe { darwin::stat(&raw const renamed_path[0], &raw mut st, 16) } != 0 { return 15; }
+    if st[1] != ino { return 16; }
+    if unsafe { darwin::rename(&raw const renamed_path[0], &raw const final_name[0], 16, 14) } != 0 { return 17; }
+    let target = b"final\0";
+    if unsafe { darwin::symlink(&raw const target[0], &raw const alias[0], 6, 14) } != 0 { return 18; }
+    if unsafe { darwin::stat(&raw const alias[0], &raw mut st, 14) } != 0 || st[1] != ino { return 19; }
+    if unsafe { darwin::lstat(&raw const alias[0], &raw mut st, 14) } != 0 { return 20; }
+    if (st[0] >> 32) & 0xf000 != 0xa000 || st[12] != 5 || st[1] == ino { return 21; }
+    let relative_alias = b"alias\0";
+    if unsafe { darwin::fstatat(d, &raw const relative_alias[0], &raw mut st, 0x20, 6) } != 0 { return 22; }
+    if (st[0] >> 32) & 0xf000 != 0xa000 { return 23; }
+    if unsafe { darwin::close(fd) } != 0 || unsafe { darwin::close(d) } != 0 { return 24; }
+    if unsafe { darwin::unlink(&raw const alias[0], 14) } != 0 { return 25; }
+    if unsafe { darwin::unlink(&raw const final_name[0], 14) } != 0 { return 26; }
+    if unsafe { darwin::rmdir(&raw const dir[0], 8) } != 0 { return 27; }
+    37
+}

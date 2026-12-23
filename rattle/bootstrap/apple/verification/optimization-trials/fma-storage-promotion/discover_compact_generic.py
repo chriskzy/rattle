@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
+"""Produce exact identity-renaming copy/join witness for AllWhole source."""
+from pathlib import Path
+import re,sys,json
+from collections import Counter
+ROOT=Path(sys.argv[1]).resolve()
+body=(ROOT/"src/Swept.antt").read_text().split("swept ctx = record (propagated ctx) {body = ",1)[1].split("\nabbrev pub dead",1)[0].strip()[:-1]
+used=sorted(set(map(int,re.findall(r"\bM\.(?:assign|copy|with_storage) (\d+)\b",body))))
+mapping={x:i for i,x in enumerate(used)}
+def rename(s):return re.sub(r"(\bM\.(?:assign|copy|with_storage) )(\d+)\b",lambda m:m[1]+str(mapping[int(m[2])]),s)
+
+def balanced(s, start, opening="(", closing=")"):
+    level = 0
+    for j in range(start, len(s)):
+        level += (s[j] == opening) - (s[j] == closing)
+        if level == 0:
+            return s[start:j+1]
+    raise ValueError("unbalanced expression")
+
+def parts(s):
+    assert s[0] == "(" and s[-1] == ")"
+    out = []
+    i = 1
+    while i < len(s)-1:
+        if s[i].isspace():
+            i += 1
+            continue
+        if s[i] == "(":
+            item = balanced(s,i); i += len(item)
+        else:
+            j=i
+            while j<len(s)-1 and not s[j].isspace():
+                j+=1
+            item=s[i:j]; i=j
+        out.append(item)
+    return out
+
+
+reads=Counter(int(x) for x in re.findall(r"\(M.copy (\d+)\)",body))
+assigns=Counter(int(x) for x in re.findall(r"\(M.assign (\d+) ",body))
+dead=set()
+def sameop(op):
+    t=parts(op)
+    if t[0]=="M.copy":
+        assert int(t[1]) not in dead,op
+        return "(same_copy refl)"
+    assert t[0]=="M.constant",op
+    return "(same_constant refl)"
+def sameplace(place):
+    t=parts(place)
+    if t[0]=="M.deref":return f"(same_deref {sameop(t[1])} refl)"
+    if t[0]=="M.field_of":return f"(same_field {sameplace(t[1])})"
+    if t[0]=="M.element_of":return f"(same_element {sameplace(t[1])} {sameop(t[2])})"
+    raise ValueError(t[0])
+def samevalue(value):
+    t=parts(value); tag=t[0]
+    if tag=="M.operand":return f"(same_operand {sameop(t[1])})"
+    if tag=="M.load":return f"(same_load {sameplace(t[1])})"
+    if tag=="M.binary":return f"(same_binary refl {sameop(t[3])} {sameop(t[4])})"
+    if tag=="M.mul_add":return f"(same_mul_add refl {sameop(t[3])} {sameop(t[4])} {sameop(t[5])})"
+    if tag in ["M.bit_cast","M.truncating_cast","M.cast","M.saturating_cast"]:return f"(same_{tag[2:]} refl refl {sameop(t[3])})"
+    if tag=="M.rounding_cast":return f"(same_rounding_cast refl refl {sameop(t[4])})"
+    if tag=="M.unary":return f"(same_unary refl {sameop(t[3])})"
+    if tag=="M.intrinsic":
+        assert parts(t[1])[0]=="M.black_box"
+        ts=parts(t[2]); assert ts[-2:]==["∷","[]"],ts
+        arg="("+" ".join(ts[:-2])+")"
+        return f"(same_intrinsic (same_black_box refl) (next_pair {sameop(arg)} no_pairs))"
+    raise ValueError(value[:100])
+def seq(a,b):return f"(M.seq {a} {b})"
+# Plan pairs first, then prove all reads of every dead temporary are absent.
+def transform(body, depth=0, prove=False):
+    if body=="M.skip":return body,"copy_nothing"
+    tag,stmt,rest=parts(body);assert tag=="M.seq"
+    if stmt=="M.unreachable":
+        st=["M.unreachable"]
+    else:st=parts(stmt)
+    tag=st[0]
+    nr,pr=transform(rest,depth,prove)
+    ns=rename(stmt); sp=""
+    if tag=="M.with_storage":
+        ni,pi=transform(st[3],depth,prove)
+        ns=f"(M.with_storage {mapping[int(st[1])]} {st[2]} {ni})"
+        sp=f"(copy_with_storage refl refl {pi})"
+    elif tag in ["M.block","M.loop"]:
+        ni,pi=transform(st[1],depth+1,prove)
+        ns=f"({tag} {ni})";sp=f"(copy_{tag[2:]} {pi})"
+    elif tag=="M.cond":
+        a,pa=transform(st[2],depth,prove);b,pb=transform(st[3],depth,prove)
+        ns=f"(M.cond {rename(st[1])} {a} {b})"
+        if prove:sp=f"(copy_cond {sameop(st[1])} {pa} {pb})"
+    elif tag=="M.assign":
+        if prove:sp=f"(copy_assign refl {samevalue(st[2])})"
+    elif tag=="M.store":
+        if prove:sp=f"(copy_store {sameplace(st[1])} {sameop(st[2])})"
+    elif tag=="M.exit":sp="(copy_exit omega)"
+    elif tag=="M.return":
+        if prove:sp=f"(copy_return refl {sameop(st[1])})"
+    elif tag=="M.unreachable":sp="copy_unreachable"
+    else:raise ValueError(tag)
+    return seq(ns,nr),f"(copy_next (refl,refl) {sp} {pr})" if prove else ""
+transform(body)
+new,proof=transform(body,prove=True)
+print("compact",len(used))
+proof=proof.replace("(copy_next","\n    (copy_next").replace("(join_assignment","\n    (join_assignment")
+locals=", ".join(map(str,sorted(dead)))
+header="""-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from FmaGenericPromotion.Swept use swept
+from FmaGenericPromotion.CompactLayout use compact_types, rename, mapped
+from Prim.Native.Nat use ℕ
+from RattleDenotation.Context use Context
+from RattleIeee.Float use binary32, binary64
+from RattleDenotation.Program use Program
+from RattleLanguage.Syntax use Function, Local, local_types
+from RattleMirOptimizer.Operands use with_body
+from RattleMirOptimizer.Copying use Host, Guest, CopiesAt, Copies, Starts, IsPlaced, host_of, guest_of, to_caller, copy_nothing, copy_next, join_assignment, copy_assign, copy_store, copy_with_storage, copy_block, copy_loop, copy_cond, copy_exit, copy_return, copy_unreachable
+from RattleMirOptimizer.Matching use same_operand, same_load, same_deref, same_field, same_element, same_binary, same_mul_add, same_bit_cast, same_truncating_cast, same_cast, same_saturating_cast, same_rounding_cast, same_unary, same_intrinsic, same_black_box, next_pair, no_pairs
+from RattleMirOptimizer.Renaming use same_copy, same_constant
+from RattleLanguage.Options use any
+from native.Bool use eqb
+from std.List use [], ◌∷◌
+from std.Bool use false
+from std.Option use none, some
+from std.Path use refl, ◌≡◌
+use RattleLanguage.Syntax as M
+
+"""
+output=header+f"""abbrev pub compact : Context → Function
+compact ctx = record (swept ctx) {{variables = compact_types; body = {new}}}
+
+mod _ (ctx : Context) (program : Program) (same_declarations : program.declarations ≡ ctx.declarations) where
+  abbrev host : Host
+  host = host_of program (λ _. none) (compact ctx) ctx.environment
+  abbrev guest : Guest
+  guest = guest_of (swept ctx) ctx.environment rename (λ _. false) 0 to_caller
+
+  pub all_copies : Copies host guest 0 (swept ctx).body (compact ctx).body
+  all_copies = {proof}
+
+  pub placed : IsPlaced host guest
+  placed = record {{
+    in_range = λ x y _. omega;
+    apart = λ x z y a b. let (_,_,_,pa) = mapped x y a in let (_,_,_,pb) = mapped z y b in grind_qf only (pa,pb);
+    typed = λ x y _ same. let (_,old,new,_) = mapped x y same in rw (old,new) refl;
+  }}
+
+  pub copies : Starts program.declarations (swept ctx) [] ctx.environment
+    → Starts program.declarations (compact ctx) [] ctx.environment
+    → CopiesAt program (λ _. none) (swept ctx) [] (compact ctx) []
+  copies starts_old starts_new = record {{
+    old_terms = ctx.environment;
+    new_terms = ctx.environment;
+    local = rename;
+    is_dead = λ _. false;
+    old_starts = starts_old;
+    new_starts = starts_new;
+    keeps_parameters = λ _ never. absurd (omega only never);
+    parts = (no_pairs, refl, placed, all_copies);
+  }}
+"""
+(ROOT/"src/Compact.antt").write_text("\n".join(line.rstrip() for line in output.splitlines())+"\n")

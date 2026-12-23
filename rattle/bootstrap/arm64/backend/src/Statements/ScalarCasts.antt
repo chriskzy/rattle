@@ -1,0 +1,133 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Candidate lowering for a strict scalar integer→binary32/binary64 assignment.
+from Prim.Native.Nat use ℕ, ◌+◌
+from RattleArm64.Syntax use Instr, AtomicSize, load_store, a4, a8, load_u, load_store_simd, unsigned_off, fp_from_int
+from RattleIeee.Float use Format, binary32, binary64
+from RattleArm64.ScalarCast use source_ty
+from RattleLanguage.Value use eqb_IntTy, eqb_Format
+from RattleLanguage.Proofs.Value use eq_of_eqb_IntTy
+from RattleLanguage.Options use bind, only_if, ◌>>=◌
+from RattleLanguage.Proofs.Options use bind_found, only_if_found
+from std.Path use ◌≡◌, refl, ap
+from RattleLanguage.Syntax use Local, Statement, Ty, i32, u32, i64, u64, strict, copy, assign, rounding_cast
+from RattleLanguage.Types use Concrete, scalar
+from RattleMini.Frames use Plan, Home
+from RattleMiniArm64.Code use Code, emit, ◌++◌
+from native.Bool use eqb, leb
+from std.Bool use Bool, true, false, cond, not, ◌&&◌, ◌||◌
+from std.Option use Option, some, none
+
+from RattleMiniArm64.Statements.PackedCasts use PackedCastPlan, frame_address_code
+
+abbrev pub input_bytes : Bool → ℕ
+input_bytes wide = cond wide 8 4
+abbrev pub output_bytes : Format → ℕ
+output_bytes binary32 = 4
+output_bytes binary64 = 8
+abbrev pub scalar_source_ty : Bool → Bool → Concrete
+scalar_source_ty wide signed = scalar (Ty.int (source_ty wide signed))
+
+pub record ScalarCastPlan : Type 0 where
+  pub wide : Bool
+  pub signed : Bool
+  pub format : Format
+  pub source_depth : ℕ
+  pub target_depth : ℕ
+abbrev pub as_packed : ScalarCastPlan → PackedCastPlan
+as_packed plan = record { signed = plan.signed; source_depth = plan.source_depth; target_depth = plan.target_depth }
+
+abbrev pub source_type : Bool → Bool → Home → Bool
+source_type wide signed (record {type = scalar (Ty.int own); ..}) = eqb_IntTy own (source_ty wide signed)
+source_type _ _ _ = false
+abbrev pub target_type : Format → Home → Bool
+target_type fmt (record {type = scalar (Ty.float own); ..}) = eqb_Format own fmt
+target_type _ _ = false
+
+abbrev pub valid_homes : Plan → Bool → Bool → Format → (src dst : Local) → Home → Home → Bool
+valid_homes plan wide signed fmt src dst input output =
+    (source_type wide signed input && target_type fmt output)
+    && (eqb input.size (input_bytes wide) && eqb output.size (output_bytes fmt))
+    && (leb (input_bytes wide) input.depth && leb input.depth plan.size
+      && leb (output_bytes fmt) output.depth && leb output.depth plan.size)
+    && (not (eqb src dst) && (leb (input.depth + output_bytes fmt) output.depth || leb (output.depth + input_bytes wide) input.depth))
+
+abbrev planned : Bool → Bool → Format → Home → Home → ScalarCastPlan
+planned wide signed fmt input output = record { wide = wide; signed = signed; format = fmt; source_depth = input.depth; target_depth = output.depth }
+
+abbrev pub plan_cast : Plan → Bool → Bool → Format → (src dst : Local) → Option ScalarCastPlan
+plan_cast plan wide signed fmt src dst = do
+  input ← plan.home src
+  output ← plan.home dst
+  only_if (valid_homes plan wide signed fmt src dst input output) (planned wide signed fmt input output)
+
+-- Any accepted plan is tied to these actual homes, not merely their types.
+pub plan_cast_sound : (plan : Plan) (wide signed : Bool) (fmt : Format) (src dst : Local) (candidate : ScalarCastPlan)
+    → plan_cast plan wide signed fmt src dst ≡ some candidate
+    → (input output : Home)
+      × (plan.home src ≡ some input)
+      × (plan.home dst ≡ some output)
+      × (valid_homes plan wide signed fmt src dst input output ≡ true)
+      × (planned wide signed fmt input output ≡ candidate)
+plan_cast_sound plan wide signed fmt src dst candidate accepted =
+    let (input, input_found, more) =
+      bind_found (plan.home src)
+        (λ input. bind (plan.home dst) λ output.
+          only_if (valid_homes plan wide signed fmt src dst input output) (planned wide signed fmt input output)) accepted in
+    let (output, output_found, last) = bind_found (plan.home dst)
+          (λ output. only_if (valid_homes plan wide signed fmt src dst input output) (planned wide signed fmt input output)) more in
+    let (valid, same) = only_if_found (valid_homes plan wide signed fmt src dst input output)
+        (planned wide signed fmt input output) last in
+    (input, output, input_found, output_found, valid, same)
+
+abbrev pub recognize : Plan → Statement → Option ScalarCastPlan
+recognize plan (assign dst (rounding_cast strict (Ty.int i32) (Ty.float fmt) (copy src))) = plan_cast plan false true fmt src dst
+recognize plan (assign dst (rounding_cast strict (Ty.int u32) (Ty.float fmt) (copy src))) = plan_cast plan false false fmt src dst
+recognize plan (assign dst (rounding_cast strict (Ty.int i64) (Ty.float fmt) (copy src))) = plan_cast plan true true fmt src dst
+recognize plan (assign dst (rounding_cast strict (Ty.int u64) (Ty.float fmt) (copy src))) = plan_cast plan true false fmt src dst
+recognize _ _ = none
+
+abbrev pub load_i : Bool → Instr
+load_i wide = load_store (cond wide a8 a4) load_u (unsigned_off 0) 0 0
+abbrev pub store_i : Format → Instr
+store_i fmt = load_store_simd (output_bytes fmt) false (unsigned_off 0) 1 0
+abbrev pub cast_i : Bool → Bool → Format → Instr
+cast_i wide signed fmt = fp_from_int wide signed fmt 0 0
+
+abbrev pub scalar_data_code : Bool → Bool → Format → Code
+scalar_data_code wide signed fmt =
+    emit (load_i wide) ++ (emit (cast_i wide signed fmt) ++ emit (store_i fmt))
+abbrev pub scalar_code : ScalarCastPlan → Code
+scalar_code plan = frame_address_code (as_packed plan) ++ scalar_data_code plan.wide plan.signed plan.format
+
+pub source_type_sound : (wide signed : Bool) (home : Home)
+    → source_type wide signed home ≡ true
+    → home.type ≡ scalar_source_ty wide signed
+source_type_sound wide signed (record {type = scalar (Ty.int own); ..}) accepted =
+    ap (λ t. scalar (Ty.int t)) (eq_of_eqb_IntTy own (source_ty wide signed) accepted)
+source_type_sound _ _ _ never = absurd (cc only never)
+
+pub target_type_sound : (fmt : Format) (home : Home)
+    → target_type fmt home ≡ true → home.type ≡ scalar (Ty.float fmt)
+target_type_sound binary32 (record {type = scalar (Ty.float binary32); ..}) _ = refl
+target_type_sound binary64 (record {type = scalar (Ty.float binary64); ..}) _ = refl
+target_type_sound _ _ never = absurd (cc only never)
+
+abbrev pub scalar_statement : Bool → Bool → Format → Local → Local → Statement
+scalar_statement wide signed fmt src dst = assign dst (rounding_cast strict (Ty.int (source_ty wide signed)) (Ty.float fmt) (copy src))
+
+pub recognize_sound : (plan : Plan) (stmt : Statement) (candidate : ScalarCastPlan)
+    → recognize plan stmt ≡ some candidate
+    → (wide signed : Bool) × (fmt : Format) × (src dst : Local)
+      × (stmt ≡ scalar_statement wide signed fmt src dst)
+      × (plan_cast plan wide signed fmt src dst ≡ some candidate)
+recognize_sound plan (assign dst (rounding_cast strict (Ty.int i32) (Ty.float fmt) (copy src))) candidate accepted =
+    (false, true, fmt, src, dst, refl, accepted)
+recognize_sound plan (assign dst (rounding_cast strict (Ty.int u32) (Ty.float fmt) (copy src))) candidate accepted =
+    (false, false, fmt, src, dst, refl, accepted)
+recognize_sound plan (assign dst (rounding_cast strict (Ty.int i64) (Ty.float fmt) (copy src))) candidate accepted =
+    (true, true, fmt, src, dst, refl, accepted)
+recognize_sound plan (assign dst (rounding_cast strict (Ty.int u64) (Ty.float fmt) (copy src))) candidate accepted =
+    (true, false, fmt, src, dst, refl, accepted)
+recognize_sound _ _ _ never = absurd (cc only never)

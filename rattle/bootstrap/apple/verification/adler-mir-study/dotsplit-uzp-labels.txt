@@ -1,0 +1,12 @@
+dotsplit32-uzp-0-t.dylib
+dotsplit32-uzp-0-tp.dylib
+dotsplit32-uzp-0-tpw.dylib
+dotsplit32-uzp-0-tw.dylib
+dotsplit32-uzp-0-w.dylib
+dotsplit32-uzp-1-t.dylib
+dotsplit32-uzp-1-tp.dylib
+dotsplit32-uzp-1-tpw.dylib
+dotsplit32-uzp-1-tw.dylib
+dotsplit32-uzp-1-w.dylib
+Rust32tbl
+Rust40

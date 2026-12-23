@@ -1,0 +1,167 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use AdlerResidencyStudy as M
+use AdlerMirStudy.GroupMath as G
+use AdlerMirStudy.PackedFour as F
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, ◌<◌, ◌≤◌
+from native.Nat use add-mod-mod, mod-add-mod, mod-mod, mod-lt, mod-eq_of_lt, mul-mod-mod
+from std.Path use refl, ap, sym, ◌∙◌, ◌≡◌
+
+abbrev m32 : ℕ
+m32 = 2 ^ 32
+abbrev pub reverse : ℕ → ℕ
+reverse s = (634785765 + s * 4276115653) % m32
+abbrev pub window : ℕ → F.Four
+window s = record {x = reverse (reverse (reverse s)); y = reverse (reverse s); z = reverse s; w = s % m32}
+pub window_bound : (s : ℕ) → F.bound (window s)
+window_bound s = (omega,omega,omega,omega)
+pub forward_reverse : (s : ℕ) → G.jump1 (reverse s) ≡ s % m32
+forward_reverse s =
+ let exact : 1013904223 + (634785765 + s * 4276115653) * 1664525 ≡ s + (246013 + s * 1657219) * m32 = omega in
+ G.unwrap_affine 1013904223 (634785765 + s * 4276115653) 1664525
+ ∙ ap (λ t. t % m32) exact
+ ∙ native.Nat.add-mul-mod_self_right _ _ m32
+pub reverse_forward : (s : ℕ) → reverse (G.jump1 s) ≡ s % m32
+reverse_forward s =
+ let exact : 634785765 + (1013904223 + s * 1664525) * 4276115653 ≡ s + (1009453954 + s * 1657219) * m32 = omega in
+ G.unwrap_affine 634785765 (1013904223 + s * 1664525) 4276115653
+ ∙ ap (λ t. t % m32) exact
+ ∙ native.Nat.add-mul-mod_self_right _ _ m32
+pub jump1_mod : (s : ℕ) → G.jump1 (s % m32) ≡ G.jump1 s
+jump1_mod s = G.unwrap_affine 1013904223 s 1664525
+pub jump4_mod : (s : ℕ) → G.jump4 (s % m32) ≡ G.jump4 s
+jump4_mod s = G.unwrap_affine 0xaaf95334 s 0x0979e791
+pub reverse_mod : (s : ℕ) → reverse (s % m32) ≡ reverse s
+reverse_mod s = G.unwrap_affine 634785765 s 4276115653
+pub repeat3_exact : (s : ℕ) → G.jump1 (G.jump1 (G.jump1 s)) ≡ G.jump3 s
+repeat3_exact s = ap G.jump1 (G.second_jump s) ∙ G.third_jump s
+pub repeat4_exact : (s : ℕ) → G.jump1 (G.jump1 (G.jump1 (G.jump1 s))) ≡ G.jump4 s
+repeat4_exact s = ap G.jump1 (repeat3_exact s) ∙ G.fourth_jump s
+
+pub j4rev1 : (s : ℕ) → G.jump4 (reverse s) ≡ G.jump3 s
+j4rev1 s =
+ sym (repeat4_exact (reverse s))
+ ∙ ap (λ t. G.jump1 (G.jump1 (G.jump1 t))) (forward_reverse s)
+ ∙ ap (λ t. G.jump1 (G.jump1 t)) (jump1_mod s)
+ ∙ repeat3_exact s
+pub j4rev2 : (s : ℕ) → G.jump4 (reverse (reverse s)) ≡ G.jump2 s
+j4rev2 s =
+ j4rev1 (reverse s) ∙ sym (repeat3_exact (reverse s))
+ ∙ ap (λ t. G.jump1 (G.jump1 t)) (forward_reverse s)
+ ∙ ap G.jump1 (jump1_mod s) ∙ G.second_jump s
+pub j4rev3 : (s : ℕ) → G.jump4 (reverse (reverse (reverse s))) ≡ G.jump1 s
+j4rev3 s =
+ j4rev2 (reverse s) ∙ sym (G.second_jump (reverse s))
+ ∙ ap G.jump1 (forward_reverse s) ∙ jump1_mod s
+
+pub revj4 : (s : ℕ) → reverse (G.jump4 s) ≡ G.jump3 s
+revj4 s = ap reverse (sym (G.fourth_jump s))
+ ∙ reverse_forward (G.jump3 s) ∙ mod-mod _ _
+pub revj3 : (s : ℕ) → reverse (G.jump3 s) ≡ G.jump2 s
+revj3 s = ap reverse (sym (G.third_jump s))
+ ∙ reverse_forward (G.jump2 s) ∙ mod-mod _ _
+pub revj2 : (s : ℕ) → reverse (G.jump2 s) ≡ G.jump1 s
+revj2 s = ap reverse (sym (G.second_jump s))
+ ∙ reverse_forward (G.jump1 s) ∙ mod-mod _ _
+
+abbrev pub forward_four : ℕ → F.Four
+forward_four s = record {x = G.jump1 s; y = G.jump2 s; z = G.jump3 s; w = G.jump4 s}
+pub window_after : (s : ℕ) → window (G.jump4 s) ≡ forward_four s
+window_after s = simp (revj4 s,revj3 s,revj2 s,mod-mod) refl
+abbrev pub advance_lanes : F.Four → F.Four
+advance_lanes x = F.map (λ t. 0xaaf95334 + t * 0x0979e791) x
+pub advance_exact : (s : ℕ) → advance_lanes (window s) ≡ forward_four s
+advance_exact s =
+ let x = j4rev3 s in let y = j4rev2 s in let z = j4rev1 s in let w = jump4_mod s in
+ ap (λ t. record (advance_lanes (window s)) {x = t}) x
+ ∙ ap (λ t. record (advance_lanes (window s)) {x = G.jump1 s;y = t}) y
+ ∙ ap (λ t. record (advance_lanes (window s)) {x = G.jump1 s;y = G.jump2 s;z = t}) z
+ ∙ ap (λ t. record (forward_four s) {w = t}) w
+
+abbrev pub bytes_of : F.Four → F.Four
+bytes_of x = F.map (λ t. t / 2 ^ 24) x
+pub bytes_bound : (x : F.Four) → F.bound (bytes_of x)
+bytes_bound x = F.map_bound (λ t. t / 2 ^ 24) x
+pub bytes_exact : (x : F.Four) → F.bound x →
+ bytes_of x ≡ record {x = x.x / 2 ^ 24;y = x.y / 2 ^ 24;z = x.z / 2 ^ 24;w = x.w / 2 ^ 24}
+bytes_exact x b = grind_qf only b
+
+pub record Delay : Type 0 where
+ pub seed : ℕ
+ pub groups : ℕ
+ pub sums : F.Four
+ pub priors : F.Four
+abbrev pub initial_delay : ℕ → Delay
+initial_delay s = record {seed = s % m32;groups = 0;sums = F.dup 0;priors = F.dup 0}
+abbrev pub add_delay : Delay → Delay
+add_delay d = record {
+ seed = G.jump4 d.seed;groups = suc d.groups;
+ sums = F.add d.sums (bytes_of (forward_four d.seed));priors = F.add d.priors d.sums;
+}
+abbrev pub reconstruct : (a b count : ℕ) → Delay → M.Scalar
+reconstruct a b count d = record {
+ state = d.seed;
+ a = (a + F.sum d.sums) % m32;
+ b = (b + 4 * d.groups * a + 4 * F.sum d.priors + F.weighted d.sums) % m32;
+ remaining = count - 4 * d.groups;
+}
+pub initial_reconstruct : (s a b count : ℕ) → s < m32 → a < m32 → b < m32 →
+ reconstruct a b count (initial_delay s) ≡ record {state = s;a = a;b = b;remaining = count}
+initial_reconstruct s a b count bs ba bb = grind_qf only (bs,ba,bb)
+pub forward_bound : (s : ℕ) → F.bound (forward_four s)
+forward_bound s = (omega,omega,omega,omega)
+
+pub step_state : (a b count : ℕ) (d : Delay) →
+ (reconstruct a b count (add_delay d)).state ≡ (G.grouped (reconstruct a b count d)).state
+step_state a b count d = refl
+pub step_a : (a b count : ℕ) (d : Delay) →
+ (reconstruct a b count (add_delay d)).a ≡ (G.grouped (reconstruct a b count d)).a
+step_a a b count d = grind_qf only (bytes_exact (forward_four d.seed) (forward_bound d.seed))
+pub group_linear : (g a : ℕ) → 4 * suc g * a ≡ 4 * g * a + 4 * a
+group_linear g a =
+ let q : 4 * suc g ≡ 4 * g + 4 = omega in
+ ap (λ n. n * a) q ∙ native.Nat.add-mul (4 * g) 4 a
+pub step_b : (a b count : ℕ) (d : Delay) →
+ (reconstruct a b count (add_delay d)).b ≡ (G.grouped (reconstruct a b count d)).b
+step_b a b count d = grind_qf only (group_linear d.groups a,bytes_exact (forward_four d.seed) (forward_bound d.seed))
+pub step_count : (a b count : ℕ) (d : Delay) →
+ (reconstruct a b count (add_delay d)).remaining ≡ (G.grouped (reconstruct a b count d)).remaining
+step_count a b count d = omega
+pub reconstruct_step : (a b count : ℕ) (d : Delay) →
+ reconstruct a b count (add_delay d) ≡ G.grouped (reconstruct a b count d)
+reconstruct_step a b count d =
+ let lhs = reconstruct a b count (add_delay d) in let rhs = G.grouped (reconstruct a b count d) in
+ ap (λ t. record lhs {state = t}) (step_state a b count d)
+ ∙ ap (λ t. record lhs {state = rhs.state;a = t}) (step_a a b count d)
+ ∙ ap (λ t. record lhs {state = rhs.state;a = rhs.a;b = t}) (step_b a b count d)
+ ∙ ap (λ t. record rhs {remaining = t}) (step_count a b count d)
+
+abbrev pub delayed_repeat : ℕ → Delay → Delay
+delayed_repeat zero d = d
+delayed_repeat (suc n) d = delayed_repeat n (add_delay d)
+pub delayed_exact : (g a b count : ℕ) (d : Delay) →
+ 4 * (d.groups + g) ≤ count → count < m32 →
+ reconstruct a b count (delayed_repeat g d) ≡
+ M.repeat_scalar (4 * g) 1664525 1013904223 (reconstruct a b count d)
+delayed_exact zero a b count d enough bounded = refl
+delayed_exact (suc g) a b count d enough bounded =
+ let below : 4 ≤ (reconstruct a b count d).remaining = omega only enough in
+ let limit : (reconstruct a b count d).remaining < m32 = omega only bounded in
+ let first : reconstruct a b count (add_delay d) ≡ M.repeat_scalar 4 1664525 1013904223 (reconstruct a b count d) =
+   reconstruct_step a b count d ∙ sym (G.group4 (reconstruct a b count d) below limit) in
+ delayed_exact g a b count (add_delay d) (omega only enough) bounded
+ ∙ ap (M.repeat_scalar (4 * g) 1664525 1013904223) first
+ ∙ G.repeat_append 4 (4 * g) (reconstruct a b count d)
+ ∙ ap (λ n. M.repeat_scalar n 1664525 1013904223 (reconstruct a b count d))
+      {x = 4 + 4 * g} {y = 4 * suc g} omega
+
+pub groups_exact : (g : ℕ) (d : Delay) → (delayed_repeat g d).groups ≡ d.groups + g
+groups_exact zero d = omega
+groups_exact (suc g) d = groups_exact g (add_delay d) ∙ omega
+
+pub zero_seed_exact : (s a b n : ℕ) → s < m32 → a < m32 → b < m32 → n < m32 →
+ reconstruct a b n (delayed_repeat (n / 4) (initial_delay s)) ≡
+ M.repeat_scalar (4 * (n / 4)) 1664525 1013904223 (record {state = s;a = a;b = b;remaining = n})
+zero_seed_exact s a b n bs ba bb bn =
+ let enough : 4 * (0 + n / 4) ≤ n = omega in
+ delayed_exact (n / 4) a b n (initial_delay s) enough bn ∙
+   ap (M.repeat_scalar (4 * (n / 4)) 1664525 1013904223) (initial_reconstruct s a b n bs ba bb)

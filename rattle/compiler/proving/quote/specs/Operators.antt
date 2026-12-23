@@ -101,6 +101,7 @@ quote_intrinsic mir.with_exposed_provenance = constructor "with_exposed_provenan
 quote_intrinsic mir.map_pages = constructor "map_pages"
 quote_intrinsic mir.unmap_pages = constructor "unmap_pages"
 quote_intrinsic mir.remap_pages = constructor "remap_pages"
+quote_intrinsic mir.file_map_readonly_request = constructor "file_map_readonly_request"
 quote_intrinsic (mir.atomic_load ordering ty) =
     constructor "atomic_load" · quote_ordering ordering · quote_ty ty
 quote_intrinsic (mir.atomic_store ordering ty) =

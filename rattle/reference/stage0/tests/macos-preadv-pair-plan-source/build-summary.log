@@ -1,0 +1,11 @@
+syntax: 4 batches
+names: core
+names: app
+MIR: 10 batches
+survey: 4 items
+survey: 1 items
+survey: 24 items
+survey: 17 items
+survey: 2 items
+0 functions aren't compiled, and overflow if they are called; /private/tmp/rattled-file-read-bridge.GeV2fn/pair-plan-work-retry/macos/stubs lists them
+code: 13 pieces

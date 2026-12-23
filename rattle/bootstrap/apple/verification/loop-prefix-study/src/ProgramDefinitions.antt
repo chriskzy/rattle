@@ -1,0 +1,9 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Historical static fixture tail; the optional compiler proof generator
+-- replaces this module in a private project with the actual lowered tail.
+-- Its complete typed value participates in whole-MIR and artifact equality.
+from RattleReference.Encoding.BuiltIn use Definition
+from std.List use List, [], ◌∷◌
+from Prim.Native.Nat use ℕ
+abbrev pub definitions : List Definition
+definitions = RattleReference.Encoding.BuiltIn.of_type 2 record {generics = record {parameter_count = 1; terms = []}; variants = [] ∷ (RattleLanguage.Syntax.generic 0 ∷ []) ∷ []; repr = record {orders = []; discriminants = []; tag = std.Option.none; align = 1; valid = std.Option.none}; hides_niche = std.Bool.false} ∷ RattleReference.Encoding.BuiltIn.of_type 3 record {generics = record {parameter_count = 2; terms = []}; variants = (RattleLanguage.Syntax.generic 0 ∷ []) ∷ (RattleLanguage.Syntax.generic 1 ∷ []) ∷ []; repr = record {orders = []; discriminants = []; tag = std.Option.none; align = 1; valid = std.Option.none}; hides_niche = std.Bool.false} ∷ RattleReference.Encoding.BuiltIn.of_type 12 record {generics = record {parameter_count = 0; terms = []}; variants = [] ∷ []; repr = record {orders = []; discriminants = []; tag = std.Option.none; align = 1; valid = std.Option.none}; hides_niche = std.Bool.false} ∷ []

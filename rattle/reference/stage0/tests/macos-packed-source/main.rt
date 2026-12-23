@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+fn main() -> u8 {
+    let signed = core::packed::vector::<i32, 4>([-1, 0, 16777217, -2147483647 - 1]);
+    let floats = core::packed::round::<i32, f32, 4>(signed);
+    let a = core::packed::lanes::<f32, 4>(floats);
+    let unsigned = core::packed::vector::<u32, 4>([0, 16777217, 2147483648, 4294967295]);
+    let floats_u = core::packed::round::<u32, f32, 4>(unsigned);
+    let b = core::packed::lanes::<f32, 4>(floats_u);
+    if core::packed::bits::<f32, u32>(a[0]) != 0xbf800000 { return 1; }
+    if core::packed::bits::<f32, u32>(a[1]) != 0 { return 2; }
+    if core::packed::bits::<f32, u32>(a[2]) != 0x4b800000 { return 3; }
+    if core::packed::bits::<f32, u32>(a[3]) != 0xcf000000 { return 4; }
+    if core::packed::bits::<f32, u32>(b[0]) != 0 { return 5; }
+    if core::packed::bits::<f32, u32>(b[1]) != 0x4b800000 { return 6; }
+    if core::packed::bits::<f32, u32>(b[2]) != 0x4f000000 { return 7; }
+    if core::packed::bits::<f32, u32>(b[3]) != 0x4f800000 { return 8; }
+    37
+}

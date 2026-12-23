@@ -148,4 +148,9 @@ darwin_rows = [
   row "recvfrom" wide_r
       [ narrow, out_buf 2 true, wide, narrow, out_buf 5 true, inout_fixed 4 true ],
   row "shutdown" zero_r [ narrow, narrow ],
+  -- Public Darwin directory iteration. The return value counts records,
+  -- not bytes, so the output buffer is bounded but non-byte-counting.
+  -- Appended to preserve all existing row/symbol indices.
+  row "getattrlistbulk" small_r [ narrow, in_fixed 24 false, out_buf 3 false, wide, wide ],
+  row "clock_getres" zero_r [ narrow, out_fixed timespec_size false ],
 ]

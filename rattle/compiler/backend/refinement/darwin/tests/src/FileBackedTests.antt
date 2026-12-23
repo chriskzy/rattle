@@ -1,0 +1,127 @@
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ℕ, ◌+◌, ◌^◌
+from RattleDarwinProcess.FileBacked use
+    Ledger, Mapping, MapRequest, PinnedBacking,
+    acquire, commit, initial, loan_allowed, map_new, map_shape,
+    mapping_of, retire_loan, unmap
+from std.Bool use false, true
+from std.Option use none
+from std.Path use refl, ◌≡◌
+
+abbrev backing : PinnedBacking
+backing = record {
+  identity = 11; generation = 4; fd = 7; extent = 16512;
+  bytes = λ _. 17; byte_values = λ _ _. omega;
+}
+
+abbrev request : MapRequest
+request = record { identity = 11; generation = 4; fd = 7; offset = 16384; length = 128 }
+
+abbrev base : ℕ
+base = 2 ^ 32
+
+pub valid_nonzero_offset : map_shape backing request base ≡ true
+valid_nonzero_offset = refl
+
+pub rejects_wrong_descriptor : map_shape backing (record request { fd = 8 }) base ≡ false
+rejects_wrong_descriptor = refl
+
+pub rejects_reused_generation : map_shape backing (record request { generation = 3 }) base ≡ false
+rejects_reused_generation = refl
+
+pub rejects_different_identity : map_shape backing (record request { identity = 12 }) base ≡ false
+rejects_different_identity = refl
+
+pub rejects_unaligned_offset : map_shape backing (record request { offset = 16385 }) base ≡ false
+rejects_unaligned_offset = refl
+
+pub rejects_one_byte_past_extent : map_shape backing (record request { length = 129 }) base ≡ false
+rejects_one_byte_past_extent = refl
+
+pub rejects_zero_length : map_shape backing (record request { length = 0 }) base ≡ false
+rejects_zero_length = refl
+
+pub rejects_unaligned_mapping : map_shape backing request (base + 1) ≡ false
+rejects_unaligned_mapping = refl
+
+pub rejects_out_of_range_mapping : map_shape backing request (2 ^ 47) ≡ false
+rejects_out_of_range_mapping = refl
+
+pub false_freshness_is_refusal : map_new initial backing request base false ≡ none
+false_freshness_is_refusal = refl
+
+abbrev first : Ledger
+first = commit initial (map_new initial backing request base true)
+
+abbrev m1 : Mapping
+m1 = mapping_of backing request base 1
+
+pub first_mapping_is_rounded_but_logical_extent_not_rounded :
+    (m1.logical_length ≡ 128) × (m1.rounded_length ≡ 16384) × (m1.file_offset ≡ 16384)
+first_mapping_is_rounded_but_logical_extent_not_rounded = (refl, refl, refl)
+
+pub no_overlapping_second_map : map_new first backing request base true ≡ none
+no_overlapping_second_map = refl
+
+pub permits_last_logical_byte : loan_allowed m1 1 127 1 ≡ true
+permits_last_logical_byte = refl
+
+pub denies_physical_page_padding : loan_allowed m1 1 128 1 ≡ false
+denies_physical_page_padding = refl
+
+pub denies_range_crossing_logical_end : loan_allowed m1 1 127 2 ≡ false
+denies_range_crossing_logical_end = refl
+
+abbrev loan1 : Ledger
+loan1 = commit first (acquire first 1 127 1)
+
+pub borrow_blocks_unmap : unmap loan1 1 true ≡ none
+borrow_blocks_unmap = refl
+
+pub borrow_blocks_other_loan : acquire loan1 1 0 1 ≡ none
+borrow_blocks_other_loan = refl
+
+pub wrong_loan_token_refuses : retire_loan loan1 1 2 ≡ none
+wrong_loan_token_refuses = refl
+
+pub wrong_map_token_refuses : retire_loan loan1 2 1 ≡ none
+wrong_map_token_refuses = refl
+
+abbrev ready : Ledger
+ready = commit loan1 (retire_loan loan1 1 1)
+
+pub double_loan_release_refuses : retire_loan ready 1 1 ≡ none
+double_loan_release_refuses = refl
+
+abbrev loan2 : Ledger
+loan2 = commit ready (acquire ready 1 0 128)
+
+pub old_loan_token_does_not_release_new_loan : retire_loan loan2 1 1 ≡ none
+old_loan_token_does_not_release_new_loan = refl
+
+abbrev ready2 : Ledger
+ready2 = commit loan2 (retire_loan loan2 1 2)
+
+pub refused_kernel_unmap_keeps_mapping : commit ready2 (unmap ready2 1 false) ≡ ready2
+refused_kernel_unmap_keeps_mapping = refl
+
+abbrev retired : Ledger
+retired = commit ready2 (unmap ready2 1 true)
+
+pub release_exactly_once : retired.releases ≡ 1
+release_exactly_once = refl
+
+pub double_unmap_refuses : unmap retired 1 true ≡ none
+double_unmap_refuses = refl
+
+abbrev second : Ledger
+second = commit retired (map_new retired backing request base true)
+
+pub generation_monotonic_after_remap : second.map_generation ≡ 2
+generation_monotonic_after_remap = refl
+
+pub stale_mapping_token_cannot_read : acquire second 1 0 1 ≡ none
+stale_mapping_token_cannot_read = refl
+
+pub stale_mapping_token_cannot_release : unmap second 1 true ≡ none
+stale_mapping_token_cannot_release = refl

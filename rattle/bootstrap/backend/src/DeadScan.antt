@@ -1,0 +1,70 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Conservative compiler selection. Proof of this exact computation is
+-- separate from code selection; unsupported entire bodies select nothing.
+from RattleLanguage.Syntax use Body, Statement, Local, Operand, Rvalue, skip, ◌⨾◌, assign, store, deref, with_storage, block, loop, exit, return, label, abort, unreachable, operand, binary, unary, mul_add, bit_cast, truncating_cast, rounding_cast, intrinsic, black_box, load
+from RattleMirOptimizer.Propagate use operand_ignores
+from RattleMini.DeadScanGate use enabled
+from native.Bool use eqb
+from std.Bool use Bool, true, false, cond, ◌&&◌
+from std.List use List, [], ◌∷◌, ◌++◌
+
+abbrev pub rvalue_ignores : Local → Rvalue → Bool
+rvalue_ignores dead (operand a) = operand_ignores dead a
+rvalue_ignores dead (binary _ _ a b) = operand_ignores dead a && operand_ignores dead b
+rvalue_ignores dead (mul_add _ _ a b c) = operand_ignores dead a && (operand_ignores dead b && operand_ignores dead c)
+rvalue_ignores dead (unary _ _ a) = operand_ignores dead a
+rvalue_ignores dead (bit_cast _ _ a) = operand_ignores dead a
+rvalue_ignores dead (truncating_cast _ _ a) = operand_ignores dead a
+rvalue_ignores dead (rounding_cast _ _ _ a) = operand_ignores dead a
+rvalue_ignores dead (intrinsic (black_box _) (a ∷ [])) = operand_ignores dead a
+rvalue_ignores dead (load (deref a _)) = operand_ignores dead a
+rvalue_ignores _ _ = false
+
+abbrev mutual
+  pub body_ignores : Local → Body → Bool
+  body_ignores _ skip = true
+  body_ignores dead (first ⨾ rest) = statement_ignores dead first && body_ignores dead rest
+
+  pub statement_ignores : Local → Statement → Bool
+  statement_ignores dead (assign _ e) = rvalue_ignores dead e
+  statement_ignores dead (store (deref a _) v) = operand_ignores dead a && operand_ignores dead v
+  statement_ignores dead (with_storage _ _ body) = body_ignores dead body
+  statement_ignores dead (Statement.cond test a b) = operand_ignores dead test && (body_ignores dead a && body_ignores dead b)
+  statement_ignores dead (block body) = body_ignores dead body
+  statement_ignores dead (loop body) = body_ignores dead body
+  statement_ignores _ (exit _) = true
+  statement_ignores dead (return v) = operand_ignores dead v
+  statement_ignores _ (label _) = true
+  statement_ignores _ (abort _) = true
+  statement_ignores _ unreachable = true
+  statement_ignores _ _ = false
+
+abbrev mutual
+  pub storage_targets : Body → List Local
+  storage_targets skip = []
+  storage_targets (first ⨾ rest) = statement_targets first ++ storage_targets rest
+
+  statement_targets : Statement → List Local
+  statement_targets (with_storage dst _ body) = dst ∷ storage_targets body
+  statement_targets (Statement.cond _ a b) = storage_targets a ++ storage_targets b
+  statement_targets (block body) = storage_targets body
+  statement_targets (loop body) = storage_targets body
+  statement_targets _ = []
+
+abbrev pub keep_dead : Body → List Local → List Local
+keep_dead _ [] = []
+keep_dead body (i ∷ rest) = cond (body_ignores i body) (i ∷ keep_dead body rest) (keep_dead body rest)
+
+abbrev pub selected_dead : Body → List Local
+selected_dead body = keep_dead body (storage_targets body)
+
+abbrev pub with_dead : (Local → Bool) → Local → Local → Bool
+with_dead mask dead i = cond (mask i) true (eqb i dead)
+
+abbrev pub mask_of : List Local → Local → Bool
+mask_of [] = λ _. false
+mask_of (i ∷ rest) = with_dead (mask_of rest) i
+
+
+abbrev pub selected_for : Body → List Local
+selected_for body = cond enabled (selected_dead body) []

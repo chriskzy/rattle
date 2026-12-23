@@ -1,0 +1,35 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- IEEE binary16 storage operands, not an FP16 MIR result type.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌
+from RattleIeee.Arithmetic use mul_add
+from RattleIeee.Bits use of_bits, to_bits
+from RattleIeee.Float use Float, binary32, fin, inf, nan, neg
+from RattleIntegers.Integer use difference
+from native.Bool use eqb, leb
+from std.Bool use Bool, cond, true
+
+abbrev pub read_half : ℕ → Float
+read_half bits =
+    let b = bits % 65536 in
+    let s = leb 32768 b in
+    let e = b / 1024 % 32 in
+    let f = b % 1024 in
+    cond (eqb e 31)
+        (cond (eqb f 0) (inf s) (nan s (leb 512 f) (f % 512)))
+        (cond (eqb e 0) (fin s f (difference 0 24))
+          (fin s (1024 + f) (difference e 25)))
+
+-- Exact widening for finite values. Quiet NaNs and retain the sign and high payload bits.
+abbrev pub widen_half : ℕ → ℕ
+widen_half b = to_bits binary32 (elim (read_half b) [
+  | nan s _ p ↦ nan s true (p * 8192)
+  | v ↦ v
+])
+
+-- No intermediate rounding in the product. Result uses binary32 RNE and canonical NaNs.
+abbrev pub mixed_madd : Bool → (a b acc : ℕ) → ℕ
+mixed_madd subtract a b acc =
+    let lhs = read_half a in
+    to_bits binary32 (mul_add binary32 (cond subtract (neg lhs) lhs) (read_half b)
+      (of_bits binary32 (acc % 4294967296)))

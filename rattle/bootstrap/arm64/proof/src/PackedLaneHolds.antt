@@ -1,0 +1,604 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Original Rattled fork work. Scalar frame byte agreement for packed casts.
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌<◌, ◌*◌, ◌^◌, ◌/◌
+from Rattle.assembler.specs.Machine use load, stored
+from Rattle.assembler.specs.Lemmas.Bytes use load-lt, load-stored
+from Rattle.x64_refinement.specs.Convention use Holds, bytes_from, word_bytes
+from Rattle.x64_refinement.specs.Lemmas.Values use holds_moves, holds_int, holds_of_represents, word_bytes-load
+from RattleFunction.Agreement use Encodes
+from RattleIntegers.Integer use ℤ, pos
+from RattleLanguage.Syntax use Ty, i32, u32
+from RattleLanguage.Target use apple_arm64
+from RattleLanguage.Types use Concrete, Declarations, scalar, simd_of
+from RattleLanguage.Value use int, Value, Provenance, to_bits, fits, from_bits, aggregate, to_values, float
+from RattleLanguage.Proofs.Value use to_bits-lt, from_bits-to_bits
+from RattleMemory.Memory use Memory
+from RattleArm64.Words use trunc, read_le, to_signed
+from RattleArm64.Simd use vec_icvtf32 as cast_lanes, pack_lanes
+from RattleArm64.PackedCast use mir_signed_conversion, mir_unsigned_conversion
+from RattleIeee.Float use binary32
+from RattleLanguage.Syntax use strict
+from RattleLanguage.Operators use rounded_value
+from RattleMiniArm64Proof.Step use read_le_eq_load
+from RattleMiniArm64Proof.A64.State use BytesWellFormed, stored_is_bytes
+from RattleMiniArm64Proof.TargetBridge use as_x86, as_x86_target, holds_to_x86, holds_as_x86
+from native.Nat use mod-eq_of_lt, mod-mod
+from std.Bool use true, false
+from std.Path use refl, ap, sym, subst, ◌∙◌, ◌≡◌
+from std.Option use none, some, some-injective
+from std.List use [], ◌∷◌
+from RattleMiniProof.Encodings.Laws use holds_field, holds_of_fields, IsWellTyped
+from RattleMiniProof.Encodings.Shapes use field_at, tag_for
+from native.List use get_elem?
+
+from RattleIeee.Bits use to_bits as ieee_bits
+from RattleIeee.Convert use of_int
+from RattleSep.Proofs.Ieee.Bits use to_bits-lt as ieee_bits_lt
+from RattleSep.Proofs.Ieee.Fits use of_int-fits
+from RattleArm64.PackedCast use int_round_not_nan
+from RattleLanguage.Syntax use IntTy
+from native.Bool use ltb
+
+from RattleLanguage.Target use x86_64, little_endian
+from RattleLanguage.Bytes use read_number, from_offset
+from RattleLanguage.Layout use Layout, layout_of
+from RattleLanguage.Layout.Scalars use int_layout
+from RattleLanguage.Layout.Shapes use aggregate_layout, array_shape, decode_fields, elements
+from RattleLanguage.Value use Values, next_value, no_values
+from RattleLanguage.Proofs.Layout use layout_sound
+from RattleLanguage.Proofs.Options use bind_found
+from RattleLanguage.Options use bind
+from RattleMiniProof.Objects.Claims use IsOf
+from RattleMiniProof.Objects.Typing use encoding_of
+
+mod _ (d : Declarations) (arm : d.target ≡ apple_arm64)
+    (Describes : Provenance → Type 0) (memory : Memory) where
+  -- The four-byte word read by the CPU is precisely the typed scalar local
+  -- lane's bit representation. Sign is intentionally left in MIR's bits.
+  pub holds_signed_lane : (n : ℤ) (address : ℕ) (bytes : ℕ → ℕ)
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory) (int i32 n) (bytes_from address bytes)
+      → (fits i32 n ≡ true) × (load 4 address bytes ≡ to_bits i32 n)
+  holds_signed_lane n address bytes bf held =
+      let word = load 4 address bytes in
+      let word_holds : Holds (as_x86 d) (Encodes Describes memory) (int i32 n) (word_bytes word) =
+          holds_moves (word_bytes word) (holds_to_x86 arm held) λ i low.
+            let inside : i < 4 = low in
+            word_bytes-load 4 address i bytes inside ∙ mod-eq_of_lt (bf (address + i)) in
+      let (fits_n, eq) = (holds_int (as_x86 d) (as_x86_target d) Describes memory i32 n word).0 word_holds in
+      (fits_n, sym (mod-eq_of_lt (load-lt 4 address bytes)) ∙ eq ∙ mod-eq_of_lt (to_bits-lt i32 n))
+
+  pub holds_unsigned_lane : (n : ℤ) (address : ℕ) (bytes : ℕ → ℕ)
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory) (int u32 n) (bytes_from address bytes)
+      → (fits u32 n ≡ true) × (load 4 address bytes ≡ to_bits u32 n)
+  holds_unsigned_lane n address bytes bf held =
+      let word = load 4 address bytes in
+      let word_holds : Holds (as_x86 d) (Encodes Describes memory) (int u32 n) (word_bytes word) =
+          holds_moves (word_bytes word) (holds_to_x86 arm held) λ i low.
+            let inside : i < 4 = low in
+            word_bytes-load 4 address i bytes inside ∙ mod-eq_of_lt (bf (address + i)) in
+      let (fits_n, eq) = (holds_int (as_x86 d) (as_x86_target d) Describes memory u32 n word).0 word_holds in
+      (fits_n, sym (mod-eq_of_lt (load-lt 4 address bytes)) ∙ eq ∙ mod-eq_of_lt (to_bits-lt u32 n))
+
+  abbrev signed_ty : Concrete
+  signed_ty = simd_of (scalar (Ty.int i32)) 4
+
+  abbrev signed_fields : (a b c e : ℤ) → RattleLanguage.Value.Values
+  signed_fields a b c e = to_values [ int i32 a, int i32 b, int i32 c, int i32 e ]
+
+  pub signed_vector_holds : (a b c e : ℤ) (address : ℕ) (bytes : ℕ → ℕ)
+      → (depth : ℕ) → d.limits.max_type_depth ≡ suc depth
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory) (aggregate signed_ty 0 (signed_fields a b c e)) (bytes_from address bytes)
+      → (fits i32 a ≡ true) × (fits i32 b ≡ true) × (fits i32 c ≡ true) × (fits i32 e ≡ true)
+        × (load 4 address bytes ≡ to_bits i32 a)
+        × (load 4 (address + 4) bytes ≡ to_bits i32 b)
+        × (load 4 (address + 8) bytes ≡ to_bits i32 c)
+        × (load 4 (address + 12) bytes ≡ to_bits i32 e)
+  signed_vector_holds a b c e address bytes depth has_depth bf held =
+      let h = holds_to_x86 arm held in
+      let f = signed_fields a b c e in
+      let (off_a, ty_a, field_a, _, hold_a) =
+          holds_field (as_x86 d) (as_x86_target d) (Encodes Describes memory) signed_ty 0 0 f (int i32 a) _ h refl in
+      let (off_b, ty_b, field_b, _, hold_b) =
+          holds_field (as_x86 d) (as_x86_target d) (Encodes Describes memory) signed_ty 0 1 f (int i32 b) _ h refl in
+      let (off_c, ty_c, field_c, _, hold_c) =
+          holds_field (as_x86 d) (as_x86_target d) (Encodes Describes memory) signed_ty 0 2 f (int i32 c) _ h refl in
+      let (off_e, ty_e, field_e, _, hold_e) =
+          holds_field (as_x86 d) (as_x86_target d) (Encodes Describes memory) signed_ty 0 3 f (int i32 e) _ h refl in
+      let exact_a : field_at (as_x86 d) signed_ty 0 0 ≡ some (0, scalar (Ty.int i32)) = rw has_depth refl in
+      let offset_a : off_a ≡ 0 = ap (λ x. x.0) (some-injective _ _ (sym field_a ∙ exact_a)) in
+      let exact_b : field_at (as_x86 d) signed_ty 0 1 ≡ some (4, scalar (Ty.int i32)) = rw has_depth refl in
+      let offset_b : off_b ≡ 4 = ap (λ x. x.0) (some-injective _ _ (sym field_b ∙ exact_b)) in
+      let exact_c : field_at (as_x86 d) signed_ty 0 2 ≡ some (8, scalar (Ty.int i32)) = rw has_depth refl in
+      let offset_c : off_c ≡ 8 = ap (λ x. x.0) (some-injective _ _ (sym field_c ∙ exact_c)) in
+      let exact_e : field_at (as_x86 d) signed_ty 0 3 ≡ some (12, scalar (Ty.int i32)) = rw has_depth refl in
+      let offset_e : off_e ≡ 12 = ap (λ x. x.0) (some-injective _ _ (sym field_e ∙ exact_e)) in
+      let lane_a = holds_signed_lane a address bytes bf
+        (holds_moves _ (holds_as_x86 arm hold_a)
+           λ i inside. grind_qf only offset_a) in
+      let lane_b = holds_signed_lane b (address + 4) bytes bf
+        (holds_moves _ (holds_as_x86 arm hold_b)
+           λ i inside. grind_qf only offset_b) in
+      let lane_c = holds_signed_lane c (address + 8) bytes bf
+        (holds_moves _ (holds_as_x86 arm hold_c)
+           λ i inside. grind_qf only offset_c) in
+      let lane_e = holds_signed_lane e (address + 12) bytes bf
+        (holds_moves _ (holds_as_x86 arm hold_e)
+           λ i inside. grind_qf only offset_e) in
+      (lane_a.0, lane_b.0, lane_c.0, lane_e.0, lane_a.1, lane_b.1, lane_c.1, lane_e.1)
+
+  abbrev unsigned_ty : Concrete
+  unsigned_ty = simd_of (scalar (Ty.int u32)) 4
+
+  abbrev unsigned_fields : (a b c e : ℤ) → RattleLanguage.Value.Values
+  unsigned_fields a b c e = to_values [ int u32 a, int u32 b, int u32 c, int u32 e ]
+
+  pub unsigned_vector_holds : (a b c e : ℤ) (address : ℕ) (bytes : ℕ → ℕ)
+      → (depth : ℕ) → d.limits.max_type_depth ≡ suc depth
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory) (aggregate unsigned_ty 0 (unsigned_fields a b c e)) (bytes_from address bytes)
+      → (fits u32 a ≡ true) × (fits u32 b ≡ true) × (fits u32 c ≡ true) × (fits u32 e ≡ true)
+        × (load 4 address bytes ≡ to_bits u32 a)
+        × (load 4 (address + 4) bytes ≡ to_bits u32 b)
+        × (load 4 (address + 8) bytes ≡ to_bits u32 c)
+        × (load 4 (address + 12) bytes ≡ to_bits u32 e)
+  unsigned_vector_holds a b c e address bytes depth has_depth bf held =
+      let h = holds_to_x86 arm held in
+      let f = unsigned_fields a b c e in
+      let (off_a, ty_a, field_a, _, hold_a) =
+          holds_field (as_x86 d) (as_x86_target d) (Encodes Describes memory) unsigned_ty 0 0 f (int u32 a) _ h refl in
+      let (off_b, ty_b, field_b, _, hold_b) =
+          holds_field (as_x86 d) (as_x86_target d) (Encodes Describes memory) unsigned_ty 0 1 f (int u32 b) _ h refl in
+      let (off_c, ty_c, field_c, _, hold_c) =
+          holds_field (as_x86 d) (as_x86_target d) (Encodes Describes memory) unsigned_ty 0 2 f (int u32 c) _ h refl in
+      let (off_e, ty_e, field_e, _, hold_e) =
+          holds_field (as_x86 d) (as_x86_target d) (Encodes Describes memory) unsigned_ty 0 3 f (int u32 e) _ h refl in
+      let exact_a : field_at (as_x86 d) unsigned_ty 0 0 ≡ some (0, scalar (Ty.int u32)) = rw has_depth refl in
+      let offset_a : off_a ≡ 0 = ap (λ x. x.0) (some-injective _ _ (sym field_a ∙ exact_a)) in
+      let exact_b : field_at (as_x86 d) unsigned_ty 0 1 ≡ some (4, scalar (Ty.int u32)) = rw has_depth refl in
+      let offset_b : off_b ≡ 4 = ap (λ x. x.0) (some-injective _ _ (sym field_b ∙ exact_b)) in
+      let exact_c : field_at (as_x86 d) unsigned_ty 0 2 ≡ some (8, scalar (Ty.int u32)) = rw has_depth refl in
+      let offset_c : off_c ≡ 8 = ap (λ x. x.0) (some-injective _ _ (sym field_c ∙ exact_c)) in
+      let exact_e : field_at (as_x86 d) unsigned_ty 0 3 ≡ some (12, scalar (Ty.int u32)) = rw has_depth refl in
+      let offset_e : off_e ≡ 12 = ap (λ x. x.0) (some-injective _ _ (sym field_e ∙ exact_e)) in
+      let lane_a = holds_unsigned_lane a address bytes bf
+        (holds_moves _ (holds_as_x86 arm hold_a)
+           λ i inside. grind_qf only offset_a) in
+      let lane_b = holds_unsigned_lane b (address + 4) bytes bf
+        (holds_moves _ (holds_as_x86 arm hold_b)
+           λ i inside. grind_qf only offset_b) in
+      let lane_c = holds_unsigned_lane c (address + 8) bytes bf
+        (holds_moves _ (holds_as_x86 arm hold_c)
+           λ i inside. grind_qf only offset_c) in
+      let lane_e = holds_unsigned_lane e (address + 12) bytes bf
+        (holds_moves _ (holds_as_x86 arm hold_e)
+           λ i inside. grind_qf only offset_e) in
+      (lane_a.0, lane_b.0, lane_c.0, lane_e.0, lane_a.1, lane_b.1, lane_c.1, lane_e.1)
+
+
+-- A full packed load consists of four 32-bit little-endian lane words.
+-- No dependence on the byte values: the assembler load already truncates
+-- each individual byte. This connects the typed lane holds to SCVTF's
+-- input-vector representation.
+pub load_four_words : (address : ℕ) (bytes : ℕ → ℕ)
+    → load 16 address bytes ≡ load 4 address bytes
+      + 2 ^ 32 * (load 4 (address + 4) bytes
+      + 2 ^ 32 * (load 4 (address + 8) bytes
+      + 2 ^ 32 * load 4 (address + 12) bytes))
+unfolding load
+load_four_words address bytes = grind_qf
+
+
+-- Extract the four exact lane words from the processor's 128-bit read.
+pub packed_read_lanes : (address : ℕ) (bytes : ℕ → ℕ)
+    → let packed = trunc 128 (read_le 16 bytes address) in
+      (trunc 32 packed ≡ load 4 address bytes)
+      × (trunc 32 (packed / 2 ^ 32) ≡ load 4 (address + 4) bytes)
+      × (trunc 32 (packed / 2 ^ 32 / 2 ^ 32) ≡ load 4 (address + 8) bytes)
+      × (trunc 32 (packed / 2 ^ 32 / 2 ^ 32 / 2 ^ 32) ≡ load 4 (address + 12) bytes)
+packed_read_lanes address bytes =
+    let small : load 16 address bytes < 2 ^ 128 = load-lt 16 address bytes in
+    let eq : trunc 128 (read_le 16 bytes address) ≡ load 16 address bytes =
+        ap (trunc 128) (read_le_eq_load 16 address bytes) ∙ mod-eq_of_lt small in
+    let split = load_four_words address bytes in
+    let a = load-lt 4 address bytes in
+    let b = load-lt 4 (address + 4) bytes in
+    let c = load-lt 4 (address + 8) bytes in
+    let e = load-lt 4 (address + 12) bytes in
+    rw eq (grind_qf only (split, a, b, c, e),
+           grind_qf only (split, a, b, c, e),
+           grind_qf only (split, a, b, c, e),
+           grind_qf only (split, a, b, c, e))
+
+-- Interpret typed integer bits exactly as the machine cast does.
+pub signed_word_value : (value : ℤ) → fits i32 value ≡ true
+    → to_signed 32 (to_bits i32 value) ≡ value
+signed_word_value value valid =
+    let small = to_bits-lt i32 value in
+    let align : to_signed 32 (to_bits i32 value) ≡ from_bits i32 (to_bits i32 value) =
+        grind_qf only (small) in
+    align ∙ from_bits-to_bits i32 value valid
+
+pub unsigned_word_value : (value : ℤ) → fits u32 value ≡ true
+    → pos (trunc 32 (to_bits u32 value)) ≡ value
+unsigned_word_value value valid =
+    let small = to_bits-lt u32 value in
+    let align : pos (trunc 32 (to_bits u32 value)) ≡ from_bits u32 (to_bits u32 value) =
+        grind_qf only (small) in
+    align ∙ from_bits-to_bits u32 value valid
+
+mod _ (d : Declarations) (arm : d.target ≡ apple_arm64)
+    (Describes : Provenance → Type 0) (memory : Memory) where
+  pub signed_memory_cast : (a b c e : ℤ) (address : ℕ) (bytes : ℕ → ℕ)
+      → (depth : ℕ) → d.limits.max_type_depth ≡ suc depth
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory) (aggregate (signed_ty d arm Describes memory) 0 (signed_fields d arm Describes memory a b c e)) (bytes_from address bytes)
+      → (fa fb fc fe : ℕ)
+        × (rounded_value strict (Ty.float binary32) (int i32 a) ≡ some (float binary32 fa))
+        × (rounded_value strict (Ty.float binary32) (int i32 b) ≡ some (float binary32 fb))
+        × (rounded_value strict (Ty.float binary32) (int i32 c) ≡ some (float binary32 fc))
+        × (rounded_value strict (Ty.float binary32) (int i32 e) ≡ some (float binary32 fe))
+        × (cast_lanes true (trunc 128 (read_le 16 bytes address)) ≡ pack_lanes 32 [ fa, fb, fc, fe ])
+  signed_memory_cast a b c e address bytes depth sized bf held =
+      let packed = trunc 128 (read_le 16 bytes address) in
+      let (fits_a, fits_b, fits_c, fits_e, ha, hb, hc, he) = signed_vector_holds d arm Describes memory a b c e address bytes depth sized bf held in
+      let (la, lb, lc, le) = packed_read_lanes address bytes in
+      let a_word = trunc 32 packed in
+      let b_word = trunc 32 (packed / 2 ^ 32) in
+      let c_word = trunc 32 (packed / 2 ^ 32 / 2 ^ 32) in
+      let e_word = trunc 32 (packed / 2 ^ 32 / 2 ^ 32 / 2 ^ 32) in
+      let va : (to_signed 32) a_word ≡ a = ap (to_signed 32) (la ∙ ha) ∙ signed_word_value a fits_a in
+      let vb : (to_signed 32) b_word ≡ b = ap (to_signed 32) (lb ∙ hb) ∙ signed_word_value b fits_b in
+      let vc : (to_signed 32) c_word ≡ c = ap (to_signed 32) (lc ∙ hc) ∙ signed_word_value c fits_c in
+      let ve : (to_signed 32) e_word ≡ e = ap (to_signed 32) (le ∙ he) ∙ signed_word_value e fits_e in
+      let (fa, ra, ea) = mir_signed_conversion a_word in
+      let (fb, rb, eb) = mir_signed_conversion b_word in
+      let (fc, rc, ec) = mir_signed_conversion c_word in
+      let (fe, re, ee) = mir_signed_conversion e_word in
+      (fa, fb, fc, fe,
+        subst (λ v. rounded_value strict (Ty.float binary32) (int i32 v) ≡ some (float binary32 fa)) va ra,
+        subst (λ v. rounded_value strict (Ty.float binary32) (int i32 v) ≡ some (float binary32 fb)) vb rb,
+        subst (λ v. rounded_value strict (Ty.float binary32) (int i32 v) ≡ some (float binary32 fc)) vc rc,
+        subst (λ v. rounded_value strict (Ty.float binary32) (int i32 v) ≡ some (float binary32 fe)) ve re,
+        rw (ea, eb, ec, ee, mod-mod fa (2 ^ 32), mod-mod fb (2 ^ 32), mod-mod fc (2 ^ 32), mod-mod fe (2 ^ 32)) refl)
+
+mod _ (d : Declarations) (arm : d.target ≡ apple_arm64)
+    (Describes : Provenance → Type 0) (memory : Memory) where
+  pub unsigned_memory_cast : (a b c e : ℤ) (address : ℕ) (bytes : ℕ → ℕ)
+      → (depth : ℕ) → d.limits.max_type_depth ≡ suc depth
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory) (aggregate (unsigned_ty d arm Describes memory) 0 (unsigned_fields d arm Describes memory a b c e)) (bytes_from address bytes)
+      → (fa fb fc fe : ℕ)
+        × (rounded_value strict (Ty.float binary32) (int u32 a) ≡ some (float binary32 fa))
+        × (rounded_value strict (Ty.float binary32) (int u32 b) ≡ some (float binary32 fb))
+        × (rounded_value strict (Ty.float binary32) (int u32 c) ≡ some (float binary32 fc))
+        × (rounded_value strict (Ty.float binary32) (int u32 e) ≡ some (float binary32 fe))
+        × (cast_lanes false (trunc 128 (read_le 16 bytes address)) ≡ pack_lanes 32 [ fa, fb, fc, fe ])
+  unsigned_memory_cast a b c e address bytes depth sized bf held =
+      let packed = trunc 128 (read_le 16 bytes address) in
+      let (fits_a, fits_b, fits_c, fits_e, ha, hb, hc, he) = unsigned_vector_holds d arm Describes memory a b c e address bytes depth sized bf held in
+      let (la, lb, lc, le) = packed_read_lanes address bytes in
+      let a_word = trunc 32 packed in
+      let b_word = trunc 32 (packed / 2 ^ 32) in
+      let c_word = trunc 32 (packed / 2 ^ 32 / 2 ^ 32) in
+      let e_word = trunc 32 (packed / 2 ^ 32 / 2 ^ 32 / 2 ^ 32) in
+      let va : (λ (bits : ℕ). pos (trunc 32 bits)) a_word ≡ a = ap (λ (bits : ℕ). pos (trunc 32 bits)) (la ∙ ha) ∙ unsigned_word_value a fits_a in
+      let vb : (λ (bits : ℕ). pos (trunc 32 bits)) b_word ≡ b = ap (λ (bits : ℕ). pos (trunc 32 bits)) (lb ∙ hb) ∙ unsigned_word_value b fits_b in
+      let vc : (λ (bits : ℕ). pos (trunc 32 bits)) c_word ≡ c = ap (λ (bits : ℕ). pos (trunc 32 bits)) (lc ∙ hc) ∙ unsigned_word_value c fits_c in
+      let ve : (λ (bits : ℕ). pos (trunc 32 bits)) e_word ≡ e = ap (λ (bits : ℕ). pos (trunc 32 bits)) (le ∙ he) ∙ unsigned_word_value e fits_e in
+      let (fa, ra, ea) = mir_unsigned_conversion a_word in
+      let (fb, rb, eb) = mir_unsigned_conversion b_word in
+      let (fc, rc, ec) = mir_unsigned_conversion c_word in
+      let (fe, re, ee) = mir_unsigned_conversion e_word in
+      (fa, fb, fc, fe,
+        subst (λ v. rounded_value strict (Ty.float binary32) (int u32 v) ≡ some (float binary32 fa)) va ra,
+        subst (λ v. rounded_value strict (Ty.float binary32) (int u32 v) ≡ some (float binary32 fb)) vb rb,
+        subst (λ v. rounded_value strict (Ty.float binary32) (int u32 v) ≡ some (float binary32 fc)) vc rc,
+        subst (λ v. rounded_value strict (Ty.float binary32) (int u32 v) ≡ some (float binary32 fe)) ve re,
+        rw (ea, eb, ec, ee, mod-mod fa (2 ^ 32), mod-mod fb (2 ^ 32), mod-mod fc (2 ^ 32), mod-mod fe (2 ^ 32)) refl)
+
+mod _ (d : Declarations) (arm : d.target ≡ apple_arm64)
+    (Describes : Provenance → Type 0) (memory : Memory) where
+  -- A 32-bit machine word read from well-formed bytes represents a MIR
+  -- binary32 value with exactly those bits. This is the inverse direction
+  -- needed to re-establish the typed destination after vector stores.
+  pub float_lane_holds : (bits address : ℕ) (bytes : ℕ → ℕ)
+      → BytesWellFormed bytes
+      → load 4 address bytes ≡ bits
+      → Holds d (Encodes Describes memory) (float binary32 bits) (bytes_from address bytes)
+  float_lane_holds bits address bytes bf eq =
+      let small : bits < 2 ^ 32 = rw (← eq) (load-lt 4 address bytes) in
+      let h = holds_of_represents (as_x86 d) (as_x86_target d) Describes memory bits (float binary32 bits)
+        (grind_qf only small, refl) in
+      holds_moves (bytes_from address bytes)
+        (holds_as_x86 arm h) λ i inside.
+          sym (ap (λ x. word_bytes x i) (sym eq) ∙ word_bytes-load 4 address i bytes inside ∙ mod-eq_of_lt (bf (address + i)))
+
+mod _ (d : Declarations) (arm : d.target ≡ apple_arm64)
+    (Describes : Provenance → Type 0) (memory : Memory) where
+  abbrev result_ty : Concrete
+  result_ty = simd_of (scalar (Ty.float binary32)) 4
+
+  pub float_vector_holds : (a b c e address : ℕ) (bytes : ℕ → ℕ)
+      → (depth : ℕ) → d.limits.max_type_depth ≡ suc depth
+      → BytesWellFormed bytes
+      → load 4 address bytes ≡ a
+      → load 4 (address + 4) bytes ≡ b
+      → load 4 (address + 8) bytes ≡ c
+      → load 4 (address + 12) bytes ≡ e
+      → IsWellTyped (as_x86 d) (aggregate result_ty 0
+          (to_values [ float binary32 a, float binary32 b, float binary32 c, float binary32 e ]))
+      → Holds d (Encodes Describes memory) (aggregate result_ty 0
+          (to_values [ float binary32 a, float binary32 b, float binary32 c, float binary32 e ])) (bytes_from address bytes)
+  unfolding tag_for
+
+  float_vector_holds a b c e address bytes depth sized bf ea eb ec ee typed =
+      let values = [ float binary32 a, float binary32 b, float binary32 c, float binary32 e ] in
+      let single : (bits offset index : ℕ) (value : Value) (part : ℕ × Concrete)
+          → load 4 (address + offset) bytes ≡ bits
+          → float binary32 bits ≡ value
+          → (offset, scalar (Ty.float binary32)) ≡ part
+          → Holds (as_x86 d) (Encodes Describes memory) value (λ i. bytes_from address bytes (part.0 + i)) =
+          λ bits offset _ value part eq same field.
+            let own = holds_to_x86 arm (float_lane_holds d arm Describes memory bits (address + offset) bytes bf eq) in
+            let moved = holds_moves (λ i. bytes_from address bytes (offset + i)) own λ i _. grind_qf in
+            subst (λ v. Holds (as_x86 d) (Encodes Describes memory) v (λ i. bytes_from address bytes (part.0 + i)))
+              same (subst (λ p. Holds (as_x86 d) (Encodes Describes memory) (float binary32 bits)
+                (λ i. bytes_from address bytes (p.0 + i))) field moved) in
+      let a0 : load 4 (address + 0) bytes ≡ a = grind_qf only ea in
+      let fa : field_at (as_x86 d) result_ty 0 0 ≡ some (0, scalar (Ty.float binary32)) = rw sized refl in
+      let fb : field_at (as_x86 d) result_ty 0 1 ≡ some (4, scalar (Ty.float binary32)) = rw sized refl in
+      let fc : field_at (as_x86 d) result_ty 0 2 ≡ some (8, scalar (Ty.float binary32)) = rw sized refl in
+      let fe : field_at (as_x86 d) result_ty 0 3 ≡ some (12, scalar (Ty.float binary32)) = rw sized refl in
+      let each : (index : ℕ) (value : Value) (part : ℕ × Concrete)
+          → get_elem? values index ≡ some value
+          → field_at (as_x86 d) result_ty 0 index ≡ some part
+          → Holds (as_x86 d) (Encodes Describes memory) value (λ i. bytes_from address bytes (part.0 + i)) =
+          elim [
+          | zero ↦ λ value part v p. single a 0 0 value part a0 (some-injective _ _ v)
+               (some-injective _ _ (sym fa ∙ p))
+          | suc zero ↦ λ value part v p. single b 4 1 value part eb (some-injective _ _ v)
+               (some-injective _ _ (sym fb ∙ p))
+          | suc (suc zero) ↦ λ value part v p. single c 8 2 value part ec (some-injective _ _ v)
+               (some-injective _ _ (sym fc ∙ p))
+          | suc (suc (suc zero)) ↦ λ value part v p. single e 12 3 value part ee (some-injective _ _ v)
+               (some-injective _ _ (sym fe ∙ p))
+          | suc (suc (suc (suc _))) ↦ λ _ _ v _. absurd (cc only v)
+          ] in
+      holds_as_x86 arm
+         (holds_of_fields (as_x86 d) (as_x86_target d) result_ty 0 values typed Describes memory
+           (bytes_from address bytes) (λ i. bf (address + i)) each
+           (λ n _ has_tag _.
+             let no_tag : tag_for (as_x86 d) result_ty 0 ≡ none = rw sized refl in
+             absurd (cc only (has_tag, no_tag))))
+
+-- A packed store writes exactly the four typed output words, in lane order.
+pub packed_store_lanes : (a b c e address : ℕ) (bytes : ℕ → ℕ)
+    → a < 2 ^ 32 → b < 2 ^ 32 → c < 2 ^ 32 → e < 2 ^ 32
+    → let packed = trunc 128 (pack_lanes 32 [ a, b, c, e ]) in
+      let new = stored 16 address packed bytes in
+      (load 4 address new ≡ a)
+      × (load 4 (address + 4) new ≡ b)
+      × (load 4 (address + 8) new ≡ c)
+      × (load 4 (address + 12) new ≡ e)
+packed_store_lanes a b c e address bytes sa sb sc se =
+    let packed = trunc 128 (pack_lanes 32 [ a, b, c, e ]) in
+    let new = stored 16 address packed bytes in
+    let eq : trunc 128 (read_le 16 new address) ≡ packed =
+        ap (trunc 128) (read_le_eq_load 16 address new)
+        ∙ grind_qf only (load-stored 16 address packed bytes) in
+    let (la, lb, lc, le) = packed_read_lanes address new in
+    let pa : trunc 32 packed ≡ a = grind_qf only (sa, sb, sc, se) in
+    let pb : trunc 32 (packed / 2 ^ 32) ≡ b = grind_qf only (sa, sb, sc, se) in
+    let pc : trunc 32 (packed / 2 ^ 32 / 2 ^ 32) ≡ c = grind_qf only (sa, sb, sc, se) in
+    let pe : trunc 32 (packed / 2 ^ 32 / 2 ^ 32 / 2 ^ 32) ≡ e = grind_qf only (sa, sb, sc, se) in
+    (sym la ∙ ap (trunc 32) eq ∙ pa,
+     sym lb ∙ ap (λ x. trunc 32 (x / 2 ^ 32)) eq ∙ pb,
+     sym lc ∙ ap (λ x. trunc 32 (x / 2 ^ 32 / 2 ^ 32)) eq ∙ pc,
+     sym le ∙ ap (λ x. trunc 32 (x / 2 ^ 32 / 2 ^ 32 / 2 ^ 32)) eq ∙ pe)
+
+-- A successful strict MIR integer conversion cannot require truncation.
+
+pub rounded_int_bound : (ty : IntTy) (n : ℤ) (bits : ℕ)
+    → rounded_value strict (Ty.float binary32) (int ty n) ≡ some (float binary32 bits)
+    → bits < 2 ^ 32
+rounded_int_bound ty n bits result =
+    let exact : rounded_value strict (Ty.float binary32) (int ty n)
+        ≡ some (float binary32 (ieee_bits binary32 (of_int binary32 n))) =
+        rw (int_round_not_nan n) refl in
+    let same = some-injective _ _ (sym result ∙ exact) in
+    let word : bits ≡ ieee_bits binary32 (of_int binary32 n) = cc only same in
+    rw word (ieee_bits_lt binary32 _ (of_int-fits binary32 n))
+
+-- The ordinary MIR layout encoder accepts every four-lane binary32 word
+-- vector that fits. This removes the separate destination typing premise.
+mod _ (d : Declarations) where
+  pub float_vector_typed : (a b c e : ℕ) (depth : ℕ)
+      → d.limits.max_type_depth ≡ suc depth
+      → a < 2 ^ 32 → b < 2 ^ 32 → c < 2 ^ 32 → e < 2 ^ 32
+      → IsWellTyped (as_x86 d) (aggregate (simd_of (scalar (Ty.float binary32)) 4) 0
+          (to_values [ float binary32 a, float binary32 b, float binary32 c, float binary32 e ]))
+  float_vector_typed a b c e depth sized sa sb sc se =
+      let ha : ltb a 4294967296 ≡ true = grind_qf only sa in
+      let hb : ltb b 4294967296 ≡ true = grind_qf only sb in
+      let hc : ltb c 4294967296 ≡ true = grind_qf only sc in
+      let he : ltb e 4294967296 ≡ true = grind_qf only se in
+      rw (sized, ha, hb, hc, he) refl
+
+mod _ (d : Declarations) (arm : d.target ≡ apple_arm64)
+    (Describes : Provenance → Type 0) (memory : Memory) where
+  -- Re-establish the destination aggregate over the exact post-store
+  -- bytes; the normal layout encoder independently supplies typing.
+  pub packed_float_store_holds : (a b c e address : ℕ) (bytes : ℕ → ℕ)
+      → (depth : ℕ) → d.limits.max_type_depth ≡ suc depth
+      → BytesWellFormed bytes
+      → a < 2 ^ 32 → b < 2 ^ 32 → c < 2 ^ 32 → e < 2 ^ 32
+      → let packed = trunc 128 (pack_lanes 32 [ a, b, c, e ]) in
+        let new = stored 16 address packed bytes in
+        Holds d (Encodes Describes memory) (aggregate (result_ty d arm Describes memory) 0
+          (to_values [ float binary32 a, float binary32 b, float binary32 c, float binary32 e ])) (bytes_from address new)
+  packed_float_store_holds a b c e address bytes depth sized bf sa sb sc se =
+      let packed = trunc 128 (pack_lanes 32 [ a, b, c, e ]) in
+      let new = stored 16 address packed bytes in
+      let (ea, eb, ec, ee) = packed_store_lanes a b c e address bytes sa sb sc se in
+      float_vector_holds d arm Describes memory a b c e address new depth sized
+        (stored_is_bytes 16 address packed bytes bf) ea eb ec ee
+        (float_vector_typed d a b c e depth sized sa sb sc se)
+
+
+mod _ (d : Declarations) (arm : d.target ≡ apple_arm64)
+    (Describes : Provenance → Type 0) (memory : Memory) where
+  -- The source's actual typed frame values determine the exact stored
+  -- MIR result; no separate lane validity or output typing assumptions.
+  pub signed_cast_store_holds : (a b c e : ℤ) (src dst : ℕ) (bytes : ℕ → ℕ)
+      → (depth : ℕ) → d.limits.max_type_depth ≡ suc depth
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory)
+        (aggregate (signed_ty d arm Describes memory) 0 (signed_fields d arm Describes memory a b c e)) (bytes_from src bytes)
+      → (fa fb fc fe : ℕ)
+        × (rounded_value strict (Ty.float binary32) (int i32 a) ≡ some (float binary32 fa))
+        × (rounded_value strict (Ty.float binary32) (int i32 b) ≡ some (float binary32 fb))
+        × (rounded_value strict (Ty.float binary32) (int i32 c) ≡ some (float binary32 fc))
+        × (rounded_value strict (Ty.float binary32) (int i32 e) ≡ some (float binary32 fe))
+        × Holds d (Encodes Describes memory)
+          (aggregate (result_ty d arm Describes memory) 0
+            (to_values [ float binary32 fa, float binary32 fb, float binary32 fc, float binary32 fe ]))
+          (bytes_from dst (stored 16 dst (trunc 128 (cast_lanes true (trunc 128 (read_le 16 bytes src)))) bytes))
+  signed_cast_store_holds a b c e src dst bytes depth sized bf held =
+      let (fa, fb, fc, fe, ra, rb, rc, re, packed) =
+          signed_memory_cast d arm Describes memory a b c e src bytes depth sized bf held in
+      let result = packed_float_store_holds d arm Describes memory fa fb fc fe dst bytes depth sized bf
+          (rounded_int_bound i32 a fa ra) (rounded_int_bound i32 b fb rb)
+          (rounded_int_bound i32 c fc rc) (rounded_int_bound i32 e fe re) in
+      (fa, fb, fc, fe, ra, rb, rc, re, rw packed result)
+
+  -- The source's actual typed frame values determine the exact stored
+  -- MIR result; no separate lane validity or output typing assumptions.
+  pub unsigned_cast_store_holds : (a b c e : ℤ) (src dst : ℕ) (bytes : ℕ → ℕ)
+      → (depth : ℕ) → d.limits.max_type_depth ≡ suc depth
+      → BytesWellFormed bytes
+      → Holds d (Encodes Describes memory)
+        (aggregate (unsigned_ty d arm Describes memory) 0 (unsigned_fields d arm Describes memory a b c e)) (bytes_from src bytes)
+      → (fa fb fc fe : ℕ)
+        × (rounded_value strict (Ty.float binary32) (int u32 a) ≡ some (float binary32 fa))
+        × (rounded_value strict (Ty.float binary32) (int u32 b) ≡ some (float binary32 fb))
+        × (rounded_value strict (Ty.float binary32) (int u32 c) ≡ some (float binary32 fc))
+        × (rounded_value strict (Ty.float binary32) (int u32 e) ≡ some (float binary32 fe))
+        × Holds d (Encodes Describes memory)
+          (aggregate (result_ty d arm Describes memory) 0
+            (to_values [ float binary32 fa, float binary32 fb, float binary32 fc, float binary32 fe ]))
+          (bytes_from dst (stored 16 dst (trunc 128 (cast_lanes false (trunc 128 (read_le 16 bytes src)))) bytes))
+  unsigned_cast_store_holds a b c e src dst bytes depth sized bf held =
+      let (fa, fb, fc, fe, ra, rb, rc, re, packed) =
+          unsigned_memory_cast d arm Describes memory a b c e src bytes depth sized bf held in
+      let result = packed_float_store_holds d arm Describes memory fa fb fc fe dst bytes depth sized bf
+          (rounded_int_bound u32 a fa ra) (rounded_int_bound u32 b fb rb)
+          (rounded_int_bound u32 c fc rc) (rounded_int_bound u32 e fe re) in
+      (fa, fb, fc, fe, ra, rb, rc, re, rw packed result)
+
+-- Recover the four concrete MIR integer lanes from any well-typed vector,
+-- including a value obtained from an arbitrary ordinary local.
+pub signed_vector_shape : (d : Declarations) (v : Value) (depth : ℕ)
+    → d.limits.max_type_depth ≡ suc depth
+    → IsOf (as_x86 d) v (simd_of (scalar (Ty.int i32)) 4)
+    → (a b c e : ℤ) × v ≡ aggregate (simd_of (scalar (Ty.int i32)) 4) 0
+        (to_values [ int i32 a, int i32 b, int i32 c, int i32 e ])
+signed_vector_shape d v depth sized typed =
+    let dec = as_x86 d in
+    let vector_type = simd_of (scalar (Ty.int i32)) 4 in
+    let (layout, bytes, found, encodes) = encoding_of dec v vector_type typed in
+    let exact_layout = aggregate_layout x86_64 vector_type
+          (record (array_shape (int_layout x86_64 i32) 4) { align = 16 }) in
+    let expected : layout_of dec vector_type ≡ some exact_layout = rw sized refl in
+    let layout_eq = some-injective _ _ (sym found ∙ expected) in
+    let decoded = (layout_sound dec vector_type layout found).round_trip v 0 bytes bytes encodes (λ _ _. refl) in
+    let success : exact_layout.decode bytes ≡ some v =
+        subst (λ (it : Layout). it.decode bytes ≡ some v) layout_eq decoded.0 in
+    let fields = elements (int_layout x86_64 i32) 0 4 in
+    let exact : exact_layout.decode bytes ≡ bind (decode_fields fields bytes) (λ vs. some (aggregate vector_type 0 vs)) = refl in
+    let (vs, decoded_all, result) = bind_found (decode_fields fields bytes)
+          (λ vs. some (aggregate vector_type 0 vs)) (sym exact ∙ success) in
+    let lane = int_layout x86_64 i32 in
+    let tail_a = elements lane 4 3 in
+    let tail_b = elements lane 8 2 in
+    let tail_c = elements lane 12 1 in
+    let (va, a_ok, more) = bind_found (lane.decode (from_offset 0 bytes))
+          (λ val. bind (decode_fields tail_a bytes) λ vals. some (next_value val vals)) decoded_all in
+    let (vb_tail, tail_ok, eq_a) = bind_found (decode_fields tail_a bytes) (λ vals. some (next_value va vals)) more in
+    let (vb, b_ok, more_b) = bind_found (lane.decode (from_offset 4 bytes))
+          (λ val. bind (decode_fields tail_b bytes) λ vals. some (next_value val vals)) tail_ok in
+    let (vc_tail, tail_b_ok, eq_b) = bind_found (decode_fields tail_b bytes) (λ vals. some (next_value vb vals)) more_b in
+    let (vc, c_ok, more_c) = bind_found (lane.decode (from_offset 8 bytes))
+          (λ val. bind (decode_fields tail_c bytes) λ vals. some (next_value val vals)) tail_b_ok in
+    let (ve_tail, tail_c_ok, eq_c) = bind_found (decode_fields tail_c bytes) (λ vals. some (next_value vc vals)) more_c in
+    let (ve, e_ok, eq_e) = bind_found (lane.decode (from_offset 12 bytes))
+          (λ val. some (next_value val no_values)) tail_c_ok in
+    let (a, _, a_val) = bind_found (read_number little_endian 4 (from_offset 0 bytes)) (λ bits. some (int i32 (from_bits i32 bits))) a_ok in
+    let (b, _, b_val) = bind_found (read_number little_endian 4 (from_offset 4 bytes)) (λ bits. some (int i32 (from_bits i32 bits))) b_ok in
+    let (c, _, c_val) = bind_found (read_number little_endian 4 (from_offset 8 bytes)) (λ bits. some (int i32 (from_bits i32 bits))) c_ok in
+    let (e, _, e_val) = bind_found (read_number little_endian 4 (from_offset 12 bytes)) (λ bits. some (int i32 (from_bits i32 bits))) e_ok in
+    let fields_eq : vs ≡ to_values [ int i32 (from_bits i32 a), int i32 (from_bits i32 b), int i32 (from_bits i32 c), int i32 (from_bits i32 e) ] =
+        sym (some-injective _ _ eq_a)
+        ∙ ap (next_value va) (sym (some-injective _ _ eq_b))
+        ∙ ap (λ tail. next_value va (next_value vb tail)) (sym (some-injective _ _ eq_c))
+        ∙ ap (λ tail. next_value va (next_value vb (next_value vc tail))) (sym (some-injective _ _ eq_e))
+        ∙ ap (λ x. to_values [ x, vb, vc, ve ]) (sym (some-injective _ _ a_val))
+        ∙ ap (λ x. to_values [ int i32 (from_bits i32 a), x, vc, ve ]) (sym (some-injective _ _ b_val))
+        ∙ ap (λ x. to_values [ int i32 (from_bits i32 a), int i32 (from_bits i32 b), x, ve ]) (sym (some-injective _ _ c_val))
+        ∙ ap (λ x. to_values [ int i32 (from_bits i32 a), int i32 (from_bits i32 b), int i32 (from_bits i32 c), x ]) (sym (some-injective _ _ e_val)) in
+    (from_bits i32 a, from_bits i32 b, from_bits i32 c, from_bits i32 e,
+        sym (some-injective _ _ result) ∙ ap (aggregate vector_type 0) fields_eq)
+
+
+pub unsigned_vector_shape : (d : Declarations) (v : Value) (depth : ℕ)
+    → d.limits.max_type_depth ≡ suc depth
+    → IsOf (as_x86 d) v (simd_of (scalar (Ty.int u32)) 4)
+    → (a b c e : ℤ) × v ≡ aggregate (simd_of (scalar (Ty.int u32)) 4) 0
+        (to_values [ int u32 a, int u32 b, int u32 c, int u32 e ])
+unsigned_vector_shape d v depth sized typed =
+    let dec = as_x86 d in
+    let vector_type = simd_of (scalar (Ty.int u32)) 4 in
+    let (layout, bytes, found, encodes) = encoding_of dec v vector_type typed in
+    let exact_layout = aggregate_layout x86_64 vector_type
+          (record (array_shape (int_layout x86_64 u32) 4) { align = 16 }) in
+    let expected : layout_of dec vector_type ≡ some exact_layout = rw sized refl in
+    let layout_eq = some-injective _ _ (sym found ∙ expected) in
+    let decoded = (layout_sound dec vector_type layout found).round_trip v 0 bytes bytes encodes (λ _ _. refl) in
+    let success : exact_layout.decode bytes ≡ some v =
+        subst (λ (it : Layout). it.decode bytes ≡ some v) layout_eq decoded.0 in
+    let fields = elements (int_layout x86_64 u32) 0 4 in
+    let exact : exact_layout.decode bytes ≡ bind (decode_fields fields bytes) (λ vs. some (aggregate vector_type 0 vs)) = refl in
+    let (vs, decoded_all, result) = bind_found (decode_fields fields bytes)
+          (λ vs. some (aggregate vector_type 0 vs)) (sym exact ∙ success) in
+    let lane = int_layout x86_64 u32 in
+    let tail_a = elements lane 4 3 in
+    let tail_b = elements lane 8 2 in
+    let tail_c = elements lane 12 1 in
+    let (va, a_ok, more) = bind_found (lane.decode (from_offset 0 bytes))
+          (λ val. bind (decode_fields tail_a bytes) λ vals. some (next_value val vals)) decoded_all in
+    let (vb_tail, tail_ok, eq_a) = bind_found (decode_fields tail_a bytes) (λ vals. some (next_value va vals)) more in
+    let (vb, b_ok, more_b) = bind_found (lane.decode (from_offset 4 bytes))
+          (λ val. bind (decode_fields tail_b bytes) λ vals. some (next_value val vals)) tail_ok in
+    let (vc_tail, tail_b_ok, eq_b) = bind_found (decode_fields tail_b bytes) (λ vals. some (next_value vb vals)) more_b in
+    let (vc, c_ok, more_c) = bind_found (lane.decode (from_offset 8 bytes))
+          (λ val. bind (decode_fields tail_c bytes) λ vals. some (next_value val vals)) tail_b_ok in
+    let (ve_tail, tail_c_ok, eq_c) = bind_found (decode_fields tail_c bytes) (λ vals. some (next_value vc vals)) more_c in
+    let (ve, e_ok, eq_e) = bind_found (lane.decode (from_offset 12 bytes))
+          (λ val. some (next_value val no_values)) tail_c_ok in
+    let (a, _, a_val) = bind_found (read_number little_endian 4 (from_offset 0 bytes)) (λ bits. some (int u32 (from_bits u32 bits))) a_ok in
+    let (b, _, b_val) = bind_found (read_number little_endian 4 (from_offset 4 bytes)) (λ bits. some (int u32 (from_bits u32 bits))) b_ok in
+    let (c, _, c_val) = bind_found (read_number little_endian 4 (from_offset 8 bytes)) (λ bits. some (int u32 (from_bits u32 bits))) c_ok in
+    let (e, _, e_val) = bind_found (read_number little_endian 4 (from_offset 12 bytes)) (λ bits. some (int u32 (from_bits u32 bits))) e_ok in
+    let fields_eq : vs ≡ to_values [ int u32 (from_bits u32 a), int u32 (from_bits u32 b), int u32 (from_bits u32 c), int u32 (from_bits u32 e) ] =
+        sym (some-injective _ _ eq_a)
+        ∙ ap (next_value va) (sym (some-injective _ _ eq_b))
+        ∙ ap (λ tail. next_value va (next_value vb tail)) (sym (some-injective _ _ eq_c))
+        ∙ ap (λ tail. next_value va (next_value vb (next_value vc tail))) (sym (some-injective _ _ eq_e))
+        ∙ ap (λ x. to_values [ x, vb, vc, ve ]) (sym (some-injective _ _ a_val))
+        ∙ ap (λ x. to_values [ int u32 (from_bits u32 a), x, vc, ve ]) (sym (some-injective _ _ b_val))
+        ∙ ap (λ x. to_values [ int u32 (from_bits u32 a), int u32 (from_bits u32 b), x, ve ]) (sym (some-injective _ _ c_val))
+        ∙ ap (λ x. to_values [ int u32 (from_bits u32 a), int u32 (from_bits u32 b), int u32 (from_bits u32 c), x ]) (sym (some-injective _ _ e_val)) in
+    (from_bits u32 a, from_bits u32 b, from_bits u32 c, from_bits u32 e,
+        sym (some-injective _ _ result) ∙ ap (aggregate vector_type 0) fields_eq)

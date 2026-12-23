@@ -1,0 +1,74 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use AdlerMirStudy.AffineGeneral as A
+use AdlerMirStudy.LaneFour as L
+use AdlerMirStudy.GroupMath as G
+use AdlerMirStudy.PackedFour as F
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌%◌, ◌^◌
+from std.Path use refl, ap, sym, ◌∙◌, ◌≡◌
+
+abbrev m32 : ℕ
+m32 = 2 ^ 32
+abbrev pub rmul4 : ℕ
+rmul4 = 0x68c9b971
+abbrev pub rinc4 : ℕ
+rinc4 = 0xe6fdb20c
+abbrev pub rmul16 : ℕ
+rmul16 = 0x15fc0bc1
+abbrev pub rinc16 : ℕ
+rinc16 = 0x0eb29fb0
+pub rev4 : (s : ℕ) → A.rev 4 s ≡ (rinc4 + s * rmul4) % m32
+rev4 s = grind_qf only
+pub rev8 : (s : ℕ) → A.rev 8 s ≡ (0xde0ff558 + s * 0x89c683e1) % m32
+rev8 s =
+ sym (A.rev_add 4 4 s) ∙ rev4 (A.rev 4 s) ∙ rw (rev4 s) (grind_qf only)
+pub rev16 : (s : ℕ) → A.rev 16 s ≡ (rinc16 + s * rmul16) % m32
+rev16 s =
+ sym (A.rev_add 8 8 s) ∙ rev8 (A.rev 8 s) ∙ rw (rev8 s) (grind_qf only)
+pub window_x : (s : ℕ) → (L.window s).x ≡ A.rev 3 s
+window_x s = sym (ap (λ t. L.reverse (L.reverse t)) (L.reverse_mod s))
+pub window_y : (s : ℕ) → (L.window s).y ≡ A.rev 2 s
+window_y s = sym (ap L.reverse (L.reverse_mod s))
+pub window_z : (s : ℕ) → (L.window s).z ≡ A.rev 1 s
+window_z s = sym (L.reverse_mod s)
+pub window_w : (s : ℕ) → (L.window s).w ≡ A.rev 0 s
+window_w s = refl
+
+abbrev pub back4 : F.Four → F.Four
+back4 f = F.map (λ x. rinc4 + rmul4 * x) f
+pub back4_exact : (seed : ℕ) → back4 (L.window seed) ≡ L.window (A.rev 4 seed)
+back4_exact seed =
+ let lhs = back4 (L.window seed) in let rhs = L.window (A.rev 4 seed) in
+ let x : lhs.x ≡ rhs.x =
+   (grind_qf only) ∙ sym (rev4 ((L.window seed).x)) ∙ ap (A.rev 4) (window_x seed)
+   ∙ A.rev_add 4 3 seed ∙ sym (A.rev_add 3 4 seed) ∙ sym (window_x (A.rev 4 seed)) in
+ let y : lhs.y ≡ rhs.y =
+   (grind_qf only) ∙ sym (rev4 ((L.window seed).y)) ∙ ap (A.rev 4) (window_y seed)
+   ∙ A.rev_add 4 2 seed ∙ sym (A.rev_add 2 4 seed) ∙ sym (window_y (A.rev 4 seed)) in
+ let z : lhs.z ≡ rhs.z =
+   (grind_qf only) ∙ sym (rev4 ((L.window seed).z)) ∙ ap (A.rev 4) (window_z seed)
+   ∙ A.rev_add 4 1 seed ∙ sym (A.rev_add 1 4 seed) ∙ sym (window_z (A.rev 4 seed)) in
+ let w : lhs.w ≡ rhs.w =
+   (grind_qf only) ∙ sym (rev4 ((L.window seed).w)) ∙ ap (A.rev 4) (window_w seed)
+   ∙ A.rev_add 4 0 seed ∙ sym (A.rev_add 0 4 seed) ∙ sym (window_w (A.rev 4 seed)) in
+ ap (λ t. record lhs {x = t}) x ∙ ap (λ t. record lhs {x = rhs.x;y = t}) y
+ ∙ ap (λ t. record lhs {x = rhs.x;y = rhs.y;z = t}) z ∙ ap (λ t. record rhs {w = t}) w
+
+abbrev pub back16 : F.Four → F.Four
+back16 f = F.map (λ x. rinc16 + rmul16 * x) f
+pub back16_exact : (seed : ℕ) → back16 (L.window seed) ≡ L.window (A.rev 16 seed)
+back16_exact seed =
+ let lhs = back16 (L.window seed) in let rhs = L.window (A.rev 16 seed) in
+ let x : lhs.x ≡ rhs.x =
+   (grind_qf only) ∙ sym (rev16 ((L.window seed).x)) ∙ ap (A.rev 16) (window_x seed)
+   ∙ A.rev_add 16 3 seed ∙ sym (A.rev_add 3 16 seed) ∙ sym (window_x (A.rev 16 seed)) in
+ let y : lhs.y ≡ rhs.y =
+   (grind_qf only) ∙ sym (rev16 ((L.window seed).y)) ∙ ap (A.rev 16) (window_y seed)
+   ∙ A.rev_add 16 2 seed ∙ sym (A.rev_add 2 16 seed) ∙ sym (window_y (A.rev 16 seed)) in
+ let z : lhs.z ≡ rhs.z =
+   (grind_qf only) ∙ sym (rev16 ((L.window seed).z)) ∙ ap (A.rev 16) (window_z seed)
+   ∙ A.rev_add 16 1 seed ∙ sym (A.rev_add 1 16 seed) ∙ sym (window_z (A.rev 16 seed)) in
+ let w : lhs.w ≡ rhs.w =
+   (grind_qf only) ∙ sym (rev16 ((L.window seed).w)) ∙ ap (A.rev 16) (window_w seed)
+   ∙ A.rev_add 16 0 seed ∙ sym (A.rev_add 0 16 seed) ∙ sym (window_w (A.rev 16 seed)) in
+ ap (λ t. record lhs {x = t}) x ∙ ap (λ t. record lhs {x = rhs.x;y = t}) y
+ ∙ ap (λ t. record lhs {x = rhs.x;y = rhs.y;z = t}) z ∙ ap (λ t. record rhs {w = t}) w

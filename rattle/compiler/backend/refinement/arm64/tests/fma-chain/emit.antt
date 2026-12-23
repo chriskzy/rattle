@@ -1,0 +1,34 @@
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ℕ
+from RattleArm64.Decode use encode, decode
+from RattleArm64.Syntax use Instr, branch_reg, ret
+from RattleArm64.FmaChain use baseline_code, resident_code
+from RattleIeee.Float use binary32, binary64
+from std.List use List, [], map, ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+abbrev append_ret : List Instr → List Instr
+append_ret [] = [ branch_reg ret 30 ]
+append_ret (i ∷ rest) = i ∷ append_ret rest
+abbrev unwrap : Option ℕ → ℕ
+unwrap (some n) = n
+unwrap none = 0
+abbrev roundtrip : Option ℕ → Option Instr
+roundtrip (some n) = decode n
+roundtrip none = none
+pub baseline_s_ok : map roundtrip (map encode (append_ret (baseline_code binary32))) ≡ map some (append_ret (baseline_code binary32))
+baseline_s_ok = refl
+pub baseline_d_ok : map roundtrip (map encode (append_ret (baseline_code binary64))) ≡ map some (append_ret (baseline_code binary64))
+baseline_d_ok = refl
+pub resident_s_ok : map roundtrip (map encode (append_ret (resident_code binary32))) ≡ map some (append_ret (resident_code binary32))
+resident_s_ok = refl
+pub resident_d_ok : map roundtrip (map encode (append_ret (resident_code binary64))) ≡ map some (append_ret (resident_code binary64))
+resident_d_ok = refl
+pub baseline_s : List ℕ
+baseline_s = map unwrap (map encode (append_ret (baseline_code binary32)))
+pub baseline_d : List ℕ
+baseline_d = map unwrap (map encode (append_ret (baseline_code binary64)))
+pub resident_s : List ℕ
+resident_s = map unwrap (map encode (append_ret (resident_code binary32)))
+pub resident_d : List ℕ
+resident_d = map unwrap (map encode (append_ret (resident_code binary64)))

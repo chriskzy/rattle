@@ -1,0 +1,35 @@
+syntax: 2 batches
+names: core
+names: app
+MIR: 12 batches
+survey: 1 items
+survey: 1 items
+survey: 9 items
+survey: 10 items
+survey: 6 items
+0 functions aren't compiled, and overflow if they are called; /private/var/folders/0k/5l7z5gj107gfrbd_5hhmd7n80000gn/T/tmp.9LVFMJ9w5Z/work/macos/stubs lists them
+code: 13 pieces
+src/Image.antt:578:5: DependsOnUnadmitted: 1 declaration that depends on `compiled`, which was not admitted, was not checked: checked
+src/Compiled.antt:73:21: TypeMismatch: in `covers_bodies`: write the line `unfolding RattleMini.Control.plan_for RattleMini.Control.size_for RattleMini.Control.storage_at RattleMini.Objects.alignment RattleMini.Objects.element RattleMini.Objects.advance RattleMini.Objects.field RattleMini.Operands.write RattleMini.Objects.move RattleMini.Control.homes_from RattleMini.Control.plan_with RattleMini.Control.in_group RattleMini.Control.in_groups RattleMini.Simple.simple RattleMini.Simple.evaluate RattleMini.Operands.local RattleMini.Statements.Scalars.computed RattleMini.Operands.read RattleMini.Objects.get RattleMini.Objects.set RattleMini.Objects.size RattleMini.Layouts.extent RattleMini.Layouts.find_field RattleMini.Layouts.arrangement RattleMini.Settled.settled RattleMini.Layouts.level RattleMini.Simple.run_intrinsic RattleMini.Operands.place RattleMini.Operands.read_word RattleMini.Operands.item_address RattleMini.Linker.Directory.places RattleMini.Linker.Direc…[217 bytes]…attleMini.Objects.write_fields RattleMini.Objects.set_tag RattleMini.Statements.Vectors.vector RattleMini.Operands.source RattleMini.Statements.Vectors.make RattleMini.Objects.fill_array RattleMini.Objects.get_variant RattleMini.Objects.look_up RattleMini.Objects.runs RattleMini.Operands.callee_code` under the signature, as its one such line: a trial run with it got past this refusal
+  as printed, the two types differ only where one has `true` (expected), right after `supported program (has_tables program loaded) ≡`
+  and the other has `supported program (has_tables program loaded)` (found)
+  what the two types compute to is not shown, because neither could be computed (expected: computing it took more than 200000 steps; found: computing it took more than 200000 steps)
+  `has_tables` (of `RattleMiniArm64Proof.Tables`) does not unfold here: if that is in the way, use a lemma about it, or unfold `K`, if the library has a list `pub unfolding K = …` for it (this module may not unfold it by name: not marked `unfoldable`)
+  expected type `supported program (has_tables program loaded) ≡ true`, but this has type `supported program (has_tables program loaded) ≡ supported program (has_tables program loaded)`
+  `loaded` is not in scope here, so what is shown does not paste back as it stands: the text binds it as `_`, at 73:17; write a name there first
+  compared part by part, the two types first differ at a computation that waits for `RattleMini.Operands.callee_code`, which does not unfold here
+src/Compiled.antt:54:3: note: a trial run of this declaration was admitted by the kernel. (in `covers_bodies`)
+  That run had the line `unfolding RattleMini.Control.plan_for RattleMini.Control.size_for RattleMini.Control.storage_at RattleMini.Objects.alignment RattleMini.Objects.element RattleMini.Objects.advance RattleMini.Objects.field RattleMini.Operands.write RattleMini.Objects.move RattleMini.Control.homes_from RattleMini.Control.plan_with RattleMini.Control.in_group RattleMini.Control.in_groups
+    RattleMini.Simple.simple RattleMini.Simple.evaluate RattleMini.Operands.local RattleMini.Statements.Scalars.computed RattleMini.Operands.read RattleMini.Objects.get RattleMini.Objects.set RattleMini.Objects.size RattleMini.Layouts.extent RattleMini.Layouts.find_field RattleMini.Layouts.arrangement RattleMini.Settled.settled RattleMini.Layouts.level RattleMini.Simple.run_intrinsic
+    RattleMini.Operands.place RattleMini.Operands.read_word RattleMini.Operands.item_address RattleMini.Linker.Directory.places RattleMini.Linker.Directory.look_up RattleMini.Linker.Directory.hash RattleMini.Linker.Directory.same_item RattleMini.Linker.Directory.compare_items Rattle.base.specs.Item.child_id RattleMini.Operands.unless_among RattleMini.Objects.build RattleMini.Objects.write_fields
+    RattleMini.Objects.set_tag RattleMini.Statements.Vectors.vector RattleMini.Operands.source RattleMini.Statements.Vectors.make RattleMini.Objects.fill_array RattleMini.Objects.get_variant RattleMini.Objects.look_up RattleMini.Objects.runs RattleMini.Operands.callee_code`
+  under its signature.
+  antt tried what this refusal may wait on.
+  Nothing of the trial is kept: the declaration stays refused until the line is written.
+  Added: `RattleMini.Operands.callee_code` (`RattleMini.Operands.callee_code`).
+  These suffice; fewer may do.
+  Each added name stands on that line as this file can write it there.
+src/Compiled.antt:85:7: DependsOnUnadmitted: 1 declaration that depends on `covers_bodies`, which was rejected, was not checked: compiled
+src/Compiled.antt: module `Build.Compiled` (imported) has errors
+src/Image.antt: note: 292 note(s) or warning(s) in 126 imported module(s) aren't shown. `antt report src/Image.antt` lists them
+src/Image.antt: 8 declaration(s) admitted, 1 rejected, 0 with holes; not accepted: 1 imported module has errors (named above); native code enabled (nat, char, string: "native-extensions" in the project file): it answered in the checks of 53745 of the kernel item(s) this session admitted; each task was allowed 400000000000 steps (--step-limit; the default is 50000000) and 256GiB of values (--memory-limit; the default is 8GiB)

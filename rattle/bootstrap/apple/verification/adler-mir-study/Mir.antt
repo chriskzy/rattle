@@ -1,0 +1,401 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use AdlerMirStudy.Captured as C
+use RattleLanguage.Syntax as S
+use RattleLanguage.Value as V
+use RattleApple.Word as Wd
+use AdlerResidencyStudy as Machine
+use RattleArm64.Step as A64
+from RattleFunction.Processor use Cpu, Rights
+use RattleDenotation.Denotation as D
+from RattleDenotation.Expressions use Locals, update
+from RattleDenotation.Operations use Op, Call, Invocation, call, reserve, for_frame, for_tables
+from RattleDenotation.Tables use late_method
+from RattleLanguage.Options use is_some
+from RattleIntegers.Integer use pos, ltb_ℤ
+from RattleTrees.Node use ret, op, choose, fin, ◌⊕◌
+from RattleTrees.Tree use Tree, root, pure, step, iterate, node, ◌>>=◌
+use RattleTrees.Proofs.Tree as T
+use RattleApple.Darwin as Dar
+from RattleLanguage.Types use scalar
+from RattleDenotation.Program use enter
+from RattleDenotation.Denotation use context_of
+from RattleMachine.Machine use Steps, MayEnd, running, halted, returned, first_step, schedules, moves, no_steps, halts
+use RattleMachine.Thread as Thread
+from RattleMachine.Thread use at_node
+from RattleMachineTests.Run use first_memory, first_world
+from RattleMachineTests.Script use no_scripts
+from RattleMemory.Memory use Memory
+from RattleMemory.Result use done
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, ◌<◌, suc, zero
+from native.Bool use ltb
+from native.List use get_elem?
+from std.Bool use true, false, cond
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌, inl, inr
+from std.Option use some, none
+from std.Path use refl, ap, sym, fun_ext, ◌∙◌, ◌≡◌
+
+abbrev val : ℕ → V.Value
+val x = V.int S.u32 (pos x)
+abbrev ival : ℕ → V.Value
+ival x = V.int S.i32 (pos x)
+abbrev put_all : Locals → List (ℕ × V.Value) → Locals
+put_all l [] = l
+put_all l ((i,v) ∷ rest) = put_all (update l i v) rest
+abbrev m32 : ℕ
+m32 = 2 ^ 32
+abbrev product : ℕ → ℕ
+product x = x * 1664525 % m32
+abbrev next_state : ℕ → ℕ
+next_state x = (product x + 1013904223) % m32
+abbrev next_a : ℕ → ℕ → ℕ
+next_a x a = (a + next_state x / 2 ^ 24) % m32
+abbrev next_b : ℕ → ℕ → ℕ → ℕ
+next_b x a b = (b + next_a x a) % m32
+
+abbrev pub next_locals : Locals → (state a b remaining : ℕ) → Locals
+next_locals l state a b remaining =
+ let p = product state in
+ let ns = next_state state in
+ let byte = ns / 2 ^ 24 in
+ let na = next_a state a in
+ let nb = next_b state a b in
+ let nr = remaining - 1 in
+ put_all l [
+  (11,val remaining),(12,val remaining),(13,val 0),(14,val remaining),(15,V.bool true),
+  (16,val state),(17,val state),(18,val 1664525),(19,val 1664525),(20,val state),(21,val 1664525),
+  (22,val p),(23,val p),(24,val 1013904223),(25,val 1013904223),(26,val p),(27,val 1013904223),
+  (28,val ns),(29,val ns),(30,val ns),(5,val ns),(31,V.unit),(32,V.unit),
+  (33,val a),(34,val a),(35,val ns),(36,val ns),(37,ival 24),(38,val ns),(39,val byte),(40,val byte),
+  (41,val a),(42,val byte),(43,val na),(44,val na),(45,val na),(6,val na),(46,V.unit),(47,V.unit),
+  (48,val b),(49,val b),(50,val na),(51,val na),(52,val b),(53,val na),(54,val nb),(55,val nb),(56,val nb),
+  (7,val nb),(57,V.unit),(58,V.unit),
+  (59,val remaining),(60,val remaining),(61,val 1),(62,val remaining),(63,val nr),(64,val nr),(65,val nr),
+  (8,val nr),(66,V.unit),(67,V.unit),(68,V.unit),(10,V.unit)
+ ]
+
+abbrev pub exit_locals : Locals → Locals
+exit_locals l = put_all l [(11,val 0),(12,val 0),(13,val 0),(14,val 0),(15,V.bool false),(69,V.unit),(9,V.unit)]
+
+abbrev pub actual_iter : Locals → Tree (Op ⊕ Call) (Locals ⊎ D.Flow)
+actual_iter l = D.run_body C.context (S.local_types C.function) C.loop_body l >>= λ flow. pure (D.after_iteration flow)
+
+pub mir_step : (l : Locals) (state a b remaining : ℕ) →
+ l 5 ≡ some (val state) → l 6 ≡ some (val a) → l 7 ≡ some (val b) → l 8 ≡ some (val remaining) →
+ state < m32 → a < m32 → b < m32 → 0 < remaining → remaining < m32 →
+ root (actual_iter l) ≡ ret (inl (next_locals l state a b remaining))
+mir_step l state a b remaining ls la lb lr bs ba bb positive br =
+ let bp : product state < m32 = omega in
+ let bn : next_state state < m32 = omega in
+ let bbyte : next_state state / 2 ^ 24 < m32 = omega only (bn,native.Nat.div-le_self (next_state state) (2 ^ 24)) in
+ let ban : next_a state a < m32 = omega in
+ let bbn : next_b state a b < m32 = omega in
+ let brn : remaining - 1 < m32 = omega only br in
+ let yes : ltb 0 remaining ≡ true = grind_qf only positive in
+ let yesZ : ltb_ℤ (pos 0) (pos remaining) ≡ true = Wd.positive_test ltb 0 remaining yes in
+ simp (T.root-node, T.pure-bind, T.node-bind, T.bind_assoc,
+   ls,la,lb,lr,yesZ,Wd.fits_word S.u32 bs,Wd.fits_word S.u32 ba,Wd.fits_word S.u32 bb,
+   Wd.fits_word S.u32 br,Wd.fits_word S.u32 bp,Wd.fits_word S.u32 bn,Wd.fits_word S.u32 bbyte,
+   Wd.fits_word S.u32 ban,Wd.fits_word S.u32 bbn,Wd.fits_word S.u32 brn,
+   native.Nat.mod-eq_of_lt bs,native.Nat.mod-eq_of_lt ba,native.Nat.mod-eq_of_lt bb,
+   native.Nat.mod-eq_of_lt br,native.Nat.mod-eq_of_lt bp,native.Nat.mod-eq_of_lt bn,
+   native.Nat.mod-eq_of_lt bbyte,native.Nat.mod-eq_of_lt ban,native.Nat.mod-eq_of_lt bbn,
+   native.Nat.mod-eq_of_lt brn,yes) steps 5000000
+
+pub mir_exit : (l : Locals) → l 8 ≡ some (val 0) →
+ root (actual_iter l) ≡ ret (inr (D.exiting 0 (exit_locals l)))
+mir_exit l lr = simp (T.root-node,T.pure-bind,T.node-bind,T.bind_assoc,lr) steps 5000000
+
+abbrev types : List S.Ty
+types = S.local_types C.function
+abbrev suffix : S.Body
+suffix = S.seq (S.assign 72 (S.operand (S.copy 9)))
+    (S.seq (S.assign 73 (S.operand (S.copy 7))) (S.seq (S.assign 4 (S.operand (S.copy 73))) S.skip))
+abbrev return_body : S.Body
+return_body = S.seq (S.return (S.copy 4)) S.skip
+
+-- The captured inner block exits through the actual suffix and outer
+-- block, then returns the B local. No replacement continuation.
+abbrev pub finish : D.Flow → Tree (Op ⊕ Call) V.Value
+finish flow =
+    D.and_then (D.run_body C.context types S.skip) flow
+    >>= λ a'. D.and_then (D.run_body C.context types suffix) (D.after_block a')
+    >>= λ a''. D.and_then (D.run_body C.context types return_body) (D.after_block a'')
+    >>= λ f. D.or_fault (D.returned_value C.context C.function.result f)
+
+abbrev pub loop_tree : Locals → Tree (Op ⊕ Call) V.Value
+loop_tree l = iterate actual_iter l >>= finish
+
+pub loop_tree_step : (l : Locals) (state a b remaining : ℕ) →
+ l 5 ≡ some (val state) → l 6 ≡ some (val a) → l 7 ≡ some (val b) → l 8 ≡ some (val remaining) →
+ state < m32 → a < m32 → b < m32 → 0 < remaining → remaining < m32 →
+ loop_tree l ≡ step (loop_tree (next_locals l state a b remaining))
+loop_tree_step l state a b remaining ls la lb lr bs ba bb positive br =
+ let body_eq : actual_iter l ≡ pure (inl (next_locals l state a b remaining)) =
+      T.root_injective (mir_step l state a b remaining ls la lb lr bs ba bb positive br ∙ sym (T.root-node _)) in
+ let unroll = T.iterate_unfold actual_iter l
+      ∙ ap (λ body. body >>= T.again actual_iter) body_eq
+      ∙ T.pure-bind (inl (next_locals l state a b remaining)) (T.again actual_iter) in
+ ap (λ t. t >>= finish) unroll
+ ∙ T.step-bind (iterate actual_iter (next_locals l state a b remaining)) finish
+
+pub loop_tree_exit : (l : Locals) (b : ℕ) →
+ l 7 ≡ some (val b) → l 8 ≡ some (val 0) → b < m32 →
+ root (loop_tree l) ≡ ret (val b)
+loop_tree_exit l b lb lr bb =
+ let body_eq : actual_iter l ≡ pure (inr (D.exiting 0 (exit_locals l))) =
+      T.root_injective (mir_exit l lr ∙ sym (T.root-node _)) in
+ let unroll = T.iterate_unfold actual_iter l
+      ∙ ap (λ body. body >>= T.again actual_iter) body_eq
+      ∙ T.pure-bind (inr (D.exiting 0 (exit_locals l))) (T.again actual_iter) in
+ ap (λ t. root (t >>= finish)) unroll
+ ∙ simp (T.root-node,T.pure-bind,T.node-bind,T.bind_assoc,lb,Wd.fits_word S.u32 bb)
+
+abbrev pub initial_locals : (state a b remaining : ℕ) → Locals
+initial_locals state a b remaining =
+ put_all (get_elem? [ val state, val a, val b, val remaining ])
+  [(5,val state),(6,val a),(7,val b),(8,val remaining)]
+
+abbrev raw_loop_tree : Locals → Tree (Op ⊕ Call) V.Value
+raw_loop_tree l =
+ (((((iterate actual_iter l
+  >>= D.and_then (D.run_body C.context types S.skip))
+  >>= λ f. pure (D.after_block f))
+  >>= D.and_then (D.run_body C.context types suffix))
+  >>= λ f. pure (D.after_block f))
+  >>= D.and_then (D.run_body C.context types return_body))
+  >>= λ f. D.or_fault (D.returned_value C.context C.function.result f)
+
+pub raw_loop_exact : (l : Locals) → raw_loop_tree l ≡ loop_tree l
+raw_loop_exact l = simp (T.bind_assoc,T.pure-bind) refl
+
+abbrev preheader : S.Body
+preheader = S.seq (S.assign 5 (S.operand (S.copy 0)))
+ (S.seq (S.assign 6 (S.operand (S.copy 1)))
+ (S.seq (S.assign 7 (S.operand (S.copy 2)))
+ (S.seq (S.assign 8 (S.operand (S.copy 3))) S.skip)))
+
+abbrev tail_body : S.Body
+tail_body = S.seq (S.block (S.seq (S.loop C.loop_body) S.skip)) suffix
+
+abbrev append_body : S.Body → S.Body → S.Body
+append_body S.skip tail = tail
+append_body (S.seq first rest) tail = S.seq first (append_body rest tail)
+
+pub source_shape : C.function.body ≡
+ S.seq (S.block (append_body preheader tail_body)) return_body
+source_shape = refl
+
+pub run_append : (p q : S.Body) (l : Locals) →
+ D.run_body C.context types (append_body p q) l ≡
+ (D.run_body C.context types p l >>= D.and_then (D.run_body C.context types q))
+run_append S.skip q l =
+ sym (T.pure-bind (D.normally l) (D.and_then (D.run_body C.context types q)))
+run_append (S.seq first rest) q l =
+ let head = D.reserving (is_some (late_method first)) for_tables (D.run_statement C.context types first l) in
+ let k : (flow : D.Flow) →
+    D.and_then (D.run_body C.context types (append_body rest q)) flow ≡
+    (D.and_then (D.run_body C.context types rest) flow >>= D.and_then (D.run_body C.context types q)) =
+     λ flow. elim flow as (λ k. D.and_then (D.run_body C.context types (append_body rest q)) k ≡
+       (D.and_then (D.run_body C.context types rest) k >>= D.and_then (D.run_body C.context types q))) [
+       | D.normally locals ↦ run_append rest q locals
+       | D.exiting depth locals ↦ sym (T.pure-bind (D.exiting depth locals) (D.and_then (D.run_body C.context types q)))
+       | D.returning value ↦ sym (T.pure-bind (D.returning value) (D.and_then (D.run_body C.context types q)))
+     ] in
+ ap (λ f. head >>= f) (fun_ext k)
+ ∙ sym (T.bind_assoc head (D.and_then (D.run_body C.context types rest)) (D.and_then (D.run_body C.context types q)))
+
+abbrev arguments : (state a b remaining : ℕ) → List V.Value
+arguments state a b remaining = [ val state, val a, val b, val remaining ]
+
+pub preheader_exact : (state a b remaining : ℕ) →
+ state < m32 → a < m32 → b < m32 → remaining < m32 →
+ D.run_body C.context types preheader (get_elem? (arguments state a b remaining)) ≡
+ pure (D.normally (initial_locals state a b remaining))
+preheader_exact state a b remaining bs ba bb br =
+ T.root_injective (simp (T.root-node,T.pure-bind,T.node-bind,T.bind_assoc,
+   Wd.fits_word S.u32 bs,Wd.fits_word S.u32 ba,Wd.fits_word S.u32 bb,Wd.fits_word S.u32 br,
+   native.Nat.mod-eq_of_lt bs,native.Nat.mod-eq_of_lt ba,native.Nat.mod-eq_of_lt bb,native.Nat.mod-eq_of_lt br) steps 5000000)
+
+pub outer_exact : (state a b remaining : ℕ) →
+ state < m32 → a < m32 → b < m32 → remaining < m32 →
+ D.run_body C.context types (append_body preheader tail_body) (get_elem? (arguments state a b remaining)) ≡
+ D.run_body C.context types tail_body (initial_locals state a b remaining)
+outer_exact state a b remaining bs ba bb br =
+ run_append preheader tail_body (get_elem? (arguments state a b remaining))
+ ∙ ap (λ t. t >>= D.and_then (D.run_body C.context types tail_body))
+     (preheader_exact state a b remaining bs ba bb br)
+ ∙ T.pure-bind (D.normally (initial_locals state a b remaining)) (D.and_then (D.run_body C.context types tail_body))
+
+abbrev source_rest : Locals → Tree (Op ⊕ Call) V.Value
+source_rest l =
+ ((D.run_body C.context types tail_body l >>= λ f. pure (D.after_block f))
+  >>= D.and_then (D.run_body C.context types return_body))
+  >>= λ f. D.or_fault (D.returned_value C.context C.function.result f)
+
+pub source_rest_exact : (l : Locals) → source_rest l ≡ raw_loop_tree l
+source_rest_exact l = refl
+
+pub function_root : (state a b remaining : ℕ) →
+ state < m32 → a < m32 → b < m32 → remaining < m32 →
+ D.run_function C.context C.function (arguments state a b remaining) ≡
+ raw_loop_tree (initial_locals state a b remaining)
+function_root state a b remaining bs ba bb br =
+ let start : D.run_function C.context C.function (arguments state a b remaining) ≡
+   ((D.run_body C.context types (append_body preheader tail_body) (get_elem? (arguments state a b remaining))
+     >>= λ f. pure (D.after_block f)) >>= D.and_then (D.run_body C.context types return_body))
+     >>= λ f. D.or_fault (D.returned_value C.context C.function.result f) =
+   simp (T.pure-bind,Wd.fits_word S.u32 bs,Wd.fits_word S.u32 ba,Wd.fits_word S.u32 bb,Wd.fits_word S.u32 br) refl in
+ start
+ ∙ ap (λ t. ((t >>= λ f. pure (D.after_block f)) >>= D.and_then (D.run_body C.context types return_body))
+      >>= λ f. D.or_fault (D.returned_value C.context C.function.result f))
+     (outer_exact state a b remaining bs ba bb br)
+ ∙ source_rest_exact (initial_locals state a b remaining)
+
+abbrev pub source_state : (state a b remaining : ℕ) → Machine.Scalar
+source_state state a b remaining = record { state = state; a = a; b = b; remaining = remaining }
+
+pub next_state_eq : (state : ℕ) →
+ next_state state ≡ (1013904223 + state * 1664525) % m32
+next_state_eq state =
+ native.Nat.mod-add-mod (state * 1664525) m32 1013904223
+ ∙ ap (λ v. v % m32) (native.Nat.add_comm (state * 1664525) 1013904223)
+
+-- All four source loop-carried locals agree with the independently
+-- verified machine recurrence; strict decrement is defined on the
+-- positive count path.
+pub next_agreement : (state a b remaining : ℕ) →
+ 0 < remaining → remaining < m32 →
+ Machine.next 1664525 1013904223 (source_state state a b remaining) ≡
+ source_state (next_state state) (next_a state a) (next_b state a b) (remaining - 1)
+next_agreement state a b remaining positive br =
+ rw (sym (next_state_eq state),
+     native.Nat.add_comm (next_a state a) b,
+     Machine.decrement_exact remaining positive br) refl
+
+abbrev pub silent_n : ℕ → Tree (Op ⊕ Call) V.Value → Tree (Op ⊕ Call) V.Value
+silent_n zero t = t
+silent_n (suc n) t = step (silent_n n t)
+
+pub loop_closed : (l : Locals) (state a b remaining : ℕ) →
+ l 5 ≡ some (val state) → l 6 ≡ some (val a) → l 7 ≡ some (val b) → l 8 ≡ some (val remaining) →
+ state < m32 → a < m32 → b < m32 → remaining < m32 →
+ loop_tree l ≡ silent_n remaining (pure (val (Machine.repeat_scalar remaining 1664525 1013904223
+    (source_state state a b remaining)).b))
+unfolding silent_n
+loop_closed l state a b zero ls la lb lr bs ba bb br =
+ T.root_injective (loop_tree_exit l b lb lr bb ∙ sym (T.root-node _))
+loop_closed l state a b (suc n) ls la lb lr bs ba bb br =
+ let positive : 0 < suc n = omega in
+ let next = next_locals l state a b (suc n) in
+ let cr : suc n - 1 ≡ n = omega in
+ let ls' : next 5 ≡ some (val (next_state state)) = refl in
+ let la' : next 6 ≡ some (val (next_a state a)) = refl in
+ let lb' : next 7 ≡ some (val (next_b state a b)) = refl in
+ let lr' : next 8 ≡ some (val n) = ap (λ k. some (val k)) cr in
+ let ih = loop_closed next (next_state state) (next_a state a) (next_b state a b) n
+    ls' la' lb' lr' omega omega omega (omega only br) in
+ loop_tree_step l state a b (suc n) ls la lb lr bs ba bb positive br
+ ∙ ap step ih
+ ∙ ap (λ v. step (silent_n n (pure (val (Machine.repeat_scalar n 1664525 1013904223 v).b))))
+      (sym (next_agreement state a b (suc n) positive br ∙ ap (source_state (next_state state) (next_a state a) (next_b state a b)) cr))
+
+pub full_source : (state a b remaining : ℕ) →
+ state < m32 → a < m32 → b < m32 → remaining < m32 →
+ D.run_function C.context C.function [ val state, val a, val b, val remaining ] ≡
+ silent_n remaining (pure (val (Machine.repeat_scalar remaining 1664525 1013904223
+    (source_state state a b remaining)).b))
+full_source state a b remaining bs ba bb br =
+ function_root state a b remaining bs ba bb br
+ ∙ raw_loop_exact (initial_locals state a b remaining)
+ ∙ loop_closed (initial_locals state a b remaining) state a b remaining refl refl refl refl bs ba bb br
+
+-- The actual MIR source return is the B projection of the existing
+-- full-machine recurrence for precisely the same register bindings.
+-- No source-side memory operation appears between these silent choices.
+pub source_machine : (rights : Rights) (cpu : Cpu A64.Registers) →
+ Machine.read cpu.registers 12 ≡ 1664525 →
+ Machine.read cpu.registers 13 ≡ 1013904223 →
+ D.run_function C.context C.function [
+    val (Machine.read cpu.registers 11), val (Machine.read cpu.registers 10),
+    val (Machine.read cpu.registers 8), val (Machine.read cpu.registers 16) ] ≡
+ silent_n (Machine.read cpu.registers 16) (pure (val
+   (Machine.scalar (Machine.repeat_machine (Machine.read cpu.registers 16) rights cpu).registers).b))
+source_machine rights cpu mul inc =
+ let n = Machine.read cpu.registers 16 in
+ let match : Machine.scalar (Machine.repeat_machine n rights cpu).registers ≡
+    Machine.repeat_scalar n 1664525 1013904223 (Machine.scalar cpu.registers) =
+   Machine.repeated_scalar_exact n rights cpu ∙ rw (mul, inc) refl in
+ full_source (Machine.read cpu.registers 11) (Machine.read cpu.registers 10)
+   (Machine.read cpu.registers 8) n
+   (Machine.read32_bound cpu.registers 11) (Machine.read32_bound cpu.registers 10)
+   (Machine.read32_bound cpu.registers 8) (Machine.read32_bound cpu.registers 16)
+ ∙ ap (λ x. silent_n n (pure (val x.b))) (sym match)
+
+abbrev pub invoke : (state a b remaining : ℕ) → Invocation
+invoke state a b remaining =
+ call (record { id = C.entry; generic_args = [] }) (arguments state a b remaining) (scalar (S.int S.u32))
+
+abbrev checked_body : (state a b remaining : ℕ) → Tree (Op ⊕ Call) V.Value
+checked_body state a b remaining = do
+ c ← D.or_fault (context_of C.program.declarations C.function [])
+ cond (D.goes_on c C.function (arguments state a b remaining) (scalar (S.int S.u32)))
+   (D.or_fault (D.check_result c C.function (scalar (S.int S.u32)))
+    >>= λ _. D.run_function c C.function (arguments state a b remaining))
+   (D.aborting S.type_overflow)
+
+pub body_shape : (state a b remaining : ℕ) →
+ state < m32 → a < m32 → b < m32 → remaining < m32 →
+ checked_body state a b remaining ≡ D.run_function C.context C.function (arguments state a b remaining)
+body_shape state a b remaining bs ba bb br =
+ simp (T.pure-bind,Wd.fits_word S.u32 bs,Wd.fits_word S.u32 ba,Wd.fits_word S.u32 bb,Wd.fits_word S.u32 br)
+
+pub enter_closed : (state a b remaining : ℕ) →
+ state < m32 → a < m32 → b < m32 → remaining < m32 →
+ enter C.program (invoke state a b remaining) ≡
+ D.prologue C.function (silent_n remaining (pure (val
+    (Machine.repeat_scalar remaining 1664525 1013904223 (source_state state a b remaining)).b)))
+enter_closed state a b remaining bs ba bb br =
+ ap (D.prologue C.function) (body_shape state a b remaining bs ba bb br
+    ∙ full_source state a b remaining bs ba bb br)
+
+pub prologue_shape : (t : Tree (Op ⊕ Call) V.Value) →
+ D.prologue C.function t ≡ node (op (inl (reserve for_frame)) λ _. node (op (inl (reserve for_tables)) λ _. t))
+prologue_shape t = refl
+
+pub silent_steps : (n : ℕ) (v : V.Value) (memory : Memory) →
+ Steps C.program
+ (running [ at_node (root (silent_n n (pure v))) [ pure ] ] (first_world memory))
+ (halted (returned v) [])
+silent_steps zero v memory =
+ let r : root (pure {E = Op ⊕ Call} v) ≡ ret v = T.root-node _ in
+ let terminal : Steps C.program (running [ at_node (root (pure v)) [] ] (first_world memory))
+      (halted (returned v) []) =
+    first_step (schedules _ _ 0 _ refl refl (halts _ (returned v) (rw r))) (no_steps _) in
+ rw r (first_step (schedules _ _ 0 _ refl refl (moves (Thread.returns v pure []))) terminal)
+silent_steps (suc n) v memory =
+ let t = silent_n n (pure v) in
+ let r : root (step t) ≡ choose (fin 0) (λ _. t) = T.root-node _ in
+ rw r (first_step
+     (schedules _ _ 0 _ refl refl
+       (moves (Thread.chooses (fin 0) (λ _. t) [ pure ] (0, native.Nat.zero-lt-suc 0))))
+     (silent_steps n v memory))
+
+pub compositional_end : (state a b remaining : ℕ) →
+ state < m32 → a < m32 → b < m32 → remaining < m32 →
+ (memory : Memory) → first_memory C.program (no_scripts C.program) ≡ done memory →
+ MayEnd C.program (invoke state a b remaining)
+   (returned (val (Machine.repeat_scalar remaining 1664525 1013904223 (source_state state a b remaining)).b)) []
+compositional_end state a b remaining bs ba bb br memory boot =
+ let v = val (Machine.repeat_scalar remaining 1664525 1013904223 (source_state state a b remaining)).b in
+ let t = silent_n remaining (pure v) in
+ let inner = node (op (inl (reserve for_tables)) λ _. t) in
+ let entry : root (enter C.program (invoke state a b remaining)) ≡ op (inl (reserve for_frame)) (λ _. inner) =
+   ap root (enter_closed state a b remaining bs ba bb br ∙ prologue_shape t) ∙ T.root-node _ in
+ let inner_eq : root inner ≡ op (inl (reserve for_tables)) (λ _. t) = T.root-node _ in
+ Dar.end_from_steps C.program v [] (invoke state a b remaining) memory boot
+   (rw entry
+     (first_step (schedules _ _ 0 _ refl refl (moves (Thread.reserves for_frame (λ _. inner) [ pure ])))
+       (rw inner_eq
+         (first_step (schedules _ _ 0 _ refl refl (moves (Thread.reserves for_tables (λ _. t) [ pure ])))
+           (silent_steps remaining v memory)))))

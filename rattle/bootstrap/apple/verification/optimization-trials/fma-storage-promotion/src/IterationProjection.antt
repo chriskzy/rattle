@@ -1,0 +1,88 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Equality of iterations under a projected state/return value. The proof
+-- uses uniqueness of the same guarded tree unfolding, not termination.
+from RattleTrees.Node use Signature, Node, ret, choose, fin, graft
+from RattleTrees.Tree use Tree, iterate, grow_iterate, root, step, pure, ◌>>=◌
+from RattleTrees.Proofs.Tree use
+    Follows, follows_unique, root-bind, root-node, iterate_unfold, again,
+    bind_assoc, pure-bind, step-bind
+from std.Logic use inl, inr, ⊎_elim, ◌⊎◌
+from std.Path use ap, fun_ext, refl, sym, ◌∙◌, ◌≡◌
+
+mod _ {E : Signature} {A B C : Type 0} (body : A → Tree E (A ⊎ B)) (finish : B → Tree E C) where
+  follows_body : (next : A ⊎ B → Tree E C)
+      → ((a : A) → next (inl a) ≡ step (body a >>= next))
+      → ((b : B) → next (inr b) ≡ finish b)
+      → Follows (grow_iterate body) finish λ t. t >>= next
+  follows_body next repeats leaves t = root-bind t next ∙ by_root (root t)
+    where
+      by_root : (n : Node E (A ⊎ B) (Tree E (A ⊎ B)))
+          → graft (λ b. root (next b)) (λ u. u >>= next) n
+            ≡ graft
+                (λ b. root (finish b))
+                (λ u. u >>= next)
+                (graft (⊎_elim (λ a. choose (fin 0) λ _. body a) ret) (λ u. u) n)
+      by_root (ret (inl a)) = ap root (repeats a) ∙ root-node _
+      by_root (ret (inr b)) = ap root (leaves b)
+      by_root _ = refl
+
+mod _ {A B : Type 0} (p : A → A) (q : B → B) where
+  abbrev pub project_sum : A ⊎ B → A ⊎ B
+  project_sum (inl a) = inl (p a)
+  project_sum (inr b) = inr (q b)
+
+mod _ {E : Signature} {A B : Type 0} (p : A → A) (q : B → B)
+    (body : A → Tree E (A ⊎ B)) where
+  abbrev body' : A → Tree E (A ⊎ B)
+  body' a = body a >>= λ result. pure (project_sum p q result)
+
+  abbrev f : A → Tree E B
+  f a = iterate body a >>= λ b. pure (q b)
+  abbrev g : A → Tree E B
+  g = iterate body'
+
+  mod _ (preserves : (a : A) → body' a ≡ body' (p a)) where
+    g_same : (a : A) → g a ≡ g (p a)
+    g_same a = iterate_unfold body' a
+       ∙ ap (λ t. t >>= again body') (preserves a)
+       ∙ sym (iterate_unfold body' (p a))
+
+    abbrev after_f : A ⊎ B → Tree E B
+    after_f result = again body result >>= λ b. pure (q b)
+    abbrev after_g : A ⊎ B → Tree E B
+    after_g (inl a) = step (g a)
+    after_g (inr b) = pure (q b)
+
+    f_equation : (a : A) → f a ≡ (body a >>= after_f)
+    f_equation a = ap (λ t. t >>= λ b. pure (q b)) (iterate_unfold body a)
+       ∙ bind_assoc (body a) (again body) (λ b. pure (q b))
+
+    g_next : (result : A ⊎ B)
+        → (pure (project_sum p q result) >>= again body') ≡ after_g result
+    g_next (inl a) = pure-bind (inl (p a)) (again body') ∙ ap step (sym (g_same a))
+    g_next (inr b) = pure-bind (inr (q b)) (again body')
+
+    g_equation : (a : A) → g a ≡ (body a >>= after_g)
+    g_equation a = iterate_unfold body' a
+       ∙ bind_assoc (body a) (λ result. pure (project_sum p q result)) (again body')
+       ∙ ap (λ k. body a >>= k) (fun_ext g_next)
+
+    same_fg : (a : A) → f a ≡ g a
+    same_fg a = f_equation a
+       ∙ follows_unique (grow_iterate body) (λ b. pure (q b))
+           (λ t. t >>= after_f) (λ t. t >>= after_g)
+           (follows_body body (λ b. pure (q b)) after_f
+               (λ it. step-bind _ _ ∙ ap step (f_equation it)) (λ b. pure-bind b _))
+           (follows_body body (λ b. pure (q b)) after_g
+               (λ it. ap step (g_equation it)) (λ _. refl))
+           (body a)
+       ∙ sym (g_equation a)
+
+    pub iterate_projection : (a : A)
+        → (iterate body a >>= λ b. pure (q b))
+          ≡ (iterate body (p a) >>= λ b. pure (q b))
+    iterate_projection a = same_fg a ∙ g_same a ∙ sym (same_fg (p a))
+
+
+    pub iterate_is_projected : (a : A) → f a ≡ g a
+    iterate_is_projected a = same_fg a

@@ -1,0 +1,58 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌^◌, ◌%◌, ◌<◌
+use RattleApple.Arm64 as A64
+use RattleApple.Scalar as S
+use RattleApple.Word as W
+from RattleApple.Word use k_int
+from RattleLanguage.Syntax use i32, i64, u32
+from std.Bool use false
+from std.Option use some, none
+from std.List use List, ◌++◌
+from std.Path use ◌≡◌, refl
+
+abbrev prefix32 : List ℕ
+prefix32 = A64.asr_immediate false 1 0 31 ++ A64.add_lsr_op false 1 0 1 29
+abbrev quot32 : List ℕ
+quot32 = prefix32 ++ A64.asr_immediate false 1 1 3
+abbrev move32 : List ℕ
+move32 = A64.move false 0 1 ++ A64.ret
+
+pub div32_retarget : S.retarget_signed_power_return (some (k_int i32)) (quot32 ++ move32)
+  ≡ some (prefix32 ++ A64.asr_immediate false 0 1 3 ++ A64.ret)
+div32_retarget = refl
+
+pub rem32_retarget : S.retarget_signed_power_return (some (k_int i32)) (quot32 ++ A64.sub_lsl_op false 1 0 1 3 ++ move32)
+  ≡ some (quot32 ++ A64.sub_lsl_op false 0 0 1 3 ++ A64.ret)
+rem32_retarget = refl
+
+pub wrong_move_kept : S.retarget_signed_power_return (some (k_int i32)) (quot32 ++ A64.move false 0 2 ++ A64.ret) ≡ none
+wrong_move_kept = refl
+pub wrong_width_kept : S.retarget_signed_power_return (some (k_int i64)) (quot32 ++ move32) ≡ none
+wrong_width_kept = refl
+pub wrong_kind_kept : S.retarget_signed_power_return (some (k_int u32)) (quot32 ++ move32) ≡ none
+wrong_kind_kept = refl
+pub mismatched_shift_kept : S.retarget_signed_power_return (some (k_int i32)) (quot32 ++ A64.sub_lsl_op false 1 0 1 4 ++ move32) ≡ none
+mismatched_shift_kept = refl
+pub extra_instruction_kept : S.retarget_signed_power_return (some (k_int i32)) (quot32 ++ A64.move false 2 1 ++ move32) ≡ none
+extra_instruction_kept = refl
+
+pub power32 : W.signed_power_shift 32 1073741824 ≡ some 30
+power32 = refl
+pub power64 : W.signed_power_shift 64 4611686018427387904 ≡ some 62
+power64 = refl
+pub signbit32_kept : W.signed_power_shift 32 2147483648 ≡ none
+signbit32_kept = refl
+pub signbit64_kept : W.signed_power_shift 64 9223372036854775808 ≡ none
+signbit64_kept = refl
+pub neg8_kept : W.signed_power_shift 32 4294967288 ≡ none
+neg8_kept = refl
+pub zero_kept : W.signed_power_shift 32 0 ≡ none
+zero_kept = refl
+pub one_kept : W.signed_power_shift 32 1 ≡ none
+one_kept = refl
+pub other_power_kept : W.signed_power_shift 32 2048 ≡ none
+other_power_kept = refl
+
+-- Exact model refuses reserved/out-of-range W shifted arithmetic encoding.
+pub invalid_shift_kept : A64.decode_shifted_arith false (0x0b400000 + 32 * 1024) ≡ none
+invalid_shift_kept = refl

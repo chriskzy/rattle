@@ -1,0 +1,363 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Register/memory data path for explicit fused arithmetic.
+from Prim.Native.Nat use ℕ, ◌^◌, ◌<◌, ◌≤◌, ◌-◌, ◌%◌
+from RattleArm64.Decode use encode, decode
+from RattleArm64.Processor use Abi, arm64
+from RattleArm64.Step use Registers, all_read, all_write, addr_of_mode, advance, write_vec, exec_instr
+from RattleArm64.Syntax use unsigned_off
+from RattleArm64.FpFused use fused_bits, fused_after, fused_exact
+from RattleArm64.Simd use fp_bits
+from RattleIeee.Float use Format, binary32, binary64
+from RattleFunction.Processor use Cpu, Setting, Rights
+from RattleFunction.Simulation use State, plain_rights
+from RattleMiniArm64.Code use emit, scratch0, lea_below, ◌++◌
+from RattleMiniArm64.A64 use r_fp
+from RattleArm64.Words use trunc, read_le, write_le
+from Rattle.assembler.specs.Machine use stored
+from Rattle.assembler.specs.Lemmas.Bytes use Writes, stored_writes
+from RattleMiniProof.Machine.Placed use past
+from RattleMini.Code use size_of
+from RattleMiniArm64.Statements.ScalarCasts use output_bytes
+from RattleMiniArm64.Statements.FloatArithmetic use load_left, load_right, store_result
+from RattleMiniArm64.Statements.FloatFused use FusedPlan, three_plan, load_add, operate, data_code, addresses, code
+from RattleMiniArm64Proof.FloatArithmeticFrame use load_at, store_at, load_after, store_after, load_runs, store_runs, input_normalize
+use RattleMiniArm64Proof.FloatArithmeticFrame as Bin
+from RattleMiniArm64Proof.PackedCasts use PackedRegistersKept, keeps_activation, packed_kept_trans
+from RattleMiniArm64Proof.A64.State use BytesWellFormed, stored_is_bytes, wf_after_set_gpr
+from RattleMiniArm64Proof.Invariant use Activation, HasRegisters
+from RattleMiniArm64Proof.Placed use AtArm64, ends_low_arm64, size_of_emit_mod4, split_arm64, size_of_sub_imm_mod4, size_of_join_mod4
+from RattleMiniArm64Proof.Step use Runs, emit_runs, runs_join, runs_conseq, plain_rights_same, same_meta_trans, write_le_eq_stored, lea_below_runs
+from native.Bool use eqb
+from native.Nat use mod-mod
+from std.Bool use true, false
+from std.Option use some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+abbrev pub add_at : Format → Cpu Registers → ℕ
+add_at f before = (addr_of_mode (output_bytes f) (unsigned_off 0) before.registers 3).0
+abbrev pub add_after : Format → Cpu Registers → Cpu Registers
+add_after f before = record before {
+  registers = advance (write_vec 2 (read_le (output_bytes f) before.bytes (add_at f before)) before.registers);
+}
+abbrev pub fused_after_data : Format → Cpu Registers → Cpu Registers
+fused_after_data f before =
+    store_after f (fused_after f 1 2 0 0 (add_after f (load_after f true (load_after f false before))))
+
+pub add_step : (f : Format) (rights : Rights) (before : Cpu Registers)
+    → all_read rights (add_at f before) (output_bytes f) ≡ true
+    → exec_instr rights (load_add f) before ≡ some (add_after f before)
+add_step f rights before allowed = rw allowed refl
+
+pub rt_add : (f : Format) (w : ℕ) → encode (load_add f) ≡ some w
+    → (w < 2 ^ 32) × (decode w ≡ some (load_add f))
+rt_add binary32 w enc = let same : 0xbd400062 ≡ w = some-injective _ _ enc in rw (← same) (omega only, refl)
+rt_add binary64 w enc = let same : 0xfd400062 ≡ w = some-injective _ _ enc in rw (← same) (omega only, refl)
+
+pub rt_operate : (f : Format) (w : ℕ) → encode (operate f) ≡ some w
+    → (w < 2 ^ 32) × (decode w ≡ some (operate f))
+rt_operate binary32 w enc = let same : 0x1f010800 ≡ w = some-injective _ _ enc in rw (← same) (omega only, refl)
+rt_operate binary64 w enc = let same : 0x1f410800 ≡ w = some-injective _ _ enc in rw (← same) (omega only, refl)
+
+pub data_keeps : (f : Format) (before : Cpu Registers)
+    → PackedRegistersKept before.registers (fused_after_data f before).registers
+data_keeps f before = record {
+  words = λ ok. ok;
+  sp = refl;
+  saved_gpr = λ _ _ _. refl;
+  saved_simd = λ i lo hi. grind_qf only lo;
+  tpidrro = refl;
+  fpcr = refl;
+}
+abbrev pub raw_result : Format → ℕ → ℕ → ℕ → ℕ
+raw_result f a b c = trunc (fp_bits f) (fused_bits f (trunc (fp_bits f) a) (trunc (fp_bits f) b) (trunc (fp_bits f) c))
+
+pub result_normalize : (f : Format) (a b c : ℕ)
+    → fused_bits f (trunc 128 a) (trunc 128 b) (trunc 128 c)
+      ≡ fused_bits f (trunc (fp_bits f) a) (trunc (fp_bits f) b) (trunc (fp_bits f) c)
+result_normalize f a b c = rw (input_normalize f a, input_normalize f b, input_normalize f c) refl
+
+pub bytes_exact : (f : Format) (before : Cpu Registers)
+    → (fused_after_data f before).bytes ≡
+      write_le (output_bytes f) (raw_result f
+          (read_le (output_bytes f) before.bytes (load_at f false before))
+          (read_le (output_bytes f) before.bytes (load_at f true before))
+          (read_le (output_bytes f) before.bytes (add_at f before)))
+        (store_at f before) before.bytes
+bytes_exact binary32 before =
+    let a = read_le 4 before.bytes (load_at binary32 false before) in
+    let b = read_le 4 before.bytes (load_at binary32 true before) in
+    let c = read_le 4 before.bytes (add_at binary32 before) in
+    let raw = fused_bits binary32 (trunc 128 a) (trunc 128 b) (trunc 128 c) in
+    let narrow : trunc 32 (trunc 128 raw) ≡ trunc 32 raw = grind_qf in
+    ap (λ v. write_le 4 v (store_at binary32 before) before.bytes) narrow
+    ∙ ap (λ v. write_le 4 (trunc 32 v) (store_at binary32 before) before.bytes) (result_normalize binary32 a b c)
+bytes_exact binary64 before =
+    let a = read_le 8 before.bytes (load_at binary64 false before) in
+    let b = read_le 8 before.bytes (load_at binary64 true before) in
+    let c = read_le 8 before.bytes (add_at binary64 before) in
+    let raw = fused_bits binary64 (trunc 128 a) (trunc 128 b) (trunc 128 c) in
+    let narrow : trunc 64 (trunc 128 raw) ≡ trunc 64 raw = grind_qf in
+    ap (λ v. write_le 8 v (store_at binary64 before) before.bytes) narrow
+    ∙ ap (λ v. write_le 8 (trunc 64 v) (store_at binary64 before) before.bytes) (result_normalize binary64 a b c)
+
+pub three_size : (p : FusedPlan) → size_of (RattleMiniArm64.Statements.FloatArithmetic.addresses (three_plan p)) % 4 ≡ 0
+three_size p = size_of_join_mod4 _ _
+    (size_of_join_mod4 _ _ (size_of_sub_imm_mod4 0 r_fp p.left_depth scratch0)
+      (size_of_sub_imm_mod4 1 r_fp p.right_depth scratch0))
+    (size_of_sub_imm_mod4 2 r_fp p.target_depth scratch0)
+
+pub addresses_size_mod4 : (p : FusedPlan) → size_of (addresses p) % 4 ≡ 0
+addresses_size_mod4 p = size_of_join_mod4 _ _
+  (three_size p) (size_of_sub_imm_mod4 3 r_fp p.add_depth scratch0)
+
+
+mod _ {abi : Abi} {setting : Setting} {Goal : State (arm64 abi) → Type 0} where
+  pub add_runs : (f : Format) (from : ℕ) (now : State (arm64 abi))
+      → all_read (plain_rights (arm64 abi) setting now) (add_at f now.cpu) (output_bytes f) ≡ true
+      → AtArm64 setting.image (emit (load_add f)) from
+      → Runs {setting = setting} {Goal = Goal} (emit (load_add f)) from now λ cpu. cpu ≡ add_after f now.cpu
+  add_runs f from now allowed placed at_pc next =
+      emit_runs (load_add f) from now (add_after f now.cpu) placed (rt_add f) (λ _ f. f)
+        (add_step f (plain_rights (arm64 abi) setting now) now.cpu allowed)
+        (grind_qf only (at_pc, ends_low_arm64 placed)) at_pc next
+
+  pub op_runs : (f : Format) (from : ℕ) (now : State (arm64 abi))
+      → eqb now.cpu.registers.fpcr 0 ≡ true
+      → AtArm64 setting.image (emit (operate f)) from
+      → Runs {setting = setting} {Goal = Goal} (emit (operate f)) from now λ cpu. cpu ≡ fused_after f 1 2 0 0 now.cpu
+  op_runs f from now default placed at_pc next =
+      emit_runs (operate f) from now (fused_after f 1 2 0 0 now.cpu) placed (rt_operate f) (λ _ f. f)
+        (fused_exact (plain_rights (arm64 abi) setting now) f 1 2 0 0 now.cpu default)
+        (grind_qf only (at_pc, ends_low_arm64 placed)) at_pc next
+
+  pub data_runs : (f : Format) (from : ℕ) (now : State (arm64 abi))
+      → eqb now.cpu.registers.fpcr 0 ≡ true
+      → all_read (plain_rights (arm64 abi) setting now) (load_at f false now.cpu) (output_bytes f) ≡ true
+      → all_read (plain_rights (arm64 abi) setting now) (load_at f true now.cpu) (output_bytes f) ≡ true
+      → all_read (plain_rights (arm64 abi) setting now) (add_at f now.cpu) (output_bytes f) ≡ true
+      → all_write (plain_rights (arm64 abi) setting now) (store_at f now.cpu) (output_bytes f) ≡ true
+      → AtArm64 setting.image (data_code f) from
+      → Runs {setting = setting} {Goal = Goal} (data_code f) from now
+          λ cpu. cpu ≡ fused_after_data f now.cpu
+  data_runs f from now default read_a read_b read_c can_store placed =
+      let (p_a, p_tail) = split_arm64 _ _ (size_of_emit_mod4 (load_left f)) placed in
+      let after_a = past (emit (load_left f)) from in
+      let (p_b, p_tail2) = split_arm64 _ _ (size_of_emit_mod4 (load_right f)) p_tail in
+      let after_b = past (emit (load_right f)) after_a in
+      let (p_c, p_tail3) = split_arm64 _ _ (size_of_emit_mod4 (load_add f)) p_tail2 in
+      let after_c = past (emit (load_add f)) after_b in
+      let (p_op, p_store) = split_arm64 _ _ (size_of_emit_mod4 (operate f)) p_tail3 in
+      let after_op = past (emit (operate f)) after_c in
+      runs_join (emit (load_left f)) (emit (load_right f) ++ (emit (load_add f) ++ (emit (operate f) ++ emit (store_result f)))) from now
+        (λ cpu. cpu ≡ load_after f false now.cpu) (λ cpu. cpu ≡ fused_after_data f now.cpu)
+        (load_runs f false from now read_a p_a)
+        λ loaded_a m_a eq_a.
+          let right_read : all_read (plain_rights (arm64 abi) setting loaded_a) (load_at f true loaded_a.cpu) (output_bytes f) ≡ true =
+            subst (λ r. all_read r (load_at f true loaded_a.cpu) (output_bytes f) ≡ true)
+              (sym (plain_rights_same {setting = setting} m_a))
+              (subst (λ cpu. all_read (plain_rights (arm64 abi) setting now) (load_at f true cpu) (output_bytes f) ≡ true) (sym eq_a) read_b) in
+          runs_join (emit (load_right f)) (emit (load_add f) ++ (emit (operate f) ++ emit (store_result f))) after_a loaded_a
+            (λ cpu. cpu ≡ load_after f true loaded_a.cpu) (λ cpu. cpu ≡ fused_after_data f now.cpu)
+            (load_runs f true after_a loaded_a right_read p_b)
+            λ loaded_b m_b eq_b.
+              let both_eq = eq_b ∙ ap (load_after f true) eq_a in
+              let add_read : all_read (plain_rights (arm64 abi) setting loaded_b) (add_at f loaded_b.cpu) (output_bytes f) ≡ true =
+                  subst (λ r. all_read r (add_at f loaded_b.cpu) (output_bytes f) ≡ true)
+                    (sym (plain_rights_same {setting = setting} (same_meta_trans m_a m_b)))
+                    (subst (λ cpu. all_read (plain_rights (arm64 abi) setting now) (add_at f cpu) (output_bytes f) ≡ true) (sym both_eq) read_c) in
+              runs_join (emit (load_add f)) (emit (operate f) ++ emit (store_result f)) after_b loaded_b
+                (λ cpu. cpu ≡ add_after f loaded_b.cpu) (λ cpu. cpu ≡ fused_after_data f now.cpu)
+                (add_runs f after_b loaded_b add_read p_c)
+                λ loaded_c m_c eq_c.
+                  let three_eq = eq_c ∙ ap (add_after f) both_eq in
+                  let default_c : eqb loaded_c.cpu.registers.fpcr 0 ≡ true =
+                      subst (λ cpu. eqb cpu.registers.fpcr 0 ≡ true) (sym three_eq) default in
+                  runs_join (emit (operate f)) (emit (store_result f)) after_c loaded_c
+                    (λ cpu. cpu ≡ fused_after f 1 2 0 0 loaded_c.cpu) (λ cpu. cpu ≡ fused_after_data f now.cpu)
+                    (op_runs f after_c loaded_c default_c p_op)
+                    λ operated m_op eq_op.
+                      let all_eq = eq_op ∙ ap (fused_after f 1 2 0 0) three_eq in
+                      let writable : all_write (plain_rights (arm64 abi) setting operated) (store_at f operated.cpu) (output_bytes f) ≡ true =
+                          subst (λ r. all_write r (store_at f operated.cpu) (output_bytes f) ≡ true)
+                            (sym (plain_rights_same {setting = setting} (same_meta_trans (same_meta_trans (same_meta_trans m_a m_b) m_c) m_op)))
+                            (subst (λ cpu. all_write (plain_rights (arm64 abi) setting now) (store_at f cpu) (output_bytes f) ≡ true) (sym all_eq) can_store) in
+                      runs_conseq (emit (store_result f)) after_op operated _ _
+                        (store_runs f after_op operated writable p_store)
+                        λ cpu exact. exact ∙ ap (store_after f) all_eq
+
+  pub addresses_run : (plan : FusedPlan) (from : ℕ) (now : State (arm64 abi))
+      → now.cpu.registers.x r_fp < 2 ^ 64
+      → plan.left_depth ≤ now.cpu.registers.x r_fp
+      → plan.right_depth ≤ now.cpu.registers.x r_fp
+      → plan.add_depth ≤ now.cpu.registers.x r_fp
+      → plan.target_depth ≤ now.cpu.registers.x r_fp
+      → AtArm64 setting.image (addresses plan) from
+      → Runs {setting = setting} {Goal = Goal} (addresses plan) from now
+        λ cpu. (cpu.registers.x 0 ≡ now.cpu.registers.x r_fp - plan.left_depth)
+          × (cpu.registers.x 1 ≡ now.cpu.registers.x r_fp - plan.right_depth)
+          × (cpu.registers.x 2 ≡ now.cpu.registers.x r_fp - plan.target_depth)
+          × (cpu.registers.x 3 ≡ now.cpu.registers.x r_fp - plan.add_depth)
+          × (cpu.registers.fpcr ≡ now.cpu.registers.fpcr)
+          × (cpu.bytes ≡ now.cpu.bytes)
+          × PackedRegistersKept now.cpu.registers cpu.registers
+  addresses_run plan from now fp_lt a_ok b_ok c_ok dst_ok placed =
+      let left = now.cpu.registers.x r_fp - plan.left_depth in
+      let right = now.cpu.registers.x r_fp - plan.right_depth in
+      let target = now.cpu.registers.x r_fp - plan.target_depth in
+      let add = now.cpu.registers.x r_fp - plan.add_depth in
+      let three = RattleMiniArm64.Statements.FloatArithmetic.addresses (three_plan plan) in
+      let tail = lea_below r_fp plan.add_depth 3 in
+      let (p_three, p_tail) = split_arm64 _ _ (three_size plan) placed in
+      runs_join three tail from now
+        (λ cpu. (cpu.registers.x 0 ≡ left) × (cpu.registers.x 1 ≡ right) × (cpu.registers.x 2 ≡ target)
+          × (cpu.registers.fpcr ≡ now.cpu.registers.fpcr) × (cpu.bytes ≡ now.cpu.bytes)
+          × PackedRegistersKept now.cpu.registers cpu.registers)
+        (λ cpu. (cpu.registers.x 0 ≡ left) × (cpu.registers.x 1 ≡ right) × (cpu.registers.x 2 ≡ target)
+          × (cpu.registers.x 3 ≡ add) × (cpu.registers.fpcr ≡ now.cpu.registers.fpcr) × (cpu.bytes ≡ now.cpu.bytes)
+          × PackedRegistersKept now.cpu.registers cpu.registers)
+        (Bin.addresses_run (three_plan plan) from now fp_lt a_ok b_ok dst_ok p_three)
+        λ three_state _ (has_a, has_b, has_dst, fpcr, bytes, kept).
+          let same_fp : three_state.cpu.registers.x r_fp ≡ now.cpu.registers.x r_fp = kept.saved_gpr r_fp omega omega in
+          let still_lt : three_state.cpu.registers.x r_fp < 2 ^ 64 = rw same_fp fp_lt in
+          runs_conseq tail (past three from) three_state _ _
+            (lea_below_runs r_fp plan.add_depth 3 _ three_state omega omega omega still_lt p_tail)
+            λ cpu (bytes_c, regs_c).
+              let add_value : cpu.registers.x 3 ≡ add =
+                  regs_c.rd_val omega ∙ omega only (same_fp, fp_lt, c_ok) in
+              let kept_c : PackedRegistersKept three_state.cpu.registers cpu.registers = record {
+                words = λ wf.
+                    wf_after_set_gpr {r = 3} {val = add} {s = three_state.cpu.registers} {t = cpu.registers}
+                      (omega only (fp_lt, c_ok)) wf add_value
+                      (λ i ner nes. grind_qf only (regs_c.x i nes, ner)) regs_c.tmp_word regs_c.sp;
+                sp = regs_c.sp;
+                saved_gpr = λ i lo hi. grind_qf only (regs_c.x i (grind_qf only lo), lo);
+                saved_simd = λ i _ _. ap (λ v. v i % 2 ^ 64) regs_c.base.v;
+                tpidrro = regs_c.base.tpidrro;
+                fpcr = regs_c.base.fpcr;
+              } in
+              (regs_c.x 0 omega ∙ has_a, regs_c.x 1 omega ∙ has_b, regs_c.x 2 omega ∙ has_dst, add_value,
+                regs_c.base.fpcr ∙ fpcr, bytes_c ∙ bytes, packed_kept_trans kept kept_c)
+
+  pub data_size_mod4 : (f : Format) → size_of (data_code f) % 4 ≡ 0
+  data_size_mod4 f = size_of_join_mod4 _ _ (size_of_emit_mod4 (load_left f))
+    (size_of_join_mod4 _ _ (size_of_emit_mod4 (load_right f))
+      (size_of_join_mod4 _ _ (size_of_emit_mod4 (load_add f))
+        (size_of_join_mod4 _ _ (size_of_emit_mod4 (operate f)) (size_of_emit_mod4 (store_result f)))))
+  pub code_runs : (plan : FusedPlan) (from : ℕ) (now : State (arm64 abi))
+      → now.cpu.registers.x r_fp < 2 ^ 64
+      → plan.left_depth ≤ now.cpu.registers.x r_fp
+      → plan.right_depth ≤ now.cpu.registers.x r_fp
+      → plan.add_depth ≤ now.cpu.registers.x r_fp
+      → plan.target_depth ≤ now.cpu.registers.x r_fp
+      → eqb now.cpu.registers.fpcr 0 ≡ true
+      → all_read (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.left_depth) (output_bytes plan.format) ≡ true
+      → all_read (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.right_depth) (output_bytes plan.format) ≡ true
+      → all_read (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.add_depth) (output_bytes plan.format) ≡ true
+      → all_write (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.target_depth) (output_bytes plan.format) ≡ true
+      → AtArm64 setting.image (code plan) from
+      → Runs {setting = setting} {Goal = Goal} (code plan) from now
+          λ cpu. (cpu.bytes ≡ stored (output_bytes plan.format) (now.cpu.registers.x r_fp - plan.target_depth)
+              (raw_result plan.format
+                (read_le (output_bytes plan.format) now.cpu.bytes (now.cpu.registers.x r_fp - plan.left_depth))
+                (read_le (output_bytes plan.format) now.cpu.bytes (now.cpu.registers.x r_fp - plan.right_depth))
+                (read_le (output_bytes plan.format) now.cpu.bytes (now.cpu.registers.x r_fp - plan.add_depth))) now.cpu.bytes)
+            × PackedRegistersKept now.cpu.registers cpu.registers
+  code_runs plan from now fp_lt a_ok b_ok c_ok dst_ok default read_a read_b read_c writable placed =
+      let a = now.cpu.registers.x r_fp - plan.left_depth in
+      let b = now.cpu.registers.x r_fp - plan.right_depth in
+      let c = now.cpu.registers.x r_fp - plan.add_depth in
+      let dst = now.cpu.registers.x r_fp - plan.target_depth in
+      let f = plan.format in
+      let n = output_bytes f in
+      let value = raw_result f (read_le n now.cpu.bytes a) (read_le n now.cpu.bytes b) (read_le n now.cpu.bytes c) in
+      let (p_addr, p_data) = split_arm64 _ _ (addresses_size_mod4 plan) placed in
+      let after_addr = past (addresses plan) from in
+      runs_join (addresses plan) (data_code f) from now
+        (λ cpu. (cpu.registers.x 0 ≡ a) × (cpu.registers.x 1 ≡ b) × (cpu.registers.x 2 ≡ dst) × (cpu.registers.x 3 ≡ c)
+          × (cpu.registers.fpcr ≡ now.cpu.registers.fpcr) × (cpu.bytes ≡ now.cpu.bytes)
+          × PackedRegistersKept now.cpu.registers cpu.registers)
+        (λ cpu. (cpu.bytes ≡ stored n dst value now.cpu.bytes) × PackedRegistersKept now.cpu.registers cpu.registers)
+        (addresses_run plan from now fp_lt a_ok b_ok c_ok dst_ok p_addr)
+        λ addressed meta (has_a, has_b, has_dst, has_c, fpcr, bytes, kept).
+          let at_a : load_at f false addressed.cpu ≡ a = grind_qf only (has_a, fp_lt, a_ok, mod-mod a (2 ^ 64)) in
+          let at_b : load_at f true addressed.cpu ≡ b = grind_qf only (has_b, fp_lt, b_ok, mod-mod b (2 ^ 64)) in
+          let at_c : add_at f addressed.cpu ≡ c = grind_qf only (has_c, fp_lt, c_ok, mod-mod c (2 ^ 64)) in
+          let at_dst : store_at f addressed.cpu ≡ dst = grind_qf only (has_dst, fp_lt, dst_ok, mod-mod dst (2 ^ 64)) in
+          let r_eq = plain_rights_same {setting = setting} meta in
+          let read_left : all_read (plain_rights (arm64 abi) setting addressed) (load_at f false addressed.cpu) n ≡ true =
+              subst (λ rights. all_read rights (load_at f false addressed.cpu) n ≡ true) (sym r_eq) (rw at_a read_a) in
+          let read_right : all_read (plain_rights (arm64 abi) setting addressed) (load_at f true addressed.cpu) n ≡ true =
+              subst (λ rights. all_read rights (load_at f true addressed.cpu) n ≡ true) (sym r_eq) (rw at_b read_b) in
+          let read_add : all_read (plain_rights (arm64 abi) setting addressed) (add_at f addressed.cpu) n ≡ true =
+              subst (λ rights. all_read rights (add_at f addressed.cpu) n ≡ true) (sym r_eq) (rw at_c read_c) in
+          let can_store : all_write (plain_rights (arm64 abi) setting addressed) (store_at f addressed.cpu) n ≡ true =
+              subst (λ rights. all_write rights (store_at f addressed.cpu) n ≡ true) (sym r_eq) (rw at_dst writable) in
+          runs_conseq (data_code f) after_addr addressed _ _
+            (data_runs f after_addr addressed (rw fpcr default) read_left read_right read_add can_store p_data)
+            λ cpu exact.
+              let left_eq : read_le n addressed.cpu.bytes (load_at f false addressed.cpu) ≡ read_le n now.cpu.bytes a =
+                  ap (λ bs. read_le n bs (load_at f false addressed.cpu)) bytes ∙ ap (read_le n now.cpu.bytes) at_a in
+              let right_eq : read_le n addressed.cpu.bytes (load_at f true addressed.cpu) ≡ read_le n now.cpu.bytes b =
+                  ap (λ bs. read_le n bs (load_at f true addressed.cpu)) bytes ∙ ap (read_le n now.cpu.bytes) at_b in
+              let add_eq : read_le n addressed.cpu.bytes (add_at f addressed.cpu) ≡ read_le n now.cpu.bytes c =
+                  ap (λ bs. read_le n bs (add_at f addressed.cpu)) bytes ∙ ap (read_le n now.cpu.bytes) at_c in
+              let val_eq : raw_result f (read_le n addressed.cpu.bytes (load_at f false addressed.cpu))
+                (read_le n addressed.cpu.bytes (load_at f true addressed.cpu)) (read_le n addressed.cpu.bytes (add_at f addressed.cpu)) ≡ value =
+                    ap (λ z. raw_result f z (read_le n addressed.cpu.bytes (load_at f true addressed.cpu)) (read_le n addressed.cpu.bytes (add_at f addressed.cpu))) left_eq
+                    ∙ ap (λ z. raw_result f (read_le n now.cpu.bytes a) z (read_le n addressed.cpu.bytes (add_at f addressed.cpu))) right_eq
+                    ∙ ap (raw_result f (read_le n now.cpu.bytes a) (read_le n now.cpu.bytes b)) add_eq in
+              (ap (λ c. c.bytes) exact ∙ bytes_exact f addressed.cpu
+                ∙ ap (λ v. write_le n v (store_at f addressed.cpu) addressed.cpu.bytes) val_eq
+                ∙ ap (λ addr. write_le n value addr addressed.cpu.bytes) at_dst
+                ∙ ap (λ bs. write_le n value dst bs) bytes
+                ∙ write_le_eq_stored n value dst now.cpu.bytes,
+                subst (λ c. PackedRegistersKept now.cpu.registers c.registers) (sym exact)
+                  (packed_kept_trans kept (data_keeps f addressed.cpu)))
+
+  pub activation_runs : {image_base : ℕ} (this : Activation image_base)
+      (plan : FusedPlan) (from : ℕ) (now : State (arm64 abi))
+      → HasRegisters this now.cpu
+      → BytesWellFormed now.cpu.bytes
+      → plan.left_depth ≤ now.cpu.registers.x r_fp
+      → plan.right_depth ≤ now.cpu.registers.x r_fp
+      → plan.add_depth ≤ now.cpu.registers.x r_fp
+      → plan.target_depth ≤ now.cpu.registers.x r_fp
+      → eqb now.cpu.registers.fpcr 0 ≡ true
+      → all_read (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.left_depth) (output_bytes plan.format) ≡ true
+      → all_read (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.right_depth) (output_bytes plan.format) ≡ true
+      → all_read (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.add_depth) (output_bytes plan.format) ≡ true
+      → all_write (plain_rights (arm64 abi) setting now) (now.cpu.registers.x r_fp - plan.target_depth) (output_bytes plan.format) ≡ true
+      → AtArm64 setting.image (code plan) from
+      → Runs {setting = setting} {Goal = Goal} (code plan) from now
+        λ cpu. HasRegisters this cpu × BytesWellFormed cpu.bytes
+          × (eqb cpu.registers.fpcr 0 ≡ true)
+          × Writes (now.cpu.registers.x r_fp - plan.target_depth) (output_bytes plan.format) now.cpu.bytes cpu.bytes
+          × (cpu.bytes ≡ stored (output_bytes plan.format) (now.cpu.registers.x r_fp - plan.target_depth)
+              (raw_result plan.format
+                (read_le (output_bytes plan.format) now.cpu.bytes (now.cpu.registers.x r_fp - plan.left_depth))
+                (read_le (output_bytes plan.format) now.cpu.bytes (now.cpu.registers.x r_fp - plan.right_depth))
+                (read_le (output_bytes plan.format) now.cpu.bytes (now.cpu.registers.x r_fp - plan.add_depth))) now.cpu.bytes)
+  activation_runs this plan from now has bf a_ok b_ok c_ok dst_ok default read_a read_b read_c writable placed =
+      let n = output_bytes plan.format in
+      let a = now.cpu.registers.x r_fp - plan.left_depth in
+      let b = now.cpu.registers.x r_fp - plan.right_depth in
+      let c = now.cpu.registers.x r_fp - plan.add_depth in
+      let dst = now.cpu.registers.x r_fp - plan.target_depth in
+      let value = raw_result plan.format (read_le n now.cpu.bytes a) (read_le n now.cpu.bytes b) (read_le n now.cpu.bytes c) in
+      runs_conseq (code plan) from now _ _
+        (code_runs plan from now (has.words.0 r_fp omega) a_ok b_ok c_ok dst_ok default read_a read_b read_c writable placed)
+        λ cpu (writes, kept).
+            (keeps_activation this has kept,
+             subst BytesWellFormed (sym writes) (stored_is_bytes n dst value now.cpu.bytes bf),
+             rw kept.fpcr default,
+             subst (Writes dst n now.cpu.bytes) (sym writes) (stored_writes n dst value now.cpu.bytes),
+             writes)
+
+
+pub size_mod4 : (p : FusedPlan) → size_of (code p) % 4 ≡ 0
+size_mod4 p = size_of_join_mod4 _ _
+    (size_of_join_mod4 _ _ (three_size p) (size_of_sub_imm_mod4 3 r_fp p.add_depth scratch0))
+    (size_of_join_mod4 _ _ (size_of_emit_mod4 (load_left p.format))
+      (size_of_join_mod4 _ _ (size_of_emit_mod4 (load_right p.format))
+        (size_of_join_mod4 _ _ (size_of_emit_mod4 (load_add p.format))
+          (size_of_join_mod4 _ _ (size_of_emit_mod4 (operate p.format)) (size_of_emit_mod4 (store_result p.format))))))

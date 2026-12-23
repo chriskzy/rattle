@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
+#[unsafe(no_mangle)] pub extern "C" fn n16_8(x:u16)->u16 { core::intrinsics::rotate_left(x,8u32) }
+#[unsafe(no_mangle)] pub extern "C" fn n16_9(x:u16)->u16 { core::intrinsics::rotate_right(x,9u32) }
+#[unsafe(no_mangle)] pub extern "C" fn n16_10(x:u16)->u16 { core::intrinsics::rotate_left(x,6u32) }
+#[unsafe(no_mangle)] pub extern "C" fn n16_11(x:u16)->u16 { core::intrinsics::rotate_right(x,11u32) }
+#[unsafe(no_mangle)] pub extern "C" fn n16_12(x:u16)->u16 { core::intrinsics::rotate_left(x,4u32) }
+#[unsafe(no_mangle)] pub extern "C" fn n16_13(x:u16)->u16 { core::intrinsics::rotate_right(x,13u32) }
+#[unsafe(no_mangle)] pub extern "C" fn n16_14(x:u16)->u16 { core::intrinsics::rotate_left(x,2u32) }
+#[unsafe(no_mangle)] pub extern "C" fn n16_15(x:u16)->u16 { core::intrinsics::rotate_right(x,15u32) }

@@ -1,0 +1,116 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Build.OriginalWhole use value as source
+from FmaStoragePromotion.ActualWholePromotion use old, new_body, actual_pass
+from FmaStoragePromotion.ActualMirPromotion use ty
+from RattleLanguage.Syntax use Function
+from RattleDenotation.Context use Context
+from RattleDenotation.Denotation use context_of
+from RattleMirOptimizer.Optimized use Pass
+from RattleMirOptimizer.Operands use with_body
+from std.List use [], ◌∷◌
+from Build.Statics use value as ids
+from RattleMiniArm64.Program use program_of, usual_config, main_callee
+from RattleDenotation.Operations use Invocation, call
+from RattleLanguage.Types use scalar
+from RattleLanguage.Syntax use Ty, u8
+from RattleMirOptimizer.Inlined use with_functions
+from RattleMirOptimizer.Proofs.Optimized use optimizing_composes
+from FmaStoragePromotion.DarwinBlockIds use darwin_ignores_ids
+from RattleBehavior.Behavior use IsSafe, Allows, Behavior, HangingCalls, Source as BehaviorSource
+from RattleDenotation.Program use Program
+from RattleMirOptimizer.Optimized use OptimizingComposes, AreDerived, Derived, after_pass, as_written
+from RattleMirOptimizer.Copying use Starts
+from RattleMirOptimizer.Foreign use no_code_is_tame
+from RattleMirOptimizer.Inlined use plain_callee, Functions
+from RattleTables.Table use IsIn
+from Prim.Native.Nat use ℕ
+from native.Bool use eqb
+from std.Bool use cond, true, false
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none-ne-some, Option
+from RattleLanguage.Value use Callee
+from std.Path use subst, sym
+from std.Option use some, none
+from std.Path use refl, ◌≡◌
+
+pub original_is_exact : source.functions 126 ≡ some old
+original_is_exact = refl
+
+pub actual_context : Context
+actual_context = elim (context_of source.declarations old []) [
+  | some ctx ↦ ctx
+  | none ↦ record {declarations = source.declarations; environment = []}
+]
+
+pub context_resolved : context_of source.declarations old [] ≡ some actual_context
+unfolding actual_context
+context_resolved = refl
+
+pub resolved_pass : Pass actual_context old (with_body old [ ty, ty, ty ] (new_body actual_context))
+resolved_pass = actual_pass actual_context
+
+
+abbrev pub program : Program
+program = program_of source ids
+
+abbrev pub replacement : Function
+replacement = with_body old [ ty, ty, ty ] (new_body actual_context)
+
+pub starts : Starts program.declarations old [] actual_context.environment
+unfolding actual_context
+starts = record {has_terms = refl; has_layouts = refl}
+
+pub derived_main : Derived program (λ _. none) (plain_callee 126) replacement
+unfolding actual_context
+derived_main = after_pass actual_context.environment
+    (as_written 126 old actual_context.environment original_is_exact starts)
+    starts resolved_pass
+
+abbrev pub transformed : Functions
+transformed id = cond (eqb id 126) (some replacement) (program.functions id)
+
+one : (P : ℕ → Type 0) → P 126 → (id : ℕ) → IsIn id [ 126 ] → P id
+one P p _ (inl same) = subst P (sym same) p
+one _ _ _ (inr never) = absurd never
+
+abbrev no_instance : Option Callee
+no_instance = none
+
+other_functions : (id : ℕ)
+    → IsIn id [ 126 ] ⊎ ((no_instance ≡ none) × (IsIn id [] ⊎ (transformed id ≡ program.functions id)))
+other_functions id = choose (eqb id 126) refl
+  where
+    choose : (b : std.Bool.Bool) → eqb id 126 ≡ b
+      → IsIn id [ 126 ] ⊎ ((no_instance ≡ none) × (IsIn id [] ⊎ (transformed id ≡ program.functions id)))
+    choose true hit = inl (inl (grind_qf only hit))
+    choose false miss = inr (refl, inr (rw miss refl))
+
+pub actual_derived : AreDerived program transformed
+actual_derived = record {
+    instances = λ _. none;
+    are_new = λ _ callee never. absurd (none-ne-some callee never);
+    changed = [ 126 ];
+    shared = [];
+    others = other_functions;
+    derived = one (λ id. (f : Function) × (transformed id ≡ some f)
+        × Derived program (λ _. none) (plain_callee id) f) (replacement, refl, derived_main);
+    still_shared = λ _ never. absurd never;
+    are_unused = λ _ _ never. absurd (none-ne-some _ never);
+    is_tame = no_code_is_tame;
+}
+
+
+abbrev pub entry : Invocation
+entry = call (main_callee source) [] (scalar (Ty.int u8))
+
+abbrev pub old_behavior : BehaviorSource
+old_behavior = record { program = program; main = entry; config = usual_config }
+
+abbrev pub new_behavior : BehaviorSource
+new_behavior = record { program = with_functions program transformed; main = entry; config = usual_config }
+
+pub transfer :
+    IsSafe old_behavior
+    → IsSafe new_behavior
+      × ((may_hang : HangingCalls) (behavior : Behavior) → Allows new_behavior may_hang behavior → Allows old_behavior may_hang behavior)
+transfer = optimizing_composes usual_config program transformed entry actual_derived (λ _. refl) darwin_ignores_ids

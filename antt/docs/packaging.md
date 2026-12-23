@@ -528,6 +528,14 @@ Before elaborating an IMPORTED module, `antt check FILE` looks for its artifact 
 (Format 80: each `--@ passes` line says whether its row denotes an item or a module, since a definition and a child of its module may have one whole name.)
 (Format 86: a segment of a name that AnTT made begins with `@`.)
 That is the per-declaration rule lifted to the module: what re-elaborating it would produce is what the artifact holds — so it is loaded, and its file keeps every byte. There is one exception: where the module reaches other libraries than the file's `--@ reaches` line says, that line, the seal and the two checksums are rewritten in place (`artifact::refreshed`), so that the next run can judge the file apart from the session. Either way the file is what a fresh run would write (the incremental oracle holds it to that byte for byte where a directory is checked). So a file's bytes follow from the module's text, from what its check read, from the names and import lines of the modules below, from the run's limits and from the build (and, where it has a `--@ written` line, from its library's `mounts` and the `mod` lines above what it reaches), and they do not move with every edit to a module that it looked at (format 35).
+**macOS fork:** the executable identity is the kernel-reported CDHash of the running process's
+signed Mach-O text vnode and architecture offset, not a UUID or a pathname reopened after launch.
+The same source stamp, artifact seal, limits and read validation still apply. A missing or invalid
+code signature disables the cache, and a re-signing that changes CDHash conservatively invalidates
+it. This is a cache identity, not a defense against a hostile process or external artifact directory.
+See XNU `bsd/kern/kern_proc.c` (`CS_OPS_CDHASH`) and
+`verification/macos-cache/check.py` for the native regression.
+
 **A program that is linked anew finds the cache cold; a test program can fix its own build id.**
 A relink after an edit gives a program another build id. So it reads nothing that its forerunner wrote, though no line of AnTT has moved.
 For a test program that links AnTT and is edited many times a day, that is the whole cost of its imports at every edit.

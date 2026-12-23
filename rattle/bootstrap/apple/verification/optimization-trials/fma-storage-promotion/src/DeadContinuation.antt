@@ -1,0 +1,45 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- A full sequence continuation preserves projection if both the following
+-- body and the eventual outer continuation preserve it. No termination or
+-- memory-resource assumption is introduced.
+from RattleDenotation.Context use Context
+from RattleDenotation.Expressions use Locals
+from RattleDenotation.Denotation use Flow, normally, exiting, returning, run_body, and_then, after_block, run_action
+from RattleDenotation.Operations use Op, Call
+from RattleLanguage.Syntax use Body, Ty, Local
+from RattleDenotation.Expressions use end_storage
+from RattleLanguage.Value use Value
+from RattleTrees.Tree use Tree, pure, ◌>>=◌
+from RattleTrees.Node use ◌⊕◌
+from RattleTrees.Proofs.Tree use pure-bind, bind_assoc
+from FmaStoragePromotion.DeadProjection use forget, project_flow, flow_twice, project_tree, continue_projected, frees_then_project, free_respects_project
+from FmaStoragePromotion.DeadControl use BodyProjection, block_respects
+from std.List use List
+from std.Path use ap, sym, fun_ext, refl, ◌∙◌, ◌≡◌
+
+abbrev pub RespectsProjection : {B : Type 0} → Local → (Flow → Tree (Op ⊕ Call) B) → Type 0
+RespectsProjection dead k = (flow : Flow) → k flow ≡ k (project_flow dead flow)
+
+pub compose_tail : {B : Type 0} (ctx : Context) (types : List Ty) (dead : Local)
+    (body : Body) (k : Flow → Tree (Op ⊕ Call) B)
+    → BodyProjection ctx types dead body → RespectsProjection dead k
+    → RespectsProjection dead (λ flow. and_then (run_body ctx types body) flow >>= k)
+compose_tail ctx types dead body k proof respects (normally xs) =
+    continue_projected dead (run_body ctx types body xs) (run_body ctx types body (forget dead xs))
+      k respects (proof xs)
+compose_tail ctx types dead body k proof respects (exiting d xs) =
+    pure-bind _ k ∙ respects (exiting d xs) ∙ sym (pure-bind _ k)
+compose_tail _ _ _ _ _ _ _ (returning _) = refl
+
+pub compose_block : {B : Type 0} (dead : Local) (k : Flow → Tree (Op ⊕ Call) B)
+    → RespectsProjection dead k → RespectsProjection dead (λ flow. k (after_block flow))
+compose_block dead k respects flow =
+    respects (after_block flow) ∙ ap k (block_respects dead flow)
+      ∙ sym (respects (after_block (project_flow dead flow)))
+
+pub compose_free : {B : Type 0} (ctx : Context) (ty : Ty) (dead : Local) (pointer : Value)
+    (k : Flow → Tree (Op ⊕ Call) B)
+    → RespectsProjection dead k
+    → RespectsProjection dead (λ flow. run_action (end_storage ctx ty pointer) >>= λ _. k flow)
+compose_free ctx ty dead pointer k respects flow =
+    ap (λ t. run_action (end_storage ctx ty pointer) >>= λ _. t) (respects flow)

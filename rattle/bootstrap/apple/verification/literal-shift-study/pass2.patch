@@ -1,0 +1,66 @@
+--- a/rattle/bootstrap/apple/src/Scalar.antt
++++ b/rattle/bootstrap/apple/src/Scalar.antt
+@@ -824,6 +824,51 @@
+     consts = λ r. cond (eqb r dest) none (after.consts r);
+   })
+
++-- Full-width unsigned shifts can use the existing UBFM-immediate proof
++-- model. Strict out-of-range counts retain the prior refusal path; wrapping
++-- counts are reduced exactly as the variable instruction would do.
++abbrev shift_literal_binary : State → ScalarKind → BinaryOp → ℕ → Operand → Option (Location × State)
++shift_literal_binary state kind op left source = do
++  count ← rotate_known_count state source
++  count_kind ← elim source [
++    | constant ty _ ↦ kind_of_ty ty
++    | copy id ↦ do
++        location ← state.locals id
++        elim location [ integer_literal k _ ↦ some k | register k _ ↦ some k | _ ↦ none ]
++  ]
++  let w = kind_width kind
++  let wide = kind_is_wide kind
++  _ ← only_if (not state.framed && (eqb_kind kind (k_int u32) || eqb_kind kind (k_int u64))
++    && ltb left 31 && ltb count (2 ^ w)) tt
++  shift ← elim op [
++    | shl strict ↦ only_if (ltb count w) count
++    | shr strict ↦ only_if (ltb count w) count
++    | shl wrapping ↦ some (count % w)
++    | shr wrapping ↦ some (count % w)
++    | _ ↦ none
++  ]
++  (dest, after) ← fresh state
++  _ ← only_if (ltb dest 31) tt
++  code ← elim op [
++    | shl _ ↦ some (cond (eqb shift 0) (Arm64.move wide dest left) (Arm64.lsl_immediate wide dest left shift))
++    | shr _ ↦ some (cond (eqb shift 0) (Arm64.move wide dest left) (Arm64.lsr_immediate wide dest left shift))
++    | _ ↦ none
++  ]
++  hints ← elim after.hints [
++    | none ↦ some none
++    | some h ↦ do
++        let literal_h = Word.literal h 32 count_kind (biased_of_bits count_kind count)
++        adapted ← Word.cast literal_h count_kind kind 32 32
++        result ← Word.binary adapted kind op dest left 32
++        some (some (Word.restore_reg result h 32))
++  ]
++  let folded = bind (const_reg after kind left) λ a. Word.fold_unsigned w op a count
++  some (register kind dest, record after {
++    chunks = append_code state code;
++    hints = hints;
++    consts = λ r. cond (eqb r dest) folded (after.consts r);
++  })
++
+ abbrev literal_binary : State → ScalarKind → BinaryOp → ℕ → Operand → Option (Location × State)
+ literal_binary state kind op left source = elim (magic_binary state kind op left source) [
+   | some optimized ↦ some optimized
+@@ -831,7 +876,10 @@
+     | some optimized ↦ some optimized
+     | none ↦ elim (rotate_literal_binary state kind op left source) [
+       | some optimized ↦ some optimized
+-      | none ↦ power_literal_binary state kind op left source
++      | none ↦ elim (shift_literal_binary state kind op left source) [
++        | some optimized ↦ some optimized
++        | none ↦ power_literal_binary state kind op left source
++      ]
+     ]
+   ]
+ ]

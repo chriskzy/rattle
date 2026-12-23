@@ -1,0 +1,193 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+from Prim.Native.Nat use ℕ, suc, zero, ◌/◌, ◌%◌, ◌+◌, ◌-◌, ◌^◌
+use RattleApple.Arm64 as A64
+from RattleLanguage.Options use only_if, ◌>>=◌
+from native.Bool use eqb, leb, ltb
+from native.List use length
+from std.Bool use Bool, false, true, not, cond, beq, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use Option, none, some
+
+abbrev matches : ℕ → List ℕ → Bool
+matches word bytes = elim (A64.read_word bytes) [ some x ↦ eqb x word | none ↦ false ]
+
+pub record Shift : Type 0 where
+  wide : Bool
+  rightward : Bool
+  dest : ℕ
+  src : ℕ
+  amount : ℕ
+
+abbrev shift_of : List ℕ → Option Shift
+shift_of bytes = do
+  word ← A64.read_word bytes
+  let wide = leb (2 ^ 31) word
+  let bits = A64.bits_of wide
+  let dest = word % 32
+  let src = word / 32 % 32
+  let immr = word / 65536 % 64
+  let lsl = bits - immr
+  _ ← only_if (ltb dest 16 && ltb src 16 && ltb 0 immr && ltb immr bits) tt
+  cond (matches word (A64.lsr_immediate wide dest src immr))
+    (some record { wide = wide; rightward = true; dest = dest; src = src; amount = immr })
+    (only_if (matches word (A64.lsl_immediate wide dest src lsl))
+      record { wide = wide; rightward = false; dest = dest; src = src; amount = lsl })
+
+-- Precise read set for the small leaf instruction family. Unknown
+-- instructions (even other valid writes) stop liveness analysis.
+abbrev read_set : List ℕ → Option (ℕ × List ℕ)
+read_set bytes = do
+  word ← A64.read_word bytes
+  let wide = leb (2 ^ 31) word
+  let dest = word % 32
+  let left = word / 32 % 32
+  let right = word / 65536 % 32
+  _ ← only_if (ltb dest 16) tt
+  let body = word % 2 ^ 31
+  let mov_reads : Option (List ℕ) = elim (A64.decode_bytes bytes) [
+    | some (A64.write _ _ _) ↦ cond (eqb (body / 2 ^ 23) 0xa5) (some []) (only_if (eqb (body / 2 ^ 23) 0xe5) [ dest ])
+    | _ ↦ none
+  ]
+  elim mov_reads [
+    | some regs ↦ some (dest, regs)
+    | none ↦ elim (shift_of bytes) [
+    | some inst ↦ some (dest, [ inst.src ])
+    | none ↦ cond (matches word (A64.move wide dest right)) (some (dest, [ right ]))
+      (cond (matches word (A64.orr_op wide dest left right)
+          || matches word (A64.and_op wide dest left right)
+          || matches word (A64.eor_op wide dest left right))
+        (some (dest, [ left, right ]))
+        (elim (A64.decode_logical_immediate word) [
+          | some _ ↦ some (dest, [ left ])
+          | none ↦ elim (A64.decode_immediate word) [
+              | some _ ↦ some (dest, [ left ])
+              | none ↦ elim (A64.decode_orr_shifted wide (word % 2 ^ 31)) [
+                  | some _ ↦ some (dest, [ left, right ])
+                  | none ↦ elim (A64.decode_eor_shifted wide (word % 2 ^ 31)) [
+                      | some _ ↦ some (dest, [ left, right ])
+                      | none ↦ none
+                    ]
+                ]
+            ]
+        ]))
+      ]
+  ]
+
+abbrev has : ℕ → List ℕ → Bool
+has _ [] = false
+has reg (x ∷ rest) = eqb reg x || has reg rest
+
+abbrev dead : ℕ → List ℕ → Bool
+dead reg [ a, b, c, d ] = matches 0xd65f03c0 [ a, b, c, d ] && not (eqb reg 0)
+dead reg (a ∷ b ∷ c ∷ d ∷ rest) = elim (read_set [ a, b, c, d ]) [
+  | some (dest, reads) ↦ not (has reg reads) && (eqb dest reg || dead reg rest)
+  | none ↦ false
+]
+dead _ _ = false
+
+abbrev straight : List ℕ → Bool
+straight [ a, b, c, d ] = matches 0xd65f03c0 [ a, b, c, d ]
+straight (a ∷ b ∷ c ∷ d ∷ rest) = elim (A64.decode_bytes [ a, b, c, d ]) [
+  | some (A64.write _ dest _) ↦ ltb dest 16 && straight rest
+  | _ ↦ false
+]
+straight _ = false
+
+abbrev rewrite : List ℕ → List ℕ → List ℕ → Option (List ℕ)
+rewrite first second tail = do
+  shift ← shift_of first
+  word ← A64.read_word second
+  let wide = leb (2 ^ 31) word
+  let dest = word % 32
+  let left = word / 32 % 32
+  let right = word / 65536 % 32
+  _ ← only_if (beq wide shift.wide && ltb dest 16 && ltb left 16 && ltb right 16
+      && not (eqb left right) && not (eqb shift.src shift.dest)
+      && (matches word (A64.orr_op wide dest left right) || matches word (A64.eor_op wide dest left right))
+      && (eqb dest shift.dest || dead shift.dest tail)) tt
+  -- Keep operand order: only the right operand may be the shifted one.
+  -- OR is commutative but reordering would need explicit proof metadata.
+  _ ← only_if (eqb right shift.dest) tt
+  some (cond (matches word (A64.orr_op wide dest left right))
+    (A64.orr_shifted wide shift.rightward dest left shift.src shift.amount)
+    (A64.eor_shifted wide shift.rightward dest left shift.src shift.amount))
+
+abbrev unused_constant : List ℕ → List ℕ → Bool
+unused_constant bytes tail = elim (A64.read_word bytes) [
+  | some word ↦ let body = word % 2 ^ 31 in
+      eqb (body / 2 ^ 23) 0xa5 && dead (word % 32) tail
+  | none ↦ false
+]
+
+abbrev scan : ℕ → List ℕ → List ℕ
+scan zero bytes = bytes
+scan (suc fuel) (a ∷ b ∷ c ∷ d ∷ e ∷ f ∷ g ∷ h ∷ rest) =
+  let tail = e ∷ f ∷ g ∷ h ∷ rest in
+  cond (unused_constant [ a, b, c, d ] tail) (scan fuel tail)
+    (elim (rewrite [ a, b, c, d ] [ e, f, g, h ] rest) [
+      | some new ↦ new ++ scan fuel rest
+      | none ↦ [ a, b, c, d ] ++ scan fuel tail
+    ])
+scan _ bytes = bytes
+
+-- A terminal split of a wide input into low and high W halves and
+-- a shifted W OR needs neither temporary zero-extending copy.
+-- Every byte and register interference is checked; the final consumer
+-- reads only W lanes, and no successor observes the discarded copies.
+abbrev terminal_pack : List ℕ → Option (List ℕ)
+terminal_pack [ a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t ] = do
+  first ← A64.read_word [ a, b, c, d ]
+  shifted ← A64.read_word [ e, f, g, h ]
+  copied ← A64.read_word [ i, j, k, l ]
+  combined ← A64.read_word [ m, n, o, p ]
+  let src = first / 65536 % 32
+  let low = first % 32
+  let high = shifted % 32
+  let tmp = copied % 32
+  let amount = combined / 1024 % 64
+  _ ← only_if (ltb src 16 && ltb low 16 && ltb high 16 && ltb tmp 16
+      && not (eqb src low) && not (eqb src high) && not (eqb low high)
+      && not (eqb low tmp) && ltb 0 amount && ltb amount 32
+      && matches first (A64.move false low src)
+      && matches shifted (A64.lsr_immediate true high src 32)
+      && matches copied (A64.move false tmp high)
+      && matches combined (A64.orr_shifted false false 0 low tmp amount)
+      && matches 0xd65f03c0 [ q, r, s, t ]) tt
+  some (A64.lsr_immediate true high src 32 ++ A64.orr_shifted false false 0 src high amount ++ A64.ret)
+terminal_pack (a ∷ b ∷ c ∷ d ∷ rest) = do
+  tail ← terminal_pack rest
+  some ([ a, b, c, d ] ++ tail)
+terminal_pack _ = none
+
+-- Retarget an exact terminal shifted logical operation to the ABI result
+-- register instead of moving its result. Only caller-saved registers and
+-- the exact same-width move to r0 are accepted.
+abbrev terminal_shift_result : List ℕ → Option (List ℕ)
+terminal_shift_result [ a, b, c, d, e, f, g, h, i, j, k, l ] = do
+  word ← A64.read_word [ a, b, c, d ]
+  moved ← A64.read_word [ e, f, g, h ]
+  let wide = leb (2 ^ 31) word
+  let dest = word % 32
+  let left = word / 32 % 32
+  let right = word / 65536 % 32
+  let count = word / 1024 % 64
+  let rightward = eqb (word / 2 ^ 22 % 4) 1
+  _ ← only_if (ltb 0 dest && ltb dest 16 && ltb left 16 && ltb right 16
+    && ltb 0 count && ltb count (A64.bits_of wide)
+    && matches moved (A64.move wide 0 dest)
+    && matches 0xd65f03c0 [ i, j, k, l ]) tt
+  let orr = matches word (A64.orr_shifted wide rightward dest left right count)
+  let eor = matches word (A64.eor_shifted wide rightward dest left right count)
+  _ ← only_if (orr || eor) tt
+  some (cond orr (A64.orr_shifted wide rightward 0 left right count)
+    (A64.eor_shifted wide rightward 0 left right count) ++ A64.ret)
+terminal_shift_result (a ∷ b ∷ c ∷ d ∷ rest) = do
+  tail ← terminal_shift_result rest
+  some ([ a, b, c, d ] ++ tail)
+terminal_shift_result _ = none
+
+abbrev pub fuse_shifts : List ℕ → List ℕ
+fuse_shifts code = cond (straight code)
+  (let first = scan (length code) (scan (length code) code) in
+   let packed : List ℕ = elim (terminal_pack first) [ some optimized ↦ optimized | none ↦ first ] in
+   elim (terminal_shift_result packed) [ some optimized ↦ optimized | none ↦ packed ]) code

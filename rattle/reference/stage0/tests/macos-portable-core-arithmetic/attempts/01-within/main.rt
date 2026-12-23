@@ -1,0 +1,24 @@
+#![targets("aarch64-macos", "aarch64-ios")]
+fn main() -> u8 {
+    let a = core::hint::black_box::<u32>(1250);
+    let b = core::hint::black_box::<u32>(6);
+    let u = core::hint::black_box::<usize>(0x100000000);
+    let n = core::hint::black_box::<i32>(-42);
+    let amount = core::hint::black_box::<u32>(3);
+    if unsafe { a.unchecked_add(b) } != 1256 || unsafe { a.unchecked_sub(b) } != 1244 ||
+       unsafe { a.unchecked_mul(b) } != 7500 { return 1; }
+    if unsafe { a.unchecked_shl(amount) } != 10000 ||
+       unsafe { a.unchecked_shr(amount) } != 156 { return 2; }
+    if unsafe { u.unchecked_add(7) } != 4294967303 ||
+       unsafe { u.unchecked_shr(32) } != 1 { return 3; }
+    if unsafe { n.unchecked_add(2) } != -40 || unsafe { n.unchecked_sub(2) } != -44 ||
+       unsafe { n.unchecked_mul(2) } != -84 || unsafe { n.unchecked_neg() } != 42 { return 4; }
+    if unsafe { n.unchecked_shl(2) } != -168 || unsafe { n.unchecked_shr(amount) } != -6 { return 5; }
+    let (safe, value, end, exact) = core::signed_helper_smoke(n, -1, true);
+    if !safe || value != -42 || end != -2147483648 || exact != -42 { return 6; }
+    let (safe, value, end, exact) = core::signed_helper_smoke(core::hint::black_box::<i32>(-2147483648), -1, false);
+    if safe || value != 0 || end != 2147483647 || exact != -2147483648 { return 7; }
+    let (safe, _, _, _) = core::signed_helper_smoke(n, 0, true);
+    if safe { return 8; }
+    37
+}

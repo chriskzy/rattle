@@ -264,8 +264,14 @@ rt_mul_add_sub64 false rm ra rn rd w eq =
 pub rt_mul_high : (unsigned : Bool) (rm rn rd w : ℕ)
     → encode (mul_high unsigned rm rn rd) ≡ some w
     → (w < 2 ^ 32) × (decode w ≡ some (mul_high unsigned rm rn rd))
-rt_mul_high unsigned rm rn rd w eq =
-    let (ok, val) = only_if_some _ _ w eq in (grind_qf only (val, ok), grind_qf only (val, ok))
+rt_mul_high true rm rn rd w eq =
+    let (ok, val) = only_if_some _ _ w eq in
+    let h : (rm < 32) × (rn < 32) × (rd < 32) = grind_qf only ok in
+    (omega only (val, h), grind_qf only (val, h))
+rt_mul_high false rm rn rd w eq =
+    let (ok, val) = only_if_some _ _ w eq in
+    let h : (rm < 32) × (rn < 32) × (rd < 32) = grind_qf only ok in
+    (omega only (val, h), grind_qf only (val, h))
 
 pub rt_div : (sf signed : Bool) (rm rn rd w : ℕ)
     → encode (div sf signed rm rn rd) ≡ some w

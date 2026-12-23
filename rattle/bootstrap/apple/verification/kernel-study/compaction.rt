@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: Apache-2.0
+// The two input words each hold eight unsigned pixels in little-endian order.
+// The four low bytes of the result are four half-up rounded 2x2 averages.
+#[unsafe(no_mangle)]
+pub extern "C" fn box2x2(a: u64, b: u64) -> u64 {
+    let m = 0x00ff00ff00ff00ffu64;
+    let sum = (a & m) + ((a >> 8) & m) + (b & m) + ((b >> 8) & m)
+        + 0x0002000200020002u64;
+    let q = (sum >> 2) & m;
+    (q & 0xffu64) | ((q >> 8) & 0xff00u64)
+        | ((q >> 16) & 0xff0000u64) | ((q >> 24) & 0xff000000u64)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn box2x2_compact(a: u64, b: u64) -> u64 {
+    let m = 0x00ff00ff00ff00ffu64;
+    let sum = (a & m) + ((a >> 8) & m) + (b & m) + ((b >> 8) & m)
+        + 0x0002000200020002u64;
+    let q = (sum >> 2) & m;
+    let p = (q | (q >> 8)) & 0x0000ffff0000ffffu64;
+    (p | (p >> 16)) & 0xffffffffu64
+}

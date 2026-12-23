@@ -1,0 +1,1 @@
+#[unsafe(no_mangle)] pub extern "C" fn invalid(x:u64)->u64 { x >> -1i32 }

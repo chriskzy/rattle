@@ -174,6 +174,7 @@ pub record Addressed (source target : Cpu Registers) (address : ℕ) : Type 0 wh
   pub x : (i : ℕ) → i ≢ scratch0 → i ≢ scratch1 → target.registers.x i ≡ source.registers.x i
   pub v : target.registers.v ≡ source.registers.v
   pub tp : target.registers.tpidrro ≡ source.registers.tpidrro
+  pub fpcr : target.registers.fpcr ≡ source.registers.fpcr
 
 pub record Guarded (plan : Plan) (entry s : Cpu Registers) : Type 0 where
   pub words : WordsWellFormed s.registers
@@ -183,6 +184,7 @@ pub record Guarded (plan : Plan) (entry s : Cpu Registers) : Type 0 where
   pub x : (i : ℕ) → i ≢ scratch0 → i ≢ scratch1 → s.registers.x i ≡ entry.registers.x i
   pub v : s.registers.v ≡ entry.registers.v
   pub tp : s.registers.tpidrro ≡ entry.registers.tpidrro
+  pub fpcr : s.registers.fpcr ≡ entry.registers.fpcr
 
 mod _ {image_base : ℕ} (host : Host image_base) where
   abbrev cpu : RattleFunction.Processor.Processor
@@ -238,6 +240,7 @@ mod _ {image_base : ℕ} (host : Host image_base) where
                   x = λ i ne0 ne1. grind_qf only (eq3, r2, eq1, ne0, ne1);
                   v = grind_qf only (eq3, r2, eq1);
                   tp = grind_qf only (eq3, r2, eq1);
+                  fpcr = grind_qf only (eq3, r2, eq1);
                 })
 
   abbrev pub OverflowLinked : Type 0
@@ -420,6 +423,7 @@ mod _ {image_base : ℕ} (host : Host image_base) where
                               tp =
                                   regs.base.tpidrro
                                   ∙ ap (λ (s : Cpu Registers). s.registers.tpidrro) start;
+                              fpcr = regs.base.fpcr ∙ ap (λ (s : Cpu Registers). s.registers.fpcr) start;
                             })))))
 
 -- The linked traps use the same instruction fetch as ordinary code.

@@ -1,0 +1,2 @@
+#![targets("aarch64-macos", "aarch64-ios")]
+fn main() -> u8 { core::twice(18) + 1 }

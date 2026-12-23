@@ -144,7 +144,8 @@ for crate in "${!folder[@]}"; do
   src=$out.new/$crate/src
   mkdir -p $src
   if grep -q "^$crate \(types\|constants\) " $here/sources; then write_types $crate > $src/types.antt; fi
-  find $src -maxdepth 1 -name '*.antt' -printf 'pub mod %f\n' | sed 's/\.antt$//' | sort > $out.new/Lib.antt
+  find "$src" -maxdepth 1 -name '*.antt' -print |
+    sed -E 's|^.*/(.*)\.antt$|pub mod \1|' | sort > $out.new/Lib.antt
   mv $out.new/Lib.antt $src/Lib.antt
   {
     printf '{\n  "name": "Mounted_%s",\n  "mounts": {\n    "Rattle.%s": "."' $crate $crate

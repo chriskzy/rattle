@@ -1,0 +1,66 @@
+use native.List
+from Prim.Native.Nat use bit_and, bit_or, ℕ, ◌+◌, ◌-◌, ◌^◌
+from native.Bool use eqb, ltb
+from std.Bool use cond, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some, none
+from std.Path use ◌≡◌
+
+pub record Row : Type 0 where
+  pub key : ℕ
+  pub rank : ℕ
+
+pub record Summary : Type 0 where
+  pub count : ℕ
+  pub first : ℕ
+  pub last : ℕ
+  pub mask : ℕ
+
+abbrev one : ℕ → Row → Option Summary
+one n r =
+  cond (ltb r.key (2 ^ 64) && ltb r.rank n)
+    (some (record { count = 1; first = r.key; last = r.key; mask = 2 ^ r.rank }))
+    none
+
+abbrev pub merge : Option Summary → Option Summary → Option Summary
+merge (some a) (some b) =
+  cond (ltb a.last b.first && eqb (bit_and a.mask b.mask) 0)
+    (some (record { count = a.count + b.count; first = a.first; last = b.last;
+      mask = bit_or a.mask b.mask }))
+    none
+merge _ _ = none
+
+abbrev pub summarize : ℕ → List Row → Option Summary
+summarize n [] = none
+summarize n (r ∷ []) = one n r
+summarize n (r ∷ rs) = merge (one n r) (summarize n rs)
+
+pub record Certificate (size : ℕ) : Type 0 where
+  pub rows : List Row
+  pub summary : Summary
+  pub checked : summarize size rows ≡ some summary
+
+abbrev pub assembled : (n : ℕ) → List (Certificate n) → Option Summary
+assembled n [] = none
+assembled n (c ∷ []) = some c.summary
+assembled n (c ∷ cs) = merge (some c.summary) (assembled n cs)
+
+abbrev pub covers : ℕ → Option Summary → std.Bool.Bool
+covers n (some s) = eqb s.count n && eqb s.mask (2 ^ n - 1)
+covers n none = false
+
+abbrev avoids : ℕ → List Row → std.Bool.Bool
+avoids r [] = true
+avoids r (x ∷ xs) = cond (eqb x.rank r) false (avoids r xs)
+
+abbrev distinct : List Row → std.Bool.Bool
+distinct [] = true
+distinct (x ∷ xs) = avoids x.rank xs && distinct xs
+
+abbrev ordered : ℕ → List Row → std.Bool.Bool
+ordered n [] = true
+ordered n (x ∷ []) = ltb x.rank n && ltb x.key (2 ^ 64)
+ordered n (x ∷ y ∷ ys) = ltb x.rank n && ltb x.key y.key && ordered n (y ∷ ys)
+
+abbrev pub direct_pairwise : ℕ → List Row → std.Bool.Bool
+direct_pairwise n rs = eqb n (native.List.length rs) && ordered n rs && distinct rs

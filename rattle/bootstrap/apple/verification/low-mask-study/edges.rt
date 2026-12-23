@@ -1,0 +1,7 @@
+#[unsafe(no_mangle)] pub extern "C" fn zero(x:u32)->u32 { x & 0u32 }
+#[unsafe(no_mangle)] pub extern "C" fn full(x:u32)->u32 { x & 0xffffffffu32 }
+#[unsafe(no_mangle)] pub extern "C" fn sparse(x:u64)->u64 { x & 0x00ff00ff00ff00ffu64 }
+#[unsafe(no_mangle)] pub extern "C" fn dynamic(x:u64,y:u64)->u64 { x & y }
+#[unsafe(no_mangle)] pub extern "C" fn commuted(x:u32)->u32 { 0x1fffu32 & x }
+#[unsafe(no_mangle)] pub extern "C" fn reused(x:u64)->u64 { let m=0x1ffffu64; (x & m) ^ m }
+#[unsafe(no_mangle)] pub extern "C" fn unrelated(x:u64)->u64 { x ^ 0x1ffffu64 }

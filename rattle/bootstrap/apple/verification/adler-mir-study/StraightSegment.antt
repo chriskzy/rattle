@@ -1,0 +1,51 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+use RattleArm64.Step as S
+use RattleArm64.Decode as D
+use RattleArm64.Syntax as I
+use RattleApple.MachO as MO
+use AdlerMirStudy.VectorExport as E
+use AdlerMirStudy.VectorHot as H
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌%◌, ◌^◌, ◌≤◌
+from RattleFunction.Processor use Cpu, Image
+from std.List use List, [], ◌∷◌
+from std.Option use some, none
+from std.Path use refl, ap, sym, subst, ◌∙◌, ◌≡◌
+from native.Nat use mod-eq_of_lt
+
+abbrev pub word : ℕ → ℕ → ℕ → ℕ → ℕ
+word b0 b1 b2 b3 = b0 + 256 * (b1 + 256 * (b2 + 256 * b3))
+abbrev instr : ℕ → I.Instr
+instr w = elim (D.decode w) [ some i ↦ i | none ↦ I.branch_reg I.ret 30 ]
+abbrev pub run : List ℕ → Cpu S.Registers → Cpu S.Registers
+run [] c = c
+run (w ∷ ws) c = run ws (H.act w c)
+
+pub record Cell (file : MO.File) (offset count i b0 b1 b2 b3 : ℕ) : Type 0 where
+ pub fit : i + 4 ≤ count
+ pub align : i % 4 ≡ 0
+ pub byte0 : MO.byte_at file (offset + i) ≡ some b0
+ pub byte1 : MO.byte_at file (offset + i + 1) ≡ some b1
+ pub byte2 : MO.byte_at file (offset + i + 2) ≡ some b2
+ pub byte3 : MO.byte_at file (offset + i + 3) ≡ some b3
+ pub decode : D.decode (word b0 b1 b2 b3) ≡ some (instr (word b0 b1 b2 b3))
+ pub exec : (c : Cpu S.Registers) → S.exec_instr E.rights (instr (word b0 b1 b2 b3)) c ≡ some (H.act (word b0 b1 b2 b3) c)
+ pub pc : (c : Cpu S.Registers) → (H.act (word b0 b1 b2 b3) c).registers.pc ≡ (c.registers.pc + 4) % 2 ^ 64
+
+pub data Segment (file : MO.File) (offset count : ℕ) : ℕ → List ℕ → Type 0 where
+ empty : (i : ℕ) → Segment file offset count i []
+ cons : (i b0 b1 b2 b3 : ℕ) {ws : List ℕ} →
+   Cell file offset count i b0 b1 b2 b3 → Segment file offset count (i + 4) ws →
+   Segment file offset count i (word b0 b1 b2 b3 ∷ ws)
+
+pub trace : (image : Image) (file : MO.File) (offset origin count : ℕ) → E.CodeMapped image file offset origin count →
+ (i : ℕ) (ws : List ℕ) → (seg : Segment file offset count i ws) → (c : Cpu S.Registers) →
+ c.registers.pc ≡ (origin + i) % 2 ^ 64 → E.Trace image c (run ws c)
+trace image file offset origin count mapped i [] (empty _) c pc = E.stop c
+trace image file offset origin count mapped i (w ∷ ws) (cons _ b0 b1 b2 b3 cell tail) c pc =
+ let fetched = E.mapped_word image file offset origin count mapped i b0 b1 b2 b3 cell.fit cell.align cell.byte0 cell.byte1 cell.byte2 cell.byte3 in
+ let here : c.registers.pc ≡ origin + i = pc ∙ mod-eq_of_lt (omega only (cell.fit,mapped.bound)) in
+ let actual : S.fetch_word image c.registers.pc ≡ some w = subst (λ t. S.fetch_word image t ≡ some w) (sym here) fetched in
+ let next = H.act w c in
+ let newpc : next.registers.pc ≡ (origin + (i + 4)) % 2 ^ 64 = cell.pc c ∙ rw here (ap (λ t. t % 2 ^ 64) omega) in
+ E.step (S.retires w (instr w) actual cell.decode (cell.exec c))
+  (trace image file offset origin count mapped (i + 4) ws tail next newpc)

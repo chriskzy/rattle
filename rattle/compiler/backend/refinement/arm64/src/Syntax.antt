@@ -128,15 +128,20 @@ pub data Instr : Type 0 where
   fp_un : (fmt : Format) (op : FpUnOp) (rn rd : ℕ) → Instr
   fp_rint : (fmt : Format) (mode : Rounding) (rn rd : ℕ) → Instr
   fp_cmp : (fmt : Format) (zero_rhs : Bool) (rm rn : ℕ) → Instr
+  fp_widen_half : (rn rd : ℕ) → Instr
   fp_cvt : (src dst : Format) (rn rd : ℕ) → Instr
   fp_from_int : (int_sf signed : Bool) (fmt : Format) (rn rd : ℕ) → Instr
   fp_to_int : (int_sf signed : Bool) (fmt : Format) (rn rd : ℕ) → Instr
   fp_mov_gpr : (fmt : Format) (to_gpr : Bool) (rn rd : ℕ) → Instr
   -- NEON 128-bit vector
   vec_int_bin : (elem_bits : ℕ) (op : VecIntBinOp) (rm rn rd : ℕ) → Instr
+  vec_mla32 : (rm rn rd : ℕ) → Instr
+  vec_usra32 : (amount rn rd : ℕ) → Instr
   vec_int_neg : (elem_bits rn rd : ℕ) → Instr
   vec_bit : (op : VecBitOp) (rm rn rd : ℕ) → Instr
   vec_mvn : (rn rd : ℕ) → Instr
+  vec_zero128 : (rd : ℕ) → Instr
+  vec_addv32 : (rn rd : ℕ) → Instr
   vec_shift : (elem_bits : ℕ) (op : VecShiftOp) (amount rn rd : ℕ) → Instr
   vec_dup_gpr : (elem_bits rn rd : ℕ) → Instr
   vec_ins_gpr : (elem_bits lane rn rd : ℕ) → Instr
@@ -146,6 +151,12 @@ pub data Instr : Type 0 where
   vec_rev : (group_bits elem_bits rn rd : ℕ) → Instr
   vec_fp_bin : (fmt : Format) (op : VecFpBinOp) (rm rn rd : ℕ) → Instr
   vec_fp_sqrt : (fmt : Format) (rn rd : ℕ) → Instr
+  vec_uaddlp : (accumulate : Bool) (rn rd : ℕ) → Instr
+  vec_rshrn : (upper : Bool) (amount rn rd : ℕ) → Instr
+  vec_dot8 : (signed_left signed_right : Bool) (rm rn rd : ℕ) → Instr
+  vec_widen_half : (upper : Bool) (rn rd : ℕ) → Instr
+  vec_icvtf32 : (signed : Bool) (rn rd : ℕ) → Instr
+  vec_fml_long : (subtract upper : Bool) (rm rn rd : ℕ) → Instr
 
 abbrev pub atomic_size_bytes : AtomicSize → ℕ
 atomic_size_bytes a1 = 1

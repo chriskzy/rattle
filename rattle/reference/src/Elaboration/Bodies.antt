@@ -56,7 +56,9 @@ elaborate_with encoder env owner tree = do
     | some typed ↦
         let run = λ (arguments : List (Build Place)).
           run_body ⦃inner = elaborator fuel⦄ typed.parameters arguments typed.body in
-        if declared.parent == lang env.items "drop" && not declared.is_final
+        -- Missing language items use ID zero, which is also the core root.
+        let drop_id = lang env.items "drop" in
+        if not (drop_id == 0) && declared.parent == drop_id && not declared.is_final
         then (do
           x ← new_local result
           let self : List (Build Place) =

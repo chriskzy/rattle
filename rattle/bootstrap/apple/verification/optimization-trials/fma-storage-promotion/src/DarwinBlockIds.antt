@@ -1,0 +1,216 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- The Darwin row implementation retains buffer pointer provenance.
+-- This proof shows exact block-id equivariance, not only address equality,
+-- so the architecture-independent optimizer's composition theorem applies.
+from Prim.Native.Nat use ℕ, suc, ◌+◌
+from Prim.Native.String use String
+from RattleDarwin.Rows use DarwinRow, ParamKind, darwin_rows, path, in_buf, in_fixed, out_buf, out_fixed, inout_fixed, in_iov, out_iov, pollfds
+use RattleDarwin.PairRead as PR
+from RattleDarwin.SystemCalls use same_name, arg_nat_at, extract_nat, build_param, collect_params, darwin_row, darwin_calls, to_system_call, empty_buffer, is_path, guard_footprint, allowed_arguments
+from RattleDenotation.Platform use Buffer, Footprint, SystemCall
+from RattleLanguage.Options use only_if
+from RattleLanguage.Bytes use Bytes, read_digits, read_provenance, from_offset
+from RattleLanguage.Value use Value, BlockId, Pointer, Provenance, uninit, ptr, int
+from RattleLanguage.Syntax use u32, u64
+from RattleIntegers.Integer use pos
+from RattleMirOptimizer.BlockIds use in_value, in_buffer, in_footprint, in_byte, in_pointer, in_provenance, map_some, CallsIgnoreIds, KeepsApart
+from RattleMirOptimizer.Proofs.BlockIds.Layouts use digits_stay, read_provenance_moves
+from RattleMirOptimizer.Proofs.BlockIds.Renumbering use in_bytes
+from native.Bool use eqb
+from native.List use get_elem?, length, length-map
+from std.Bool use cond, Bool, true, false
+from std.List use List, [], map, map-append, ◌∷◌, ◌++◌
+from std.Option use Option, none, some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+value_at : (change : Value → Value) (values : List Value) (index : ℕ)
+    → get_elem? (map change values) index ≡ map_some change (get_elem? values index)
+value_at change (_ ∷ rest) (suc index) = value_at change rest index
+value_at _ _ _ = refl
+
+mod _ (f : BlockId → BlockId) where
+  nat_value : (v : Value) → extract_nat (in_value f v) ≡ extract_nat v
+  nat_value (Value.ptr _) = refl
+  nat_value (Value.aggregate _ _ _) = refl
+  nat_value (Value.any_bytes _ _) = refl
+  nat_value _ = refl
+
+  pub arg_nat_same : (ops : List Value) (idx : ℕ) → arg_nat_at (map (in_value f) ops) idx ≡ arg_nat_at ops idx
+  arg_nat_same ops idx = rw (value_at (in_value f) ops idx) (
+      elim (get_elem? ops idx) as (λ v. elim (map_some (in_value f) v) [ some x ↦ extract_nat x | none ↦ none ] ≡
+            elim v [ some x ↦ extract_nat x | none ↦ none ]) [
+          | some v ↦ nat_value v
+          | none ↦ refl
+      ])
+
+  abbrev Part : Type 0
+  Part = List ℕ × List Buffer × List Buffer
+
+  abbrev move_part : Part → Part
+  move_part p = (p.0, map (in_buffer f) p.1, map (in_buffer f) p.2)
+
+  pub param_same : (ops : List Value) (idx size_idx : ℕ) (kind : ParamKind)
+      → build_param (map (in_value f) ops) idx size_idx kind
+        ≡ map_some move_part (build_param ops idx size_idx kind)
+  param_same ops idx size_idx ParamKind.narrow =
+      grind_qf only (arg_nat_same ops idx)
+  param_same ops idx size_idx ParamKind.wide =
+      grind_qf only (arg_nat_same ops idx)
+  param_same ops idx size_idx path =
+      grind_qf only (value_at (in_value f) ops idx, arg_nat_same ops size_idx)
+  param_same ops idx size_idx (in_buf n b) =
+      grind_qf only (value_at (in_value f) ops idx, arg_nat_same ops n)
+  param_same ops idx size_idx (out_buf n b) =
+      grind_qf only (value_at (in_value f) ops idx, arg_nat_same ops n)
+  param_same ops idx size_idx (in_fixed n b) =
+      grind_qf only (value_at (in_value f) ops idx)
+  param_same ops idx size_idx (out_fixed n b) =
+      grind_qf only (value_at (in_value f) ops idx)
+  param_same ops idx size_idx (inout_fixed n b) =
+      grind_qf only (value_at (in_value f) ops idx)
+  param_same ops idx size_idx (in_iov n) =
+      grind_qf only (value_at (in_value f) ops idx, arg_nat_same ops n)
+  param_same ops idx size_idx (out_iov n) =
+      grind_qf only (value_at (in_value f) ops idx, arg_nat_same ops n)
+  param_same ops idx size_idx (pollfds n) =
+      grind_qf only (value_at (in_value f) ops idx, arg_nat_same ops n)
+
+  abbrev merge : Option Part → Option Footprint → Option Footprint
+  merge own rest = elim own [
+    | none ↦ none
+    | some a ↦ elim rest [
+        | none ↦ none
+        | some tail ↦ some (record {
+            arguments = a.0 ++ tail.arguments;
+            sent = a.1 ++ tail.sent;
+            filled = a.2 ++ tail.filled
+        })
+      ]
+  ]
+
+  merge_same : (own : Option Part) (rest : Option Footprint)
+      → merge (map_some move_part own) (map_some (in_footprint f) rest)
+          ≡ map_some (in_footprint f) (merge own rest)
+  merge_same none _ = refl
+  merge_same (some _) none = refl
+  merge_same (some (args, sent, filled)) (some tail) =
+      rw (map-append (in_buffer f) sent tail.sent, map-append (in_buffer f) filled tail.filled) refl
+
+  pub collect_same : (ops : List Value) (idx size_idx : ℕ) (ps : List ParamKind)
+      → collect_params (map (in_value f) ops) idx size_idx ps
+        ≡ map_some (in_footprint f) (collect_params ops idx size_idx ps)
+  collect_same ops idx size_idx [] = grind_qf only (length-map ops (in_value f))
+  collect_same ops idx size_idx (p ∷ rest) =
+      let next = cond (is_path p) (size_idx + 1) size_idx in
+      rw (param_same ops idx size_idx p, collect_same ops (idx + 1) next rest)
+        (merge_same (build_param ops idx size_idx p) (collect_params ops (idx + 1) next rest))
+
+  guard_same : (r : DarwinRow) (foot : Option Footprint)
+      → guard_footprint r (map_some (in_footprint f) foot)
+          ≡ map_some (in_footprint f) (guard_footprint r foot)
+  guard_same _ none = refl
+  guard_same r (some fp) = choose (allowed_arguments r fp.arguments) refl
+    where
+      choose : (b : Bool) → allowed_arguments r fp.arguments ≡ b
+          → guard_footprint r (map_some (in_footprint f) (some fp))
+              ≡ map_some (in_footprint f) (guard_footprint r (some fp))
+      choose true eq = rw eq refl
+      choose false eq = rw eq refl
+
+  pub normal_row_same : (r : DarwinRow) (ops : List Value)
+      → guard_footprint r (collect_params (map (in_value f) ops) 0 (length r.params) r.params)
+        ≡ map_some (in_footprint f) (guard_footprint r (collect_params ops 0 (length r.params) r.params))
+  normal_row_same r ops = rw (collect_same ops 0 (length r.params) r.params) (guard_same r (collect_params ops 0 (length r.params) r.params))
+
+  pub pair_list_same : (ops : List Value)
+      → PR.pair_list (map (in_value f) ops) ≡ in_buffer f (PR.pair_list ops)
+  pair_list_same [ int u32 (pos fd), ptr list, int u32 (pos count), int u64 (pos off) ] =
+      elim (eqb count 2) as (λ test.
+        cond test (PR.list_at (in_pointer f list)) PR.empty
+          ≡ in_buffer f (cond test (PR.list_at list) PR.empty)) [
+        | true ↦ refl
+        | false ↦ refl
+      ]
+  pair_list_same _ = grind_qf only
+
+  decoded_same : (fd off : ℕ) (list : Pointer) (first second : Provenance)
+      (a n b m : Option ℕ)
+      → PR.decoded_pair fd off (in_pointer f list) (in_provenance f first) (in_provenance f second) a n b m
+        ≡ map_some (in_footprint f) (PR.decoded_pair fd off list first second a n b m)
+  decoded_same fd off list first second (some a) (some n) (some b) (some m) =
+      let ba : Buffer = record { start = record { address = a; provenance = first }; size = n } in
+      let bb : Buffer = record { start = record { address = b; provenance = second }; size = m } in
+      elim (PR.pair_shape fd off (PR.list_at list) ba bb) as (λ test.
+        only_if test (PR.pair_fp fd off (in_buffer f ba) (in_buffer f bb))
+          ≡ map_some (in_footprint f) (only_if test (PR.pair_fp fd off ba bb))) [
+          | true ↦ refl
+          | false ↦ refl
+      ]
+  decoded_same _ _ _ _ _ _ _ _ _ = refl
+
+  mod _ (apart : KeepsApart f) where
+    pub pair_footprint_same : (bytes : Bytes) (ops : List Value)
+        → PR.pair_footprint (in_bytes f bytes) (map (in_value f) ops)
+          ≡ map_some (in_footprint f) (PR.pair_footprint bytes ops)
+    pair_footprint_same bytes [ int u32 (pos fd), ptr list, int u32 (pos count), int u64 (pos off) ] =
+        rw (digits_stay f 8 bytes, digits_stay f 8 (from_offset 8 bytes),
+            digits_stay f 8 (from_offset 16 bytes), digits_stay f 8 (from_offset 8 (from_offset 16 bytes)),
+            read_provenance_moves f apart 8 bytes,
+            read_provenance_moves f apart 8 (from_offset 16 bytes)) (
+          elim (eqb count 2) as (λ test.
+            cond test (PR.decoded_pair fd off (in_pointer f list)
+              (in_provenance f (read_provenance 8 bytes))
+              (in_provenance f (read_provenance 8 (from_offset 16 bytes)))
+              (read_digits 8 bytes) (read_digits 8 (from_offset 8 bytes))
+              (read_digits 8 (from_offset 16 bytes)) (read_digits 8 (from_offset 8 (from_offset 16 bytes)))) none
+            ≡ map_some (in_footprint f) (cond test (PR.decoded_pair fd off list
+              (read_provenance 8 bytes) (read_provenance 8 (from_offset 16 bytes))
+              (read_digits 8 bytes) (read_digits 8 (from_offset 8 bytes))
+              (read_digits 8 (from_offset 16 bytes)) (read_digits 8 (from_offset 8 (from_offset 16 bytes)))) none)) [
+            | true ↦ decoded_same fd off list (read_provenance 8 bytes)
+                (read_provenance 8 (from_offset 16 bytes)) _ _ _ _
+            | false ↦ refl
+          ])
+    pair_footprint_same _ _ = grind_qf only
+
+  pub row_list_same : (r : DarwinRow) (ops : List Value) (header : Bytes)
+      → (to_system_call r).list (in_bytes f header) (map (in_value f) ops)
+        ≡ in_buffer f ((to_system_call r).list header ops)
+  row_list_same r ops _ =
+    elim (same_name r.name "preadv") as (λ test.
+      cond test (PR.pair_list (map (in_value f) ops)) empty_buffer
+        ≡ in_buffer f (cond test (PR.pair_list ops) empty_buffer)) [
+        | true ↦ pair_list_same ops
+        | false ↦ refl
+    ]
+
+  pub row_same : (apart : KeepsApart f) (r : DarwinRow) (ops : List Value) (header list : Bytes)
+      → (to_system_call r).footprint (in_bytes f header) (in_bytes f list) (map (in_value f) ops)
+        ≡ map_some (in_footprint f) ((to_system_call r).footprint header list ops)
+  row_same apart r ops _ list =
+    elim (same_name r.name "preadv") as (λ test.
+      cond test (PR.pair_footprint (in_bytes f list) (map (in_value f) ops))
+        (guard_footprint r (collect_params (map (in_value f) ops) 0 (length r.params) r.params))
+      ≡ map_some (in_footprint f) (cond test (PR.pair_footprint list ops)
+        (guard_footprint r (collect_params ops 0 (length r.params) r.params)))) [
+        | true ↦ pair_footprint_same apart list ops
+        | false ↦ normal_row_same r ops
+    ]
+
+pub darwin_ignores_ids : CallsIgnoreIds darwin_calls
+darwin_ignores_ids f apart name row ops found =
+    go (darwin_row name) refl found
+  where
+    go : (opt : Option DarwinRow) → darwin_row name ≡ opt → darwin_calls name ≡ some row
+      → let moved = map (in_value f) ops in
+        (row.header moved ≡ in_buffer f (row.header ops))
+        × ((header : RattleLanguage.Bytes.Bytes)
+          → row.list (λ i. RattleMirOptimizer.BlockIds.in_byte f (header i)) moved ≡ in_buffer f (row.list header ops))
+        × ((header list : RattleLanguage.Bytes.Bytes)
+          → row.footprint (λ i. RattleMirOptimizer.BlockIds.in_byte f (header i))
+              (λ i. RattleMirOptimizer.BlockIds.in_byte f (list i)) moved
+            ≡ map_some (in_footprint f) (row.footprint header list ops))
+    go none eq never = absurd (grind_qf only (eq, never))
+    go (some r) eq found =
+        let same : to_system_call r ≡ row = grind_qf only (eq, found) in
+        rw (← same) (refl, λ header. row_list_same f r ops header, λ header list. row_same f apart r ops header list)

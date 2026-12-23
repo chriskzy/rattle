@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+fn test0() -> u8 {
+    let mut state:u32 = core::hint::black_box(0x13579bdfu32);
+    let mut a:u32=1; let mut b:u32=0;
+    let mut blocks:u32=0;
+    while blocks < 256u32 {
+       let mut i:u32=0;
+       while i < 5552u32 {
+          state=core::intrinsics::wrapping_add::<u32>(core::intrinsics::wrapping_mul::<u32>(state,1664525),1013904223);
+          a=core::intrinsics::wrapping_add::<u32>(a,state>>24i32);
+          a=a%65521u32;
+          b=core::intrinsics::wrapping_add::<u32>(b,a);
+          b=b%65521u32;
+          i=i+1;
+       }
+       blocks=blocks+1;
+    }
+    if ((b<<16i32)|a)==734314223u32 { 37 } else { 1 }
+}
+
+fn test1() -> u8 {
+    let mut state:u32 = core::hint::black_box(0x13579bdfu32);
+    let mut a:u32=1; let mut b:u32=0;
+    let mut blocks:u32=0;
+    while blocks < 5552u32 {
+       let mut i:u32=0;
+       while i < 256u32 {
+          state=core::intrinsics::wrapping_add::<u32>(core::intrinsics::wrapping_mul::<u32>(state,1664525),1013904223);
+          a=core::intrinsics::wrapping_add::<u32>(a,state>>24i32);
+          b=core::intrinsics::wrapping_add::<u32>(b,a);
+          i=i+1;
+       }
+       a=a%65521u32; b=b%65521u32;
+       blocks=blocks+1;
+    }
+    if ((b<<16i32)|a)==734314223u32 { 37 } else { 1 }
+}
+
+fn test2() -> u8 {
+    let mut state:u32 = core::hint::black_box(0x13579bdfu32);
+    let mut a:u32=1; let mut b:u32=0;
+    let mut blocks:u32=0;
+    while blocks < 256u32 {
+       let mut i:u32=0;
+       while i < 5552u32 {
+          state=core::intrinsics::wrapping_add::<u32>(core::intrinsics::wrapping_mul::<u32>(state,1664525),1013904223);
+          a=core::intrinsics::wrapping_add::<u32>(a,state>>24i32);
+          b=core::intrinsics::wrapping_add::<u32>(b,a);
+          i=i+1;
+       }
+       a=a%65521u32; b=b%65521u32;
+       blocks=blocks+1;
+    }
+    if ((b<<16i32)|a)==734314223u32 { 37 } else { 1 }
+}
+
+fn test3() -> u8 {
+    let mut state:u32 = core::hint::black_box(0x13579bdfu32);
+    let mut a:u32=1; let mut b:u32=0;
+    let mut blocks:u32=0;
+    while blocks < 256u32 {
+       let mut i:u32=0;
+       while i < 1388u32 {
+          state=core::intrinsics::wrapping_add::<u32>(core::intrinsics::wrapping_mul::<u32>(state,1664525),1013904223);
+          a=core::intrinsics::wrapping_add::<u32>(a,state>>24i32);
+          b=core::intrinsics::wrapping_add::<u32>(b,a);
+          state=core::intrinsics::wrapping_add::<u32>(core::intrinsics::wrapping_mul::<u32>(state,1664525),1013904223);
+          a=core::intrinsics::wrapping_add::<u32>(a,state>>24i32);
+          b=core::intrinsics::wrapping_add::<u32>(b,a);
+          state=core::intrinsics::wrapping_add::<u32>(core::intrinsics::wrapping_mul::<u32>(state,1664525),1013904223);
+          a=core::intrinsics::wrapping_add::<u32>(a,state>>24i32);
+          b=core::intrinsics::wrapping_add::<u32>(b,a);
+          state=core::intrinsics::wrapping_add::<u32>(core::intrinsics::wrapping_mul::<u32>(state,1664525),1013904223);
+          a=core::intrinsics::wrapping_add::<u32>(a,state>>24i32);
+          b=core::intrinsics::wrapping_add::<u32>(b,a);
+          i=i+1;
+       }
+       a=a%65521u32; b=b%65521u32;
+       blocks=blocks+1;
+    }
+    if ((b<<16i32)|a)==734314223u32 { 37 } else { 1 }
+}
+
+fn test4() -> u8 {
+    let mut state:u32 = core::hint::black_box(0x13579bdfu32);
+    let mut a:u32=1; let mut b:u32=0;
+    let mut blocks:u32=0;
+    while blocks < 256u32 {
+       let mut i:u32=0;
+       while i < 1388u32 {
+          state=core::intrinsics::wrapping_add::<u32>(core::intrinsics::wrapping_mul::<u32>(state,1664525),1013904223);
+          let x0=state>>24i32;
+          state=core::intrinsics::wrapping_add::<u32>(core::intrinsics::wrapping_mul::<u32>(state,1664525),1013904223);
+          let x1=state>>24i32;
+          state=core::intrinsics::wrapping_add::<u32>(core::intrinsics::wrapping_mul::<u32>(state,1664525),1013904223);
+          let x2=state>>24i32;
+          state=core::intrinsics::wrapping_add::<u32>(core::intrinsics::wrapping_mul::<u32>(state,1664525),1013904223);
+          let x3=state>>24i32;
+          b=core::intrinsics::wrapping_add::<u32>(b,core::intrinsics::wrapping_add::<u32>(core::intrinsics::wrapping_mul::<u32>(a,4),core::intrinsics::wrapping_add::<u32>(core::intrinsics::wrapping_mul::<u32>(x0,4),core::intrinsics::wrapping_add::<u32>(core::intrinsics::wrapping_mul::<u32>(x1,3),core::intrinsics::wrapping_add::<u32>(core::intrinsics::wrapping_mul::<u32>(x2,2),x3)))));
+          a=core::intrinsics::wrapping_add::<u32>(a,core::intrinsics::wrapping_add::<u32>(core::intrinsics::wrapping_add::<u32>(x0,x1),core::intrinsics::wrapping_add::<u32>(x2,x3)));
+          i=i+1;
+       }
+       a=a%65521u32; b=b%65521u32;
+       blocks=blocks+1;
+    }
+    if ((b<<16i32)|a)==734314223u32 { 37 } else { 1 }
+}
+
+fn main() -> u8 {
+ let arg=match core::process_inputs::argument(1) {core::Option::Some(x)=>x,core::Option::None=>return 2};
+ let mode=match arg.byte(0) {core::Option::Some(x)=>x,core::Option::None=>return 2};
+ if mode==48 {test0()} else if mode==49 {test1()} else if mode==50 {test2()} else if mode==51 {test3()} else if mode==52 {test4()} else {2}
+}

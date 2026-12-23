@@ -1,0 +1,8 @@
+-- SPDX-License-Identifier: LicenseRef-MITNC-1.0
+-- Experimental native storage-binding omission. The ordinary build stays
+-- on the original pointer-home store path; isolated opt-in replay changes
+-- only this compile-time switch and checks the exact resulting image.
+from std.Bool use Bool, false, true
+
+abbrev pub enabled : Bool
+enabled = false

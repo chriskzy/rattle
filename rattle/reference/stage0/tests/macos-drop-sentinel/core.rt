@@ -1,0 +1,4 @@
+#![targets("aarch64-macos", "aarch64-ios")]
+#[lang = "copy"] pub trait Copy {}
+#[lang = "prelude"] pub mod prelude { pub use crate::Copy; }
+pub fn twice(value: u8) -> u8 { value + value }

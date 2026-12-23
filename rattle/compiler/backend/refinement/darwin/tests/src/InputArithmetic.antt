@@ -1,0 +1,34 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Bounded argv/envp indexing uses a vector containing one terminal NULL.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌
+from RattleDarwinInputs.Inputs use pointer_vector, terminated
+from native.List use length
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+pub vector_has_one_terminal :
+    (offset : ℕ) (strings : List (List ℕ))
+    → length (pointer_vector (λ n. n) 0 offset strings) ≡ length strings + 1
+vector_has_one_terminal offset [] = refl
+vector_has_one_terminal offset (s ∷ rest) =
+    let next = vector_has_one_terminal (offset + length s + 1) rest in
+    omega only next
+
+pub count_excludes_terminal :
+    (offset : ℕ) (strings : List (List ℕ))
+    → 8 * length (pointer_vector (λ n. n) 0 offset strings) / 8 - 1 ≡ length strings
+count_excludes_terminal offset strings =
+    let one = vector_has_one_terminal offset strings in
+    omega only one
+
+pub empty_argument_is_distinct_from_no_argument :
+    pointer_vector (λ n. n) 0 100 [ [] ] ≡ [ 100, 0 ]
+empty_argument_is_distinct_from_no_argument = refl
+
+pub empty_environment_still_has_terminal :
+    pointer_vector (λ n. n) 0 100 [] ≡ [ 0 ]
+empty_environment_still_has_terminal = refl
+
+pub string_extent_includes_empty_and_spaces :
+    terminated [ [ 65 ], [], [ 97, 32, 98 ] ] ≡ [ 65, 0, 0, 97, 32, 98, 0 ]
+string_extent_includes_empty_and_spaces = refl

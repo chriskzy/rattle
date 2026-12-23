@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
+#[unsafe(no_mangle)] pub extern "C" fn div_32_k1(x:i32)->i32 { x / 2 }
+#[unsafe(no_mangle)] pub extern "C" fn rem_32_k1(x:i32)->i32 { x % 2 }
+#[unsafe(no_mangle)] pub extern "C" fn div_32_k2(x:i32)->i32 { x / 4 }
+#[unsafe(no_mangle)] pub extern "C" fn rem_32_k2(x:i32)->i32 { x % 4 }
+#[unsafe(no_mangle)] pub extern "C" fn div_32_k3(x:i32)->i32 { x / 8 }
+#[unsafe(no_mangle)] pub extern "C" fn rem_32_k3(x:i32)->i32 { x % 8 }
+#[unsafe(no_mangle)] pub extern "C" fn div_32_k4(x:i32)->i32 { x / 16 }
+#[unsafe(no_mangle)] pub extern "C" fn rem_32_k4(x:i32)->i32 { x % 16 }

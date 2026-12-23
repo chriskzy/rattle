@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
+pub mod packed {
+#[lang = "simd"]
+pub struct Simd<T, const N: usize>;
+impl<T, const N: usize> crate::Copy for Simd<T, N> {}
+
+#[intrinsic = "simd_from_array"]
+pub fn vector<T, const N: usize>(lanes: [T; N]) -> Simd<T, N>;
+
+#[intrinsic = "simd_to_array"]
+pub fn lanes<T, const N: usize>(vector: Simd<T, N>) -> [T; N];
+
+#[intrinsic = "simd_rounding_cast"]
+pub fn round<T, U, const N: usize>(vector: Simd<T, N>) -> Simd<U, N>;
+
+#[intrinsic = "bit_cast"]
+pub fn bits<From, To>(a: From) -> To;
+
+}

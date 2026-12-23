@@ -1,0 +1,34 @@
+-- SPDX-License-Identifier: Apache-2.0
+from Rattle.mir.specs.Internal.Grammar use intrinsic
+from Rattle.mir.specs.Internal.Parser use parse, one_of, byte, return, ◌>>=◌
+from Rattle.mir.specs.Meaning use intrinsic_of
+use Rattle.mir.types as T
+use RattleLanguage.Syntax as L
+from std.List use [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- Append the new tag, keeping the existing anonymous map/remap wire ABI.
+pub reserved_file_request_wire_tag :
+    parse intrinsic [ 28 ] ≡ T.operator-Intrinsic.FileMapReadonlyRequest
+unfolding intrinsic one_of ◌>>=◌ byte return
+reserved_file_request_wire_tag = refl
+
+pub anonymous_map_wire_tag_unchanged :
+    parse intrinsic [ 15 ] ≡ T.operator-Intrinsic.MapPages
+unfolding intrinsic one_of ◌>>=◌ byte return
+anonymous_map_wire_tag_unchanged = refl
+
+pub anonymous_remap_wire_tag_unchanged :
+    parse intrinsic [ 27 ] ≡ T.operator-Intrinsic.RemapPages
+unfolding intrinsic one_of ◌>>=◌ byte return
+anonymous_remap_wire_tag_unchanged = refl
+
+pub reserved_file_request_is_distinct_mir :
+    intrinsic_of (parse intrinsic [ 28 ]) ≡ L.file_map_readonly_request
+unfolding intrinsic one_of ◌>>=◌ byte return
+reserved_file_request_is_distinct_mir = refl
+
+pub anonymous_map_still_distinct :
+    intrinsic_of (parse intrinsic [ 15 ]) ≡ L.map_pages
+unfolding intrinsic one_of ◌>>=◌ byte return
+anonymous_map_still_distinct = refl
